@@ -9,6 +9,7 @@
 #include <rex/string/text.h>
 
 #include <array>
+#include <atomic>
 #include <cerrno>
 #include <cstring>
 #include <format>
@@ -18,6 +19,22 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+#include <switch.h>
+
+#include "files_nx.h"
+
+static std::atomic<u64> g_last_write{0};
+
+void nxWaitForWrites() {
+    constexpr u64 kQuiet = 1000000000, kLongest = 8000000000; // ns
+    const u64 start = armTicksToNs(armGetSystemTick());
+    for (;;) {
+        const u64 now = armTicksToNs(armGetSystemTick());
+        if (now - g_last_write.load() >= kQuiet || now - start >= kLongest) return;
+        svcSleepThread(50000000);
+    }
+}
 
 namespace rex::filesystem {
 
@@ -106,6 +123,7 @@ Result<size_t> HostFile::Read(u64 offset, std::span<u8> buffer) {
 Result<size_t> HostFile::Write(u64 offset, std::span<const u8> buffer) {
     std::lock_guard lock(MutexOf(native_));
     if (lseek(native_, static_cast<off_t>(offset), SEEK_SET) < 0) return Err<size_t>(HostError("seek", path_));
+    g_last_write = armTicksToNs(armGetSystemTick());
     size_t done = 0;
     while (done < buffer.size()) {
         const ssize_t count = write(native_, buffer.data() + done, buffer.size() - done);

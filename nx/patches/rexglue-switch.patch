@@ -95,6 +95,25 @@ index 974a1a46..ccc9aeb8 100644
  #else
  #error No library names provided for the target platform.
  #endif
+diff --git a/src/kernel/memory.cpp b/src/kernel/memory.cpp
+index 28eda194..eaac56d1 100644
+--- a/src/kernel/memory.cpp
++++ b/src/kernel/memory.cpp
+@@ -309,8 +309,14 @@ bool GuestAddressSpace::Initialize() {
+   mapping_base_ = views_.all_views[0];
+ #else
+   mapping_base_ = 0;
++#if REX_PLATFORM_SWITCH
++  // A process has 39 address bits, and the system's own regions lie anywhere in them.
++  for (uintptr_t n = 1; n < 127; n++) {
++    auto mapping_base = std::bit_cast<u8*>(n << 32);
++#else
+   for (size_t n = 32; n < 64; n++) {
+     auto mapping_base = std::bit_cast<u8*>(uintptr_t{1} << n);
++#endif
+     if (!MapViews(mapping_base)) {
+       mapping_base_ = mapping_base;
+       break;
 diff --git a/src/xam/socket_object.cpp b/src/xam/socket_object.cpp
 index 8d653922..7550ad9f 100644
 --- a/src/xam/socket_object.cpp

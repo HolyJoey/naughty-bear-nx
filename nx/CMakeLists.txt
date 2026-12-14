@@ -16,6 +16,10 @@ endif ()
 set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG")
 set(CMAKE_C_FLAGS_RELEASE "-O2 -DNDEBUG")
 
+# No folder names of this computer in the program
+get_filename_component(_root ${CMAKE_CURRENT_SOURCE_DIR}/.. ABSOLUTE)
+add_compile_options(-ffile-prefix-map=${_root}/=)
+
 # version.h and the build stamp, made the way the SDK does
 file(STRINGS ${REXSDK}/CMakeLists.txt _v REGEX "^ *VERSION +[0-9.]+" LIMIT_COUNT 1)
 set(REXGLUE_FULL_VERSION 0.15.0)
@@ -40,6 +44,7 @@ target_include_directories(rex-flags SYSTEM INTERFACE
     ${REXSDK_THIRDPARTY}/xxHash ${REXSDK_THIRDPARTY}/spdlog/include ${REXSDK_THIRDPARTY}/stb ${REXSDK_THIRDPARTY}/renderdoc)
 target_compile_definitions(rex-flags INTERFACE
     REX_PHYSICAL_OFFSET_IN_CODE=0 REXGLUE_BUILD_CONFIG="Release" "IMGUI_USER_CONFIG=\"rex/ui/imgui_config.h\""
+    IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS
     SPDLOG_COMPILED_LIB SPDLOG_DISABLE_DEFAULT_LOGGER SPDLOG_USE_STD_FORMAT SPDLOG_NO_TZ_OFFSET REX_GPU_XENOS_STATIC)
 target_compile_options(rex-flags INTERFACE -fno-strict-aliasing $<$<COMPILE_LANGUAGE:CXX>:-fno-char8_t>)
 
@@ -59,6 +64,9 @@ add_library(tlsf STATIC ${TP}/tlsf/tlsf.c)
 target_include_directories(tlsf PUBLIC ${TP}/tlsf)
 add_library(disasm STATIC ${disasm_sources})
 target_include_directories(disasm PUBLIC ${TP}/disasm)
+file(GLOB imgui_sources ${TP}/imgui/*.cpp)
+add_library(imgui STATIC ${imgui_sources})
+target_link_libraries(imgui PUBLIC rex-flags)
 add_library(xxhash STATIC ${TP}/xxHash/xxhash.c)
 add_library(spdlog STATIC ${spdlog_sources})
 target_include_directories(spdlog PUBLIC ${TP}/spdlog/include)
@@ -74,6 +82,9 @@ foreach (lib libavutil libavcodec)
             list(APPEND sources ${TP}/FFmpeg/${file})
         endforeach ()
     endforeach ()
+    if (lib STREQUAL "libavcodec")
+        list(APPEND sources ${TP}/FFmpeg/libavcodec/aarch64/idctdsp_init_aarch64.c ${TP}/FFmpeg/libavcodec/aarch64/simple_idct_neon.S)
+    endif ()
     add_library(${lib} STATIC ${sources})
     target_include_directories(${lib} BEFORE PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/ffmpeg-overlay)
     target_include_directories(${lib} PUBLIC ${TP}/FFmpeg PRIVATE ${TP}/FFmpeg/compat/atomics/gcc)
@@ -85,7 +96,7 @@ endforeach ()
 # FFmpeg's config.h picks a file by system and doesn't know the Switch
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/ffmpeg-overlay/config.h "#include \"${TP}/FFmpeg/config_linux_aarch64.h\"\n#include \"${CMAKE_CURRENT_SOURCE_DIR}/platform/ffmpeg_config_nx.h\"\n")
 target_link_libraries(libavcodec PUBLIC libavutil)
-foreach (lib mspack excrypt tlsf disasm xxhash spdlog libavutil libavcodec)
+foreach (lib imgui mspack excrypt tlsf disasm xxhash spdlog libavutil libavcodec)
     target_compile_options(${lib} PRIVATE -w)
 endforeach ()
 
@@ -130,3 +141,36 @@ target_link_libraries(rexbase PUBLIC spdlog xxhash)
 target_link_libraries(rexfilesystem PUBLIC mspack excrypt)
 target_link_libraries(rexgpu-xenos-null PUBLIC disasm)
 target_link_libraries(rexkernel PUBLIC excrypt tlsf libavcodec)
+target_link_libraries(rexui PUBLIC imgui)
+
+# The Switch's own drivers, in place of SDL's
+foreach (driver ui:ui hid:input apu:audio)
+    string(REPLACE ":" ";" driver ${driver})
+    list(GET driver 0 system)
+    list(GET driver 1 file)
+    rex_module(rex${system}-nx none EXTRA drivers/${file}_nx.cpp)
+endforeach ()
+
+# The recompiled game, made by tools in pc/ from the player's own copy
+include(${GAME_CODE}/generated/default/sources.cmake)
+add_library(game OBJECT ${GENERATED_SOURCES})
+target_link_libraries(game PUBLIC rex-flags)
+target_include_directories(game PUBLIC ${GAME_CODE} ${GAME_CODE}/generated/default)
+target_compile_options(game PRIVATE -fasynchronous-unwind-tables -g0 -w)
+target_precompile_headers(game PRIVATE ${GAME_CODE}/generated/default/naughtybear_pch.h)
+
+add_executable(naughty-bear-nx src/main.cpp)
+target_include_directories(naughty-bear-nx PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+# The modules whole: much of the runtime registers itself at startup, and nothing else refers to it
+target_link_libraries(naughty-bear-nx PRIVATE game rex-flags -Wl,--whole-archive
+    rexapp rexkernel rexxam rexxbdm rexfilesystem rexgpu rexgpu-xenos-null rexxenos rexppc rexapu rexhid rexui
+    rexui-nx rexhid-nx rexapu-nx rexbase -Wl,--no-whole-archive
+    -Wl,--start-group imgui spdlog xxhash mspack excrypt tlsf disasm libavcodec libavutil
+    ${DEVKITPRO}/libnx/lib/libnx.a -Wl,--end-group)
+# Every thread needs its thread pointer set, libnx's own threads too (platform/tls_nx.cpp)
+target_link_options(naughty-bear-nx PRIVATE -Wl,--wrap=threadCreate -Wl,-Map,naughty-bear-nx.map)
+
+add_custom_command(TARGET naughty-bear-nx POST_BUILD
+    COMMAND ${DEVKITPRO}/tools/bin/nacptool --create "Naughty Bear NX" HolyJoey 0.1.0 naughty-bear-nx.nacp
+    COMMAND ${DEVKITPRO}/tools/bin/elf2nro $<TARGET_FILE:naughty-bear-nx> naughty-bear-nx.nro --nacp=naughty-bear-nx.nacp
+    BYPRODUCTS naughty-bear-nx.nro VERBATIM)

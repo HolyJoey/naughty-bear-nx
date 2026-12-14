@@ -27,7 +27,7 @@ set(CMAKE_CXX_FLAGS_INIT "${_flags} -isystem ${_cxx} -isystem ${_cxx}/aarch64-no
 set(CMAKE_ASM_FLAGS_INIT "${_flags}")
 
 # Linked by devkitA64's GCC, so its startup files, libstdc++ and libnx's linker script fit together
-set(CMAKE_CXX_LINK_EXECUTABLE "${_dka}/bin/aarch64-none-elf-g++ -specs=${DEVKITPRO}/libnx/switch.specs -march=armv8-a+crc+crypto -mtp=soft -fPIE <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>")
+set(CMAKE_CXX_LINK_EXECUTABLE "${CMAKE_COMMAND} -E env DEVKITPRO=${DEVKITPRO} ${_dka}/bin/aarch64-none-elf-g++ -specs=${DEVKITPRO}/libnx/switch.specs -march=armv8-a+crc+crypto -mtp=soft -fPIE <LINK_FLAGS> <OBJECTS> -o <TARGET> <LINK_LIBRARIES>")
 set(CMAKE_EXECUTABLE_SUFFIX .elf)
 set(CMAKE_FIND_ROOT_PATH "${_sys}" "${DEVKITPRO}/libnx" "${DEVKITPRO}/portlibs/switch")
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
