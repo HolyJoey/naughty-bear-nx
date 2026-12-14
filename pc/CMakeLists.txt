@@ -16,7 +16,7 @@ endif ()
 rexglue_project(naughtybear OUTPUT_DIR generated/default)
 
 # Host sources. src/main.cpp stays on the executable.
-set(NAUGHTYBEAR_HOST_SOURCES src/naughtybear_hooks.cpp)
+set(NAUGHTYBEAR_HOST_SOURCES src/pad_script.cpp)
 
 # OBJECT and never STATIC, an archive drops the REX_EXPORT symbols.
 add_library(naughtybear_common OBJECT ${NAUGHTYBEAR_HOST_SOURCES})

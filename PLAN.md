@@ -112,7 +112,11 @@ Same as the Buckshot and Fused 240 ports:
 ## Status
 
 - Phase 0: done, except for what only shows while the game runs.
-- Phase 1: builds and reaches the title screen on PC (one jump table had to be corrected by hand). `tools/setup_sdk.sh` builds the toolkit, `pc/` is the PC project.
+- Phase 1: runs on PC. Menus, saving, the first cutscene and Episode 1 all draw and play. One jump table had to be
+  corrected by hand. `NBNX_PAD_SCRIPT` plays the game from a script (`pc/src/pad_script.cpp`). Still open: sound by
+  ear, a level played to its end, the other episodes, frame timings.
+- The recompiled code also compiles for the Switch (Clang 21 with devkitA64's headers), at about 90% of the PC size. Only
+  the SDK's platform headers needed a change.
 - Phase 2: `nx/memprobe` tests the memory layout on a real Switch. Not run yet.
 
 ## Open questions for the user
