@@ -1,0 +1,10 @@
+// The linked modules. The name is the id with "-" for "_".
+NX_MODULE(rexfilesystem)
+NX_MODULE(rexgpu)
+NX_MODULE(rexgpu_xenos_null)
+NX_MODULE(rexapu)
+NX_MODULE(rexhid)
+NX_MODULE(rexui)
+NX_MODULE(rexkernel)
+NX_MODULE(rexxam)
+NX_MODULE(rexxbdm)

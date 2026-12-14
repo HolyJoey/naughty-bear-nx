@@ -105,7 +105,9 @@ function (rex_module name folder)
     add_library(${name} STATIC ${sources} ${M_EXTRA})
     target_link_libraries(${name} PUBLIC rex-flags)
     string(MAKE_C_IDENTIFIER ${name} id)
-    target_compile_definitions(${name} PRIVATE NX_MODULE_SUFFIX=_${id})
+    # All modules end up in one program, so their entry points need different names
+    target_compile_definitions(${name} PRIVATE ReXCreateInterface=ReXCreateInterface_${id}
+        ReXEnumerateInterfaces=ReXEnumerateInterfaces_${id} ReXBuildIdentity=ReXBuildIdentity_${id})
     target_precompile_headers(${name} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${REXSDK}/include/rex/platform.h>)
 endfunction ()
 

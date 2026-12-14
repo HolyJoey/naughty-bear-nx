@@ -63,6 +63,21 @@ index d4263a1c..ce98f060 100644
  #else
  void InstallSignalHandlers() {
    const sigset_t set = ShutdownSignals();
+diff --git a/src/base/library_name.cpp b/src/base/library_name.cpp
+index e02a0b51..b3a598d6 100644
+--- a/src/base/library_name.cpp
++++ b/src/base/library_name.cpp
+@@ -47,6 +47,10 @@ std::filesystem::path FindLibraryFile(const std::filesystem::path& file_name,
+       executable != folders.front()) {
+     folders.push_back(executable);
+   }
++#if REX_PLATFORM_SWITCH
++  // The modules are linked into the program, there are no files to look for
++  return folders.front() / file_name;
++#endif
+   for (const std::filesystem::path& folder : folders) {
+     std::error_code ec;
+     if (std::filesystem::exists(folder / file_name, ec)) {
 diff --git a/src/gpu/xenos/host/library_name.h b/src/gpu/xenos/host/library_name.h
 index 974a1a46..ccc9aeb8 100644
 --- a/src/gpu/xenos/host/library_name.h
