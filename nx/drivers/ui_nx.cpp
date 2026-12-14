@@ -64,6 +64,7 @@ public:
 
     rex::Result<rex::NativeWindow> GetNativeWindow() const override {
         rex::NativeWindow window;
+        window.type = rex::NativeWindow::Type::kVi;
         window.window = nwindowGetDefault();
         return window;
     }

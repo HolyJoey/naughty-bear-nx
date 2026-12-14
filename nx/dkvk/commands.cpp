@@ -1,0 +1,894 @@
+// Command buffers, queries and the queue.
+#include "objects.h"
+#include "profile.h"
+
+#include <algorithm>
+#include <cstring>
+
+namespace dkvk {
+
+struct CommandBuffer {
+  DkCmdBuf cmd = nullptr;
+  DkCmdList list = 0;
+  std::vector<Chunk> chunks;  // for the commands
+  size_t chunks_used = 0;
+  std::vector<Chunk> data;  // for push constants
+  size_t data_used = 0;
+  uint32_t data_at = 0;
+
+  // What the runtime asked for
+  const Pipeline* pipeline = nullptr;
+  const Pipeline* compute = nullptr;
+  struct Sets {
+    std::array<const DescriptorSet*, kMaxSets> sets{};
+    std::array<std::array<uint32_t, kMaxDynamic>, kMaxSets> offsets{};
+    uint32_t changed = ~0u;  // a bit for each set
+  } sets[2];                 // graphics, compute
+  alignas(4) uint8_t push_constants[kMaxPushConstants] = {};
+  bool push_constants_changed[2] = {true, true};
+  DkGpuAddr index_address = 0;
+  DkIdxFormat index_format = DkIdxFormat_Uint16;
+  std::array<DkBufExtents, 4> vertex_buffers{};
+  bool vertex_buffers_changed = false;
+  DkScissor scissor{0, 0, 16384, 16384};
+  uint8_t stencil_compare[2] = {}, stencil_write[2] = {}, stencil_reference[2] = {};
+  bool stencil_changed = true;
+  std::array<ImageView*, DK_MAX_RENDER_TARGETS> targets{};
+  bool wait_after_pass = false;
+
+  // What deko3d has been told. Each command buffer starts over.
+  const Pipeline* bound_pipeline = nullptr;
+  const Pipeline* bound_compute = nullptr;
+  bool fresh = true;  // nothing yet
+  DkRasterizerState rasterizer;
+  DkMultisampleState multisample;
+  DkColorState color;
+  DkColorWriteState color_write;
+  std::array<DkBlendState, DK_MAX_RENDER_TARGETS> blend;
+  DkDepthStencilState depth_stencil;
+  uint32_t sample_mask;
+  int restart;  // -1, or the index format
+  struct StageState {
+    std::array<DkBufExtents, DK_NUM_UNIFORM_BUFS> uniforms;
+    std::array<DkBufExtents, DK_NUM_STORAGE_BUFS> storage;
+    std::array<DkResHandle, DK_NUM_TEXTURE_BINDINGS> textures;
+    std::array<DkResHandle, DK_NUM_IMAGE_BINDINGS> images;
+  };
+  std::array<StageState, kStages> stages;
+
+  ~CommandBuffer() {
+    dkCmdBufDestroy(cmd);
+    g_device.command_chunks.Give(chunks);
+    g_device.data_chunks.Give(data);
+  }
+};
+
+namespace {
+
+void AddCommandMemory(void* user, DkCmdBuf cmd, size_t) {
+  auto* c = static_cast<CommandBuffer*>(user);
+  if (c->chunks_used == c->chunks.size()) {
+    c->chunks.push_back(g_device.command_chunks.Take());
+  }
+  dkCmdBufAddMemory(cmd, c->chunks[c->chunks_used++].block, 0, g_device.command_chunks.size);
+}
+
+/// Room for data the GPU reads, until the command buffer is used again.
+uint8_t* TakeData(CommandBuffer& c, uint32_t size, DkGpuAddr& gpu) {
+  size = AlignUp(size, DK_UNIFORM_BUF_ALIGNMENT);
+  if (!c.data_used || c.data_at + size > g_device.data_chunks.size) {
+    if (c.data_used == c.data.size()) {
+      c.data.push_back(g_device.data_chunks.Take());
+    }
+    ++c.data_used;
+    c.data_at = 0;
+  }
+  const Chunk& chunk = c.data[c.data_used - 1];
+  gpu = chunk.gpu + c.data_at;
+  uint8_t* cpu = chunk.cpu + c.data_at;
+  c.data_at += size;
+  return cpu;
+}
+
+template <typename T>
+bool Update(T& now, const T& wanted, bool fresh) {
+  if (!fresh && !memcmp(&now, &wanted, sizeof(T))) {
+    return false;
+  }
+  memcpy(&now, &wanted, sizeof(T));
+  return true;
+}
+
+// --- beginning and ending ---
+
+VKAPI_ATTR VkResult VKAPI_CALL CreateCommandPool(VkDevice, const VkCommandPoolCreateInfo*, const VkAllocationCallbacks*,
+                                                 VkCommandPool* out) {
+  *out = To<VkCommandPool>(new CommandPool);
+  return VK_SUCCESS;
+}
+
+VKAPI_ATTR void VKAPI_CALL DestroyCommandPool(VkDevice, VkCommandPool pool, const VkAllocationCallbacks*) { delete From<CommandPool>(pool); }
+
+VKAPI_ATTR VkResult VKAPI_CALL ResetCommandPool(VkDevice, VkCommandPool, VkCommandPoolResetFlags) {
+  return VK_SUCCESS;  // beginning a command buffer does it
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL AllocateCommandBuffers(VkDevice, const VkCommandBufferAllocateInfo* info, VkCommandBuffer* out) {
+  auto* pool = From<CommandPool>(info->commandPool);
+  for (uint32_t i = 0; i < info->commandBufferCount; ++i) {
+    auto buffer = std::make_unique<CommandBuffer>();
+    DkCmdBufMaker maker;
+    dkCmdBufMakerDefaults(&maker, g_device.device);
+    maker.userData = buffer.get();
+    maker.cbAddMem = AddCommandMemory;
+    buffer->cmd = dkCmdBufCreate(&maker);
+    out[i] = To<VkCommandBuffer>(buffer.get());
+    pool->buffers.push_back(std::move(buffer));
+  }
+  return VK_SUCCESS;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL BeginCommandBuffer(VkCommandBuffer handle, const VkCommandBufferBeginInfo*) {
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  dkCmdBufClear(c.cmd);
+  c.list = 0;
+  c.chunks_used = 0;
+  c.data_used = 0;
+  AddCommandMemory(&c, c.cmd, 0);
+
+  c.pipeline = c.compute = c.bound_pipeline = c.bound_compute = nullptr;
+  c.sets[0] = c.sets[1] = {};
+  c.push_constants_changed[0] = c.push_constants_changed[1] = true;
+  c.vertex_buffers_changed = false;
+  c.scissor = {0, 0, 16384, 16384};
+  c.stencil_changed = true;
+  c.targets = {};
+  c.wait_after_pass = false;
+  c.fresh = true;
+  c.restart = -2;
+  memset(c.stages.data(), 0xFF, sizeof(c.stages));
+
+  dkCmdBufBindImageDescriptorSet(c.cmd, g_device.images.gpu, g_device.images.count);
+  dkCmdBufBindSamplerDescriptorSet(c.cmd, g_device.samplers.gpu, g_device.samplers.count);
+  // deko3d has Y up in clip space, Vulkan down
+  const DkViewportSwizzle swizzle{DkSwizzle_PositiveX, DkSwizzle_NegativeY, DkSwizzle_PositiveZ, DkSwizzle_PositiveW};
+  dkCmdBufSetViewportSwizzles(c.cmd, 0, &swizzle, 1);
+  return VK_SUCCESS;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL EndCommandBuffer(VkCommandBuffer handle) {
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  c.list = dkCmdBufFinishList(c.cmd);
+  return VK_SUCCESS;
+}
+
+// --- the state for draws ---
+
+/// Sends the changed part of a stage's slots. Runs of changes go together.
+template <typename T, size_t kCount, typename Bind>
+void Send(std::array<T, kCount>& now, const std::array<T, kCount>& wanted, uint32_t used, Bind bind) {
+  for (uint32_t i = 0; used >> i;) {
+    if (!(used >> i & 1) || !memcmp(&now[i], &wanted[i], sizeof(T))) {
+      ++i;
+      continue;
+    }
+    const uint32_t first = i;
+    for (; i < kCount && used >> i & 1 && memcmp(&now[i], &wanted[i], sizeof(T)); ++i) {
+      memcpy(&now[i], &wanted[i], sizeof(T));
+    }
+    bind(first, &now[first], i - first);
+    if (i >= kCount) {
+      break;
+    }
+  }
+}
+
+void BindStage(CommandBuffer& c, const Stage& stage, DkStage index, const CommandBuffer::Sets& bound, DkGpuAddr push_constants) {
+  CommandBuffer::StageState wanted;  // only the slots in use are filled
+  memset(&wanted, 0, sizeof(wanted));
+  uint32_t uniforms = 0, storage = 0, textures = 0, images = 0;
+  for (const SlotSource& s : stage.slots) {
+    const DescriptorSet* set = bound.sets[s.set];
+    if (!set) {
+      continue;
+    }
+    const Descriptor& d = set->descriptors[s.index];
+    switch (s.kind) {
+      case Slot::kUniform:
+        wanted.uniforms[s.slot].addr = d.address + (s.dynamic != kNone ? bound.offsets[s.set][s.dynamic] : 0);
+        wanted.uniforms[s.slot].size = std::min<uint32_t>(d.size, DK_UNIFORM_BUF_MAX_SIZE);
+        uniforms |= 1u << s.slot;
+        break;
+      case Slot::kStorage:
+        wanted.storage[s.slot].addr = d.address + (s.dynamic != kNone ? bound.offsets[s.set][s.dynamic] : 0);
+        wanted.storage[s.slot].size = d.size;
+        storage |= 1u << s.slot;
+        break;
+      case Slot::kTexture:
+      case Slot::kTexelBuffer: {
+        uint32_t sampler = 0;
+        if (s.sampler_set != kNone && bound.sets[s.sampler_set]) {
+          sampler = bound.sets[s.sampler_set]->descriptors[s.sampler_index].sampler;
+        }
+        wanted.textures[s.slot] = dkMakeTextureHandle(d.image, sampler);
+        textures |= 1u << s.slot;
+        break;
+      }
+      case Slot::kImage:
+        wanted.images[s.slot] = dkMakeImageHandle(d.image);
+        images |= 1u << s.slot;
+        break;
+    }
+  }
+  if (push_constants) {
+    wanted.uniforms[stage.push_constant_slot].addr = push_constants;
+    wanted.uniforms[stage.push_constant_slot].size = AlignUp(stage.push_constant_size, DK_UNIFORM_BUF_ALIGNMENT);
+    uniforms |= 1u << stage.push_constant_slot;
+  }
+  CommandBuffer::StageState& now = c.stages[index];
+  const DkCmdBuf cmd = c.cmd;
+  Send(now.uniforms, wanted.uniforms, uniforms,
+       [&](uint32_t first, const DkBufExtents* b, uint32_t n) { dkCmdBufBindUniformBuffers(cmd, index, first, b, n); });
+  Send(now.storage, wanted.storage, storage,
+       [&](uint32_t first, const DkBufExtents* b, uint32_t n) { dkCmdBufBindStorageBuffers(cmd, index, first, b, n); });
+  Send(now.textures, wanted.textures, textures,
+       [&](uint32_t first, const DkResHandle* h, uint32_t n) { dkCmdBufBindTextures(cmd, index, first, h, n); });
+  Send(now.images, wanted.images, images,
+       [&](uint32_t first, const DkResHandle* h, uint32_t n) { dkCmdBufBindImages(cmd, index, first, h, n); });
+}
+
+/// Brings the resources of a pipeline's stages up to date.
+void BindResources(CommandBuffer& c, const Pipeline& pipeline, int point, bool pipeline_changed) {
+  CommandBuffer::Sets& bound = c.sets[point];
+  const bool push_changed = std::exchange(c.push_constants_changed[point], false);
+  DkGpuAddr push_constants = 0;
+  for (uint32_t i = 0; i < kStages; ++i) {
+    const Stage& stage = pipeline.stages[i];
+    if (!stage.present) {
+      continue;
+    }
+    const bool uses_push = stage.push_constant_slot != kNone;
+    const bool new_push = uses_push && (push_changed || pipeline_changed);
+    if (!pipeline_changed && !new_push && !(stage.sets & bound.changed)) {
+      continue;
+    }
+    if (new_push && !push_constants) {
+      memcpy(TakeData(c, kMaxPushConstants, push_constants), c.push_constants, kMaxPushConstants);
+    }
+    BindStage(c, stage, static_cast<DkStage>(i), bound, new_push ? push_constants : 0);
+  }
+  bound.changed = 0;
+}
+
+/// deko3d's own function for this uses the colour's target factor for alpha too.
+void BindBlend(DkCmdBuf cmd, uint32_t first, const DkBlendState* states, uint32_t count) {
+  const auto factor = [](DkBlendFactor f) -> uint32_t { return (f & 0x1F) | (f & 0x20 ? 0xC000 : 0); };
+  uint32_t words[DK_MAX_RENDER_TARGETS * 7];
+  uint32_t* w = words;
+  for (uint32_t i = 0; i < count; ++i) {
+    const DkBlendState& s = states[i];
+    *w++ = 0x20060000 | (0x781 + 8 * (first + i));  // six registers of the 3D engine from here
+    *w++ = s.colorBlendOp;
+    *w++ = factor(s.srcColorBlendFactor);
+    *w++ = factor(s.dstColorBlendFactor);
+    *w++ = s.alphaBlendOp;
+    *w++ = factor(s.srcAlphaBlendFactor);
+    *w++ = factor(s.dstAlphaBlendFactor);
+  }
+  dkCmdBufReplayCmds(cmd, words, static_cast<uint32_t>(w - words));
+}
+
+void BindPipelineState(CommandBuffer& c, const Pipeline& p) {
+  const DkCmdBuf cmd = c.cmd;
+  const DkShader* shaders[DkStage_MaxGraphics];
+  uint32_t count = 0;
+  for (uint32_t i = 0; i < DkStage_MaxGraphics; ++i) {
+    if (p.stages[i].present) {
+      shaders[count++] = &p.stages[i].shader;
+    }
+  }
+  dkCmdBufBindShaders(cmd, DkStageFlag_GraphicsMask, shaders, count);
+
+  if (Update(c.rasterizer, p.rasterizer, c.fresh)) dkCmdBufBindRasterizerState(cmd, &p.rasterizer);
+  if (Update(c.multisample, p.multisample, c.fresh)) dkCmdBufBindMultisampleState(cmd, &p.multisample);
+  if (Update(c.sample_mask, p.sample_mask, c.fresh)) dkCmdBufSetSampleMask(cmd, p.sample_mask);
+  if (Update(c.color, p.color, c.fresh)) dkCmdBufBindColorState(cmd, &p.color);
+  if (Update(c.color_write, p.color_write, c.fresh)) dkCmdBufBindColorWriteState(cmd, &p.color_write);
+  if (Update(c.depth_stencil, p.depth_stencil, c.fresh)) dkCmdBufBindDepthStencilState(cmd, &p.depth_stencil);
+  if (p.color.blendEnableMask) {
+    for (uint32_t i = 0; i < DK_MAX_RENDER_TARGETS; ++i) {
+      if (p.color.blendEnableMask >> i & 1) {
+        BindBlend(cmd, i, &p.blend[i], 1);
+      }
+    }
+  }
+  if (p.patch_size) {
+    dkCmdBufSetPatchSize(cmd, p.patch_size);
+  }
+  dkCmdBufBindVtxAttribState(cmd, p.attributes.data(), p.attribute_count);
+  dkCmdBufBindVtxBufferState(cmd, p.buffers.data(), p.buffer_count);
+
+  if (!p.dynamic_bias && p.rasterizer.depthBiasEnableMask) {
+    dkCmdBufSetDepthBias(cmd, p.bias[0], p.bias[1], p.bias[2]);
+  }
+  if (!p.dynamic_blend && p.color.blendEnableMask) {
+    dkCmdBufSetBlendConst(cmd, p.blend_constants[0], p.blend_constants[1], p.blend_constants[2], p.blend_constants[3]);
+  }
+  for (int i = 0; i < 2; ++i) {
+    if (!p.dynamic_compare) c.stencil_compare[i] = p.stencil_compare[i];
+    if (!p.dynamic_write) c.stencil_write[i] = p.stencil_write[i];
+    if (!p.dynamic_reference) c.stencil_reference[i] = p.stencil_reference[i];
+  }
+  if (p.depth_stencil.stencilTestEnable) {
+    c.stencil_changed = true;
+  }
+  c.fresh = false;
+}
+
+/// Returns false when there's nothing to draw with.
+bool PrepareDraw(CommandBuffer& c, bool indexed) {
+  const Pipeline* p = c.pipeline;
+  if (!p) {
+    return false;
+  }
+  const bool changed = p != c.bound_pipeline;
+  if (changed) {
+    BindPipelineState(c, *p);
+    c.bound_pipeline = p;
+  }
+  BindResources(c, *p, 0, changed);
+  if (c.vertex_buffers_changed && p->buffer_count) {
+    dkCmdBufBindVtxBuffers(c.cmd, 0, c.vertex_buffers.data(), p->buffer_count);
+    c.vertex_buffers_changed = false;
+  }
+  if (c.stencil_changed && p->depth_stencil.stencilTestEnable) {
+    dkCmdBufSetStencil(c.cmd, DkFace_Front, c.stencil_write[0], c.stencil_reference[0], c.stencil_compare[0]);
+    dkCmdBufSetStencil(c.cmd, DkFace_Back, c.stencil_write[1], c.stencil_reference[1], c.stencil_compare[1]);
+    c.stencil_changed = false;
+  }
+  if (const int restart = indexed && p->restart ? c.index_format : -1; restart != c.restart) {
+    dkCmdBufSetPrimitiveRestart(c.cmd, restart >= 0, restart == DkIdxFormat_Uint16 ? 0xFFFF : 0xFFFFFFFF);
+    c.restart = restart;
+  }
+  return true;
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdDraw(VkCommandBuffer handle, uint32_t vertices, uint32_t instances, uint32_t first_vertex,
+                                   uint32_t first_instance) {
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  if (PrepareDraw(c, false)) {
+    dkCmdBufDraw(c.cmd, c.pipeline->primitive, vertices, instances, first_vertex, first_instance);
+  }
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdDrawIndexed(VkCommandBuffer handle, uint32_t indices, uint32_t instances, uint32_t first_index,
+                                          int32_t vertex_offset, uint32_t first_instance) {
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  if (PrepareDraw(c, true)) {
+    dkCmdBufDrawIndexed(c.cmd, c.pipeline->primitive, indices, instances, first_index, vertex_offset, first_instance);
+  }
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdDispatch(VkCommandBuffer handle, uint32_t x, uint32_t y, uint32_t z) {
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  const Pipeline* p = c.compute;
+  if (!p) {
+    return;
+  }
+  const bool changed = p != c.bound_compute;
+  if (changed) {
+    const DkShader* shader = &p->stages[DkStage_Compute].shader;
+    dkCmdBufBindShaders(c.cmd, DkStageFlag_Compute, &shader, 1);
+    c.bound_compute = p;
+  }
+  BindResources(c, *p, 1, changed);
+  dkCmdBufDispatchCompute(c.cmd, x, y, z);
+}
+
+// --- binding ---
+
+VKAPI_ATTR void VKAPI_CALL CmdBindPipeline(VkCommandBuffer handle, VkPipelineBindPoint point, VkPipeline pipeline) {
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  (point == VK_PIPELINE_BIND_POINT_COMPUTE ? c.compute : c.pipeline) = From<Pipeline>(pipeline);
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdBindDescriptorSets(VkCommandBuffer handle, VkPipelineBindPoint point, VkPipelineLayout, uint32_t first,
+                                                 uint32_t count, const VkDescriptorSet* sets, uint32_t, const uint32_t* offsets) {
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  CommandBuffer::Sets& bound = c.sets[point == VK_PIPELINE_BIND_POINT_COMPUTE];
+  for (uint32_t i = 0; i < count; ++i) {
+    const auto* set = From<const DescriptorSet>(sets[i]);
+    bound.sets[first + i] = set;
+    bound.changed |= 1u << (first + i);
+    if (set) {
+      std::copy_n(offsets, set->layout->dynamic_count, bound.offsets[first + i].data());
+      offsets += set->layout->dynamic_count;
+    }
+  }
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdPushConstants(VkCommandBuffer handle, VkPipelineLayout, VkShaderStageFlags, uint32_t offset, uint32_t size,
+                                            const void* data) {
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  memcpy(c.push_constants + offset, data, size);
+  c.push_constants_changed[0] = c.push_constants_changed[1] = true;
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdBindIndexBuffer(VkCommandBuffer handle, VkBuffer buffer, VkDeviceSize offset, VkIndexType type) {
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  c.index_address = From<Buffer>(buffer)->gpu + offset;
+  c.index_format = type == VK_INDEX_TYPE_UINT32 ? DkIdxFormat_Uint32 : DkIdxFormat_Uint16;
+  dkCmdBufBindIdxBuffer(c.cmd, c.index_format, c.index_address);
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdBindVertexBuffers(VkCommandBuffer handle, uint32_t first, uint32_t count, const VkBuffer* buffers,
+                                                const VkDeviceSize* offsets) {
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  for (uint32_t i = 0; i < count; ++i) {
+    const Buffer& buffer = *From<Buffer>(buffers[i]);
+    c.vertex_buffers[first + i] = {buffer.gpu + offsets[i], static_cast<uint32_t>(buffer.size - offsets[i])};
+  }
+  c.vertex_buffers_changed = true;
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdSetViewport(VkCommandBuffer handle, uint32_t first, uint32_t count, const VkViewport* viewports) {
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  for (uint32_t i = 0; i < count; ++i) {
+    const VkViewport& v = viewports[i];
+    const DkViewport viewport{v.x, v.y, v.width, v.height, v.minDepth, v.maxDepth};
+    dkCmdBufSetViewports(c.cmd, first + i, &viewport, 1);
+  }
+}
+
+DkScissor ToScissor(const VkRect2D& r) {
+  constexpr int64_t kMax = 16384;
+  const int64_t x0 = std::clamp<int64_t>(r.offset.x, 0, kMax), y0 = std::clamp<int64_t>(r.offset.y, 0, kMax);
+  const int64_t x1 = std::clamp<int64_t>(int64_t(r.offset.x) + r.extent.width, x0, kMax);
+  const int64_t y1 = std::clamp<int64_t>(int64_t(r.offset.y) + r.extent.height, y0, kMax);
+  return {static_cast<uint32_t>(x0), static_cast<uint32_t>(y0), static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0)};
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdSetScissor(VkCommandBuffer handle, uint32_t, uint32_t count, const VkRect2D* scissors) {
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  if (count) {
+    c.scissor = ToScissor(scissors[0]);
+    dkCmdBufSetScissors(c.cmd, 0, &c.scissor, 1);
+  }
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdSetDepthBias(VkCommandBuffer handle, float constant, float clamp, float slope) {
+  dkCmdBufSetDepthBias(From<CommandBuffer>(handle)->cmd, constant, clamp, slope);
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdSetBlendConstants(VkCommandBuffer handle, const float b[4]) {
+  dkCmdBufSetBlendConst(From<CommandBuffer>(handle)->cmd, b[0], b[1], b[2], b[3]);
+}
+
+void SetStencil(CommandBuffer& c, uint8_t (&values)[2], VkStencilFaceFlags faces, uint32_t value) {
+  if (faces & VK_STENCIL_FACE_FRONT_BIT) values[0] = static_cast<uint8_t>(value);
+  if (faces & VK_STENCIL_FACE_BACK_BIT) values[1] = static_cast<uint8_t>(value);
+  c.stencil_changed = true;
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdSetStencilCompareMask(VkCommandBuffer handle, VkStencilFaceFlags faces, uint32_t value) {
+  SetStencil(*From<CommandBuffer>(handle), From<CommandBuffer>(handle)->stencil_compare, faces, value);
+}
+VKAPI_ATTR void VKAPI_CALL CmdSetStencilWriteMask(VkCommandBuffer handle, VkStencilFaceFlags faces, uint32_t value) {
+  SetStencil(*From<CommandBuffer>(handle), From<CommandBuffer>(handle)->stencil_write, faces, value);
+}
+VKAPI_ATTR void VKAPI_CALL CmdSetStencilReference(VkCommandBuffer handle, VkStencilFaceFlags faces, uint32_t value) {
+  SetStencil(*From<CommandBuffer>(handle), From<CommandBuffer>(handle)->stencil_reference, faces, value);
+}
+
+// --- barriers ---
+
+VKAPI_ATTR void VKAPI_CALL CmdPipelineBarrier(VkCommandBuffer handle, VkPipelineStageFlags before, VkPipelineStageFlags after,
+                                              VkDependencyFlags, uint32_t memory_count, const VkMemoryBarrier* memories,
+                                              uint32_t buffer_count, const VkBufferMemoryBarrier* buffers, uint32_t image_count,
+                                              const VkImageMemoryBarrier* images) {
+  VkAccessFlags reads = 0;
+  for (uint32_t i = 0; i < memory_count; ++i) reads |= memories[i].dstAccessMask;
+  for (uint32_t i = 0; i < buffer_count; ++i) reads |= buffers[i].dstAccessMask;
+  for (uint32_t i = 0; i < image_count; ++i) reads |= images[i].dstAccessMask;
+
+  constexpr VkPipelineStageFlags kTargets = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                                            VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+  constexpr VkPipelineStageFlags kOther = VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_HOST_BIT;  // not the 3D engine
+  DkBarrier barrier;
+  if (!(before & ~VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT)) {
+    barrier = DkBarrier_None;
+  } else if ((before | after) & kOther) {
+    barrier = DkBarrier_Full;
+  } else if (!(before & ~(kTargets | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT)) &&
+             !(after & ~(kTargets | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT))) {
+    barrier = DkBarrier_Fragments;  // in the order of the pixels
+  } else {
+    barrier = DkBarrier_Primitives;
+  }
+  uint32_t invalidate = 0;
+  if (reads & (VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_INPUT_ATTACHMENT_READ_BIT)) {
+    invalidate |= DkInvalidateFlags_Image | DkInvalidateFlags_Shader;
+  }
+  if (reads & VK_ACCESS_UNIFORM_READ_BIT) {
+    invalidate |= DkInvalidateFlags_Shader;
+  }
+  if (before & VK_PIPELINE_STAGE_HOST_BIT) {
+    invalidate |= DkInvalidateFlags_L2Cache;
+  }
+  if (barrier != DkBarrier_None || invalidate) {
+    dkCmdBufBarrier(From<CommandBuffer>(handle)->cmd, barrier, invalidate);
+  }
+}
+
+// --- render targets ---
+
+struct Target {
+  ImageView* view = nullptr;
+  VkAttachmentLoadOp load = VK_ATTACHMENT_LOAD_OP_LOAD;
+  VkAttachmentLoadOp load_stencil = VK_ATTACHMENT_LOAD_OP_LOAD;
+  VkClearValue clear{};
+};
+
+void BindTargets(CommandBuffer& c, const Target* colors, uint32_t color_count, const Target& depth, const VkRect2D& area) {
+  // deko3d wants an image for every number up to the last, so the unused ones get one first and are then turned off
+  const DkImageView* views[DK_MAX_RENDER_TARGETS];
+  while (color_count && !colors[color_count - 1].view) {
+    --color_count;
+  }
+  c.targets = {};
+  const DkImageView* any = nullptr;
+  for (uint32_t i = 0; i < color_count; ++i) {
+    if ((c.targets[i] = colors[i].view)) {
+      any = &colors[i].view->target;
+    }
+  }
+  uint32_t off[DK_MAX_RENDER_TARGETS];
+  uint32_t off_count = 0;
+  for (uint32_t i = 0; i < color_count; ++i) {
+    if (colors[i].view) {
+      views[i] = &colors[i].view->target;
+    } else {
+      views[i] = any;
+      off[off_count++] = 0x80000000 | (0x204 + 0x10 * i);  // the format register of this target: none
+    }
+  }
+  dkCmdBufBindRenderTargets(c.cmd, views, color_count, depth.view ? &depth.view->target : nullptr);
+  if (off_count) {
+    dkCmdBufReplayCmds(c.cmd, off, off_count);
+  }
+
+  bool cleared = false;
+  const auto limit = [&] {
+    if (!std::exchange(cleared, true)) {
+      const DkScissor scissor = ToScissor(area);
+      dkCmdBufSetScissors(c.cmd, 0, &scissor, 1);
+    }
+  };
+  for (uint32_t i = 0; i < color_count; ++i) {
+    if (colors[i].view && colors[i].load == VK_ATTACHMENT_LOAD_OP_CLEAR) {
+      limit();
+      dkCmdBufClearColor(c.cmd, i, DkColorMask_RGBA, &colors[i].clear.color);
+    }
+  }
+  if (depth.view) {
+    const bool clear_depth = depth.load == VK_ATTACHMENT_LOAD_OP_CLEAR, clear_stencil = depth.load_stencil == VK_ATTACHMENT_LOAD_OP_CLEAR;
+    if (clear_depth || clear_stencil) {
+      limit();
+      dkCmdBufClearDepthStencil(c.cmd, clear_depth, depth.clear.depthStencil.depth, clear_stencil ? 0xFF : 0,
+                                static_cast<uint8_t>(depth.clear.depthStencil.stencil));
+    }
+  }
+  if (cleared) {
+    dkCmdBufSetScissors(c.cmd, 0, &c.scissor, 1);
+  }
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdBeginRenderPass(VkCommandBuffer handle, const VkRenderPassBeginInfo* info, VkSubpassContents) {
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  const RenderPass& pass = *From<RenderPass>(info->renderPass);
+  const Framebuffer& framebuffer = *From<Framebuffer>(info->framebuffer);
+  const auto target = [&](uint32_t attachment) {
+    Target t;
+    if (attachment != VK_ATTACHMENT_UNUSED) {
+      t.view = framebuffer.views[attachment];
+      t.load = pass.attachments[attachment].loadOp;
+      t.load_stencil = pass.attachments[attachment].stencilLoadOp;
+      if (attachment < info->clearValueCount) {
+        t.clear = info->pClearValues[attachment];
+      }
+    }
+    return t;
+  };
+  if (pass.waits_before) {
+    dkCmdBufBarrier(c.cmd, DkBarrier_Fragments, DkInvalidateFlags_Image);
+  }
+  Target colors[DK_MAX_RENDER_TARGETS];
+  for (size_t i = 0; i < pass.colors.size(); ++i) {
+    colors[i] = target(pass.colors[i]);
+  }
+  BindTargets(c, colors, static_cast<uint32_t>(pass.colors.size()), target(pass.depth), info->renderArea);
+  c.wait_after_pass = pass.waits_after;
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdEndRenderPass(VkCommandBuffer handle) {
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  if (std::exchange(c.wait_after_pass, false)) {
+    dkCmdBufBarrier(c.cmd, DkBarrier_Fragments, DkInvalidateFlags_Image);
+  }
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdBeginRendering(VkCommandBuffer handle, const VkRenderingInfo* info) {
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  Target colors[DK_MAX_RENDER_TARGETS];
+  for (uint32_t i = 0; i < info->colorAttachmentCount; ++i) {
+    const VkRenderingAttachmentInfo& a = info->pColorAttachments[i];
+    colors[i].view = From<ImageView>(a.imageView);
+    colors[i].load = a.loadOp;
+    colors[i].clear = a.clearValue;
+  }
+  Target depth;
+  if (const auto* a = info->pDepthAttachment) {
+    depth.view = From<ImageView>(a->imageView);
+    depth.load = a->loadOp;
+    depth.clear.depthStencil.depth = a->clearValue.depthStencil.depth;
+  }
+  if (const auto* a = info->pStencilAttachment; a && a->imageView) {
+    depth.view = From<ImageView>(a->imageView);
+    depth.load_stencil = a->loadOp;
+    depth.clear.depthStencil.stencil = a->clearValue.depthStencil.stencil;
+  }
+  BindTargets(c, colors, info->colorAttachmentCount, depth, info->renderArea);
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdEndRendering(VkCommandBuffer) {}
+
+VKAPI_ATTR void VKAPI_CALL CmdClearAttachments(VkCommandBuffer handle, uint32_t count, const VkClearAttachment* attachments,
+                                               uint32_t rect_count, const VkClearRect* rects) {
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  for (uint32_t r = 0; r < rect_count; ++r) {
+    const DkScissor scissor = ToScissor(rects[r].rect);
+    if (!scissor.width || !scissor.height) {
+      continue;
+    }
+    dkCmdBufSetScissors(c.cmd, 0, &scissor, 1);
+    for (uint32_t i = 0; i < count; ++i) {
+      const VkClearAttachment& a = attachments[i];
+      if (a.aspectMask & VK_IMAGE_ASPECT_COLOR_BIT) {
+        if (a.colorAttachment < c.targets.size() && c.targets[a.colorAttachment]) {
+          dkCmdBufClearColor(c.cmd, a.colorAttachment, DkColorMask_RGBA, &a.clearValue.color);
+        }
+      } else {
+        dkCmdBufClearDepthStencil(c.cmd, a.aspectMask & VK_IMAGE_ASPECT_DEPTH_BIT, a.clearValue.depthStencil.depth,
+                                  a.aspectMask & VK_IMAGE_ASPECT_STENCIL_BIT ? 0xFF : 0,
+                                  static_cast<uint8_t>(a.clearValue.depthStencil.stencil));
+      }
+    }
+  }
+  dkCmdBufSetScissors(c.cmd, 0, &c.scissor, 1);
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdClearColorImage(VkCommandBuffer handle, VkImage image_handle, VkImageLayout, const VkClearColorValue* color,
+                                              uint32_t count, const VkImageSubresourceRange* ranges) {
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  const Image& image = *From<Image>(image_handle);
+  const DkScissor all{0, 0, 16384, 16384};
+  dkCmdBufSetScissors(c.cmd, 0, &all, 1);
+  for (uint32_t i = 0; i < count; ++i) {
+    const uint32_t mips = ranges[i].levelCount == VK_REMAINING_MIP_LEVELS ? image.mips - ranges[i].baseMipLevel : ranges[i].levelCount;
+    for (uint32_t mip = 0; mip < mips; ++mip) {
+      DkImageView view;
+      dkImageViewDefaults(&view, &image.image);
+      view.mipLevelOffset = static_cast<uint8_t>(ranges[i].baseMipLevel + mip);
+      view.mipLevelCount = 1;
+      const DkImageView* views[] = {&view};
+      dkCmdBufBindRenderTargets(c.cmd, views, 1, nullptr);
+      dkCmdBufClearColor(c.cmd, 0, DkColorMask_RGBA, color);
+    }
+  }
+  c.targets = {};
+  dkCmdBufSetScissors(c.cmd, 0, &c.scissor, 1);
+  // It counts as a transfer for Vulkan, but pixels drew it
+  dkCmdBufBarrier(c.cmd, DkBarrier_Fragments, DkInvalidateFlags_Image);
+}
+
+// --- copies ---
+
+VKAPI_ATTR void VKAPI_CALL CmdCopyBuffer(VkCommandBuffer handle, VkBuffer from, VkBuffer to, uint32_t count, const VkBufferCopy* regions) {
+  for (uint32_t i = 0; i < count; ++i) {
+    dkCmdBufCopyBuffer(From<CommandBuffer>(handle)->cmd, From<Buffer>(from)->gpu + regions[i].srcOffset,
+                       From<Buffer>(to)->gpu + regions[i].dstOffset, static_cast<uint32_t>(regions[i].size));
+  }
+}
+
+/// How a region of an image and of a buffer are told to deko3d.
+void ToCopy(const Image& image, const Buffer& buffer, const VkBufferImageCopy& r, DkImageView& view, DkImageRect& rect, DkCopyBuf& copy) {
+  const Format& f = *image.format;
+  dkImageViewDefaults(&view, &image.image);
+  view.mipLevelOffset = static_cast<uint8_t>(r.imageSubresource.mipLevel);
+  view.mipLevelCount = 1;
+  const bool is_3d = image.type == VK_IMAGE_TYPE_3D;
+  rect = {static_cast<uint32_t>(r.imageOffset.x),
+          static_cast<uint32_t>(r.imageOffset.y),
+          is_3d ? static_cast<uint32_t>(r.imageOffset.z) : r.imageSubresource.baseArrayLayer,
+          r.imageExtent.width,
+          r.imageExtent.height,
+          is_3d ? r.imageExtent.depth : r.imageSubresource.layerCount};
+  const uint32_t row = r.bufferRowLength ? r.bufferRowLength : r.imageExtent.width;
+  const uint32_t rows = r.bufferImageHeight ? r.bufferImageHeight : r.imageExtent.height;
+  copy.addr = buffer.gpu + r.bufferOffset;
+  copy.rowLength = (row + f.block_size - 1) / f.block_size * f.block_bytes;             // in bytes
+  copy.imageHeight = (rows + f.block_size - 1) / f.block_size * copy.rowLength;  // also in bytes
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdCopyBufferToImage(VkCommandBuffer handle, VkBuffer from, VkImage to, VkImageLayout, uint32_t count,
+                                                const VkBufferImageCopy* regions) {
+  for (uint32_t i = 0; i < count; ++i) {
+    DkImageView view;
+    DkImageRect rect;
+    DkCopyBuf copy;
+    ToCopy(*From<Image>(to), *From<Buffer>(from), regions[i], view, rect, copy);
+    dkCmdBufCopyBufferToImage(From<CommandBuffer>(handle)->cmd, &copy, &view, &rect, 0);
+  }
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdCopyImageToBuffer(VkCommandBuffer handle, VkImage from, VkImageLayout, VkBuffer to, uint32_t count,
+                                                const VkBufferImageCopy* regions) {
+  for (uint32_t i = 0; i < count; ++i) {
+    DkImageView view;
+    DkImageRect rect;
+    DkCopyBuf copy;
+    ToCopy(*From<Image>(from), *From<Buffer>(to), regions[i], view, rect, copy);
+    dkCmdBufCopyImageToBuffer(From<CommandBuffer>(handle)->cmd, &view, &rect, &copy, 0);
+  }
+}
+
+// --- queries ---
+
+VKAPI_ATTR VkResult VKAPI_CALL CreateQueryPool(VkDevice, const VkQueryPoolCreateInfo* info, const VkAllocationCallbacks*, VkQueryPool* out) {
+  auto pool = std::make_unique<QueryPool>();
+  pool->type = info->queryType;
+  if (const VkResult result = CreateMemory(info->queryCount * sizeof(Report),
+                                           DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_ZeroFillInit, pool->memory)) {
+    return result;
+  }
+  *out = To<VkQueryPool>(pool.release());
+  return VK_SUCCESS;
+}
+
+VKAPI_ATTR void VKAPI_CALL DestroyQueryPool(VkDevice, VkQueryPool handle, const VkAllocationCallbacks*) {
+  if (auto* pool = From<QueryPool>(handle)) {
+    DestroyMemory(pool->memory);
+    delete pool;
+  }
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdResetQueryPool(VkCommandBuffer, VkQueryPool, uint32_t, uint32_t) {}
+
+VKAPI_ATTR void VKAPI_CALL CmdBeginQuery(VkCommandBuffer handle, VkQueryPool, uint32_t, VkQueryControlFlags) {
+  // One query at a time, so each can start from zero
+  dkCmdBufResetCounter(From<CommandBuffer>(handle)->cmd, DkCounter_SamplesPassed);
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdEndQuery(VkCommandBuffer handle, VkQueryPool pool, uint32_t query) {
+  dkCmdBufReportCounter(From<CommandBuffer>(handle)->cmd, DkCounter_SamplesPassed,
+                        From<QueryPool>(pool)->memory.gpu + query * sizeof(Report));
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdWriteTimestamp(VkCommandBuffer handle, VkPipelineStageFlagBits stage, VkQueryPool pool, uint32_t query) {
+  dkCmdBufReportCounter(From<CommandBuffer>(handle)->cmd,
+                        stage == VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT ? DkCounter_TimestampPipelineTop : DkCounter_Timestamp,
+                        From<QueryPool>(pool)->memory.gpu + query * sizeof(Report));
+}
+
+size_t ResultOffset(const QueryPool& pool) {
+  return pool.type == VK_QUERY_TYPE_TIMESTAMP ? offsetof(Report, timestamp) : offsetof(Report, value);
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdCopyQueryPoolResults(VkCommandBuffer handle, VkQueryPool pool_handle, uint32_t first, uint32_t count,
+                                                   VkBuffer to, VkDeviceSize offset, VkDeviceSize stride, VkQueryResultFlags flags) {
+  const DkCmdBuf cmd = From<CommandBuffer>(handle)->cmd;
+  const QueryPool& pool = *From<QueryPool>(pool_handle);
+  dkCmdBufBarrier(cmd, DkBarrier_Full, 0);
+  for (uint32_t i = 0; i < count; ++i) {
+    dkCmdBufCopyBuffer(cmd, pool.memory.gpu + (first + i) * sizeof(Report) + ResultOffset(pool), From<Buffer>(to)->gpu + offset + i * stride,
+                       flags & VK_QUERY_RESULT_64_BIT ? 8 : 4);
+  }
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL GetQueryPoolResults(VkDevice, VkQueryPool pool_handle, uint32_t first, uint32_t count, size_t, void* out,
+                                                   VkDeviceSize stride, VkQueryResultFlags flags) {
+  const QueryPool& pool = *From<QueryPool>(pool_handle);
+  for (uint32_t i = 0; i < count; ++i) {
+    uint64_t value;
+    memcpy(&value, pool.memory.cpu + (first + i) * sizeof(Report) + ResultOffset(pool), sizeof(value));
+    memcpy(static_cast<uint8_t*>(out) + i * stride, &value, flags & VK_QUERY_RESULT_64_BIT ? 8 : 4);
+  }
+  return VK_SUCCESS;
+}
+
+// --- the queue ---
+
+VKAPI_ATTR VkResult VKAPI_CALL QueueSubmit(VkQueue, uint32_t count, const VkSubmitInfo* submits, VkFence fence_handle) {
+  std::lock_guard lock(g_device.queue_mutex);
+  const DkQueue queue = g_device.queue;
+  for (uint32_t i = 0; i < count; ++i) {
+    const VkSubmitInfo& s = submits[i];
+    for (uint32_t j = 0; j < s.waitSemaphoreCount; ++j) {
+      auto* semaphore = From<Semaphore>(s.pWaitSemaphores[j]);
+      if (std::exchange(semaphore->pending, false)) {
+        dkQueueWaitFence(queue, &semaphore->fence);
+      }
+    }
+    for (uint32_t j = 0; j < s.commandBufferCount; ++j) {
+      if (const DkCmdList list = std::exchange(From<CommandBuffer>(s.pCommandBuffers[j])->list, 0)) {
+        dkQueueSubmitCommands(queue, list);
+      }
+    }
+    // The one queue keeps its order, so whatever waits for these already does
+  }
+  if (auto* fence = From<Fence>(fence_handle)) {
+    dkQueueSignalFence(queue, &fence->fence, true);
+    fence->state.store(Fence::kSubmitted, std::memory_order_release);
+  }
+  dkQueueFlush(queue);
+  return dkQueueIsInErrorState(queue) ? VK_ERROR_DEVICE_LOST : VK_SUCCESS;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL QueueWaitIdle(VkQueue) {
+  std::lock_guard lock(g_device.queue_mutex);
+  dkQueueWaitIdle(g_device.queue);
+  return dkQueueIsInErrorState(g_device.queue) ? VK_ERROR_DEVICE_LOST : VK_SUCCESS;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL QueueBindSparse(VkQueue, uint32_t, const VkBindSparseInfo*, VkFence) { return VK_ERROR_FEATURE_NOT_PRESENT; }
+
+}  // namespace
+
+const std::vector<Entry> kCommandFunctions = {
+    DKVK_ENTRY(CreateCommandPool),
+    DKVK_ENTRY(DestroyCommandPool),
+    DKVK_ENTRY(ResetCommandPool),
+    DKVK_ENTRY(AllocateCommandBuffers),
+    DKVK_ENTRY(BeginCommandBuffer),
+    DKVK_ENTRY(EndCommandBuffer),
+    DKVK_ENTRY(CmdDraw),
+    DKVK_ENTRY(CmdDrawIndexed),
+    DKVK_ENTRY(CmdDispatch),
+    DKVK_ENTRY(CmdBindPipeline),
+    DKVK_ENTRY(CmdBindDescriptorSets),
+    DKVK_ENTRY(CmdPushConstants),
+    DKVK_ENTRY(CmdBindIndexBuffer),
+    DKVK_ENTRY(CmdBindVertexBuffers),
+    DKVK_ENTRY(CmdSetViewport),
+    DKVK_ENTRY(CmdSetScissor),
+    DKVK_ENTRY(CmdSetDepthBias),
+    DKVK_ENTRY(CmdSetBlendConstants),
+    DKVK_ENTRY(CmdSetStencilCompareMask),
+    DKVK_ENTRY(CmdSetStencilWriteMask),
+    DKVK_ENTRY(CmdSetStencilReference),
+    DKVK_ENTRY(CmdPipelineBarrier),
+    DKVK_ENTRY(CmdBeginRenderPass),
+    DKVK_ENTRY(CmdEndRenderPass),
+    DKVK_ENTRY(CmdBeginRendering),
+    DKVK_ENTRY(CmdEndRendering),
+    {"vkCmdBeginRenderingKHR", reinterpret_cast<PFN_vkVoidFunction>(CmdBeginRendering)},
+    {"vkCmdEndRenderingKHR", reinterpret_cast<PFN_vkVoidFunction>(CmdEndRendering)},
+    DKVK_ENTRY(CmdClearAttachments),
+    DKVK_ENTRY(CmdClearColorImage),
+    DKVK_ENTRY(CmdCopyBuffer),
+    DKVK_ENTRY(CmdCopyBufferToImage),
+    DKVK_ENTRY(CmdCopyImageToBuffer),
+    DKVK_ENTRY(CreateQueryPool),
+    DKVK_ENTRY(DestroyQueryPool),
+    DKVK_ENTRY(GetQueryPoolResults),
+    DKVK_ENTRY(CmdResetQueryPool),
+    DKVK_ENTRY(CmdBeginQuery),
+    DKVK_ENTRY(CmdEndQuery),
+    DKVK_ENTRY(CmdWriteTimestamp),
+    DKVK_ENTRY(CmdCopyQueryPoolResults),
+    DKVK_ENTRY(QueueSubmit),
+    DKVK_ENTRY(QueueWaitIdle),
+    DKVK_ENTRY(QueueBindSparse),
+};
+
+}  // namespace dkvk

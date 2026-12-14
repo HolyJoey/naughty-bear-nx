@@ -6,6 +6,13 @@
 
 #include <cstring>
 
+#ifdef __SWITCH__
+// nx/dkvk, the Vulkan of this port
+extern "C" void* dkvkGetSymbol(const char* name);
+#else
+#include <dlfcn.h>
+#endif
+
 namespace rex::platform {
 
 namespace {
@@ -50,6 +57,20 @@ static const std::vector<LinkedModule>& Modules() {
     return modules;
 }
 
+// The one library that isn't a module: Vulkan. On the PC the real one, on the Switch dkvk.
+#ifdef __SWITCH__
+static constexpr std::string_view kVulkan = "dkvk";
+static void* OpenVulkan() { return reinterpret_cast<void*>(&dkvkGetSymbol); }
+static void* VulkanSymbol(const char* name) { return dkvkGetSymbol(name); }
+#else
+static constexpr std::string_view kVulkan = "libvulkan.so"; // the stem of libvulkan.so.1
+static void* OpenVulkan() {
+    static void* library = dlopen("libvulkan.so.1", RTLD_NOW);
+    return library;
+}
+static void* VulkanSymbol(const char* name) { return dlsym(OpenVulkan(), name); }
+#endif
+
 DynamicLibrary::~DynamicLibrary() = default;
 
 DynamicLibrary::DynamicLibrary(DynamicLibrary&& other) noexcept
@@ -72,6 +93,10 @@ bool DynamicLibrary::Load(const std::filesystem::path& path, SymbolResolution) {
         last_error_.clear();
         return true;
     }
+    if (stem == kVulkan && (handle_ = OpenVulkan())) {
+        last_error_.clear();
+        return true;
+    }
     last_error_ = stem + " is not part of this program";
     return false;
 }
@@ -86,6 +111,7 @@ void DynamicLibrary::Close() {
 
 void* DynamicLibrary::GetRawSymbol(const char* name) const {
     if (!handle_) return nullptr;
+    if (handle_ == OpenVulkan()) return VulkanSymbol(name);
     const auto* module = static_cast<const LinkedModule*>(handle_);
     if (!std::strcmp(name, kCreateInterfaceSymbol)) return reinterpret_cast<void*>(module->create);
     if (!std::strcmp(name, kEnumerateInterfacesSymbol)) return reinterpret_cast<void*>(module->enumerate);

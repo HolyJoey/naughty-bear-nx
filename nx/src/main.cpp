@@ -8,6 +8,7 @@
 #include <switch.h>
 
 #include "app.h"
+#include "dkvk/dkvk.h"
 #include "platform/files_nx.h"
 #include "src/loading_screen.h"
 
@@ -55,6 +56,13 @@ int main(int argc, char** argv) {
     std::freopen(FOLDER "/output.log", "w", stderr); // what the runtime prints before its log file is open
     std::setvbuf(stderr, nullptr, _IONBF, 0);
     nx::StartLoadingScreen();
+    dkvk::Setup({
+        .shader_file = FOLDER "/shaders.bin",
+        .new_shader_file = FOLDER "/new-shaders.bin",
+        .log = [](const char* message) { REXLOG_INFO("dkvk: {}", message); },
+        .has_picture = [] { return nx::g_stats.frames > 0; },
+        .take_screen = nx::GiveScreen,
+    });
     return rex::app::detail::RunGuarded(
         [&] { return rex::app::detail::RunEntry(Entry, rex::CLIArgList::Parse(argc, argv)); });
 }

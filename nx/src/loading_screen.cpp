@@ -18,6 +18,7 @@ namespace {
 
 std::thread g_thread;
 std::atomic<bool> g_stop{false};
+std::atomic<bool> g_give_screen{false}, g_screen_free{false};
 
 u64 ProcessMemory(InfoType type) {
     u64 value = 0;
@@ -45,7 +46,7 @@ private:
 
 void Run() {
     Framebuffer screen{};
-    const bool has_screen = R_SUCCEEDED(framebufferCreate(&screen, nwindowGetDefault(), kScreenWidth, kScreenHeight, PIXEL_FORMAT_RGBA_8888, 2)) &&
+    bool has_screen = R_SUCCEEDED(framebufferCreate(&screen, nwindowGetDefault(), kScreenWidth, kScreenHeight, PIXEL_FORMAT_RGBA_8888, 2)) &&
                             R_SUCCEEDED(framebufferMakeLinear(&screen));
     LoadingImage image;
     const auto draw = [&](double seconds, const std::string& note, const std::string& details) {
@@ -67,6 +68,12 @@ void Run() {
     Progress progress;
     std::string details;
     while (!g_stop) {
+        if (g_give_screen && !g_screen_free) {
+            framebufferClose(&screen);
+            has_screen = false;
+            g_screen_free = true;
+            g_screen_free.notify_all();
+        }
         const u64 now = Now();
         const u64 frames = g_stats.frames;
         if (!running && frames) {
@@ -91,18 +98,24 @@ void Run() {
         if (late != stuck) frames_then = frames;
         stuck = late;
 
-        // Until there is a renderer, this screen stays and says so
-        draw(static_cast<double>(now - start) / 1e9, running ? "The game is running, but the port can't draw it yet." : "", details);
-        svcSleepThread(running ? 500000000 : 50000000);
+        draw(static_cast<double>(now - start) / 1e9, "", details);
+        svcSleepThread(has_screen ? 50000000 : 500000000);
     }
     if (has_fonts) plExit();
-    framebufferClose(&screen);
+    if (!g_screen_free) framebufferClose(&screen);
+    g_screen_free = true;
+    g_screen_free.notify_all();
 }
 
 } // namespace
 
 void StartLoadingScreen() {
     g_thread = std::thread(Run);
+}
+
+void GiveScreen() {
+    g_give_screen = true;
+    g_screen_free.wait(false);
 }
 
 void StopLoadingScreen() {

@@ -67,6 +67,15 @@ Same as the Buckshot and Fused 240 ports:
 - First goal: boot with the null renderer (no picture) and reach the menu by sound and log.
 
 ### Phase 3: deko3d GPU backend
+- Built as **dkvk** (`nx/dkvk`): the part of Vulkan that the runtime's own Vulkan backend uses, on top of deko3d, so
+  that backend (EDRAM, resolves, textures) stays as it is. The PC build can present itself as the Switch's GPU
+  (`nx/tests/gpu/play.sh`), and with `DKVK=1` it runs over dkvk and a stand-in for deko3d that checks every call.
+- Shaders are compiled on a PC into one file (`nx/tests/gpu/shaders.sh`), which goes to `/switch/naughty-bear/shaders.bin`
+  on the SD card. uam is in the program too, for shaders that aren't in the file. The file comes from the player's own
+  copy, so it is never shipped: the Phase 6 tool makes it.
+- State: the PC build runs through menus and a level over dkvk without a wrong call. Not seen on a Switch yet.
+
+The plan this started from:
 - A new backend for rexglue's Xenos command processor, next to its Vulkan one, on deko3d. The base (device,
   memory, command buffers, swapchain, present, uam compile and cache, stats, capture) comes from our Buckshot dkgl.
 - Shaders: Xenos microcode to SPIR-V with the runtime's translator, then SPIR-V to GLSL, then uam to deko3d
@@ -89,8 +98,8 @@ Same as the Buckshot and Fused 240 ports:
 - A tool that builds the SD files from the player's own disc image (checks the hash, extracts, recompiles or
   patches as needed), like the Buckshot pack builder.
   The loading screen's picture comes from `nxeart` in that same copy: the tool puts the file along, it is never shipped.
-- NRO without the game's icon, README, MIT license, `LICENSES/` (deko3d, libnx, uam and, with option 1,
-  rexglue-SDK and Xenia).
+- NRO without the game's icon, README, MIT license, `LICENSES/` (deko3d, libnx, uam with mesa, SPIRV-Cross, glslang,
+  VulkanMemoryAllocator and, with option 1, rexglue-SDK and Xenia).
 
 ### Phase 7: Panic in Paradise
 - The same steps for the sequel, reusing the runtime and backend.

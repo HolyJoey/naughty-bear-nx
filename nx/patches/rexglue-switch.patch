@@ -21,6 +21,18 @@ index 372c8866..edd938af 100644
  #ifndef REX_PLATFORM_LINUX
  #define REX_PLATFORM_LINUX 0
  #endif
+diff --git a/include/rex/platform/native_window.h b/include/rex/platform/native_window.h
+index c30344ab..64e49562 100644
+--- a/include/rex/platform/native_window.h
++++ b/include/rex/platform/native_window.h
+@@ -21,6 +21,7 @@ struct NativeWindow {
+     kCocoa,   /**< window is an NSWindow pointer and layer a CAMetalLayer pointer. */
+     kWayland, /**< window is a wl_surface pointer and display a wl_display pointer. */
+     kX11,     /**< window is an X11 Window id stored as an integer and display a Display pointer. */
++    kVi,      /**< window is the NWindow pointer of the Switch's screen. */
+   };
+   Type type = Type::kNone;
+   void* window = nullptr;
 diff --git a/include/rex/ppc/seh.h b/include/rex/ppc/seh.h
 index 1fda5fbe..87887300 100644
 --- a/include/rex/ppc/seh.h
@@ -79,7 +91,7 @@ index e02a0b51..0b23628f 100644
      std::error_code ec;
      if (std::filesystem::exists(folder / file_name, ec)) {
 diff --git a/src/gpu/xenos/host/library_name.h b/src/gpu/xenos/host/library_name.h
-index 974a1a46..ccc9aeb8 100644
+index 974a1a46..1b848346 100644
 --- a/src/gpu/xenos/host/library_name.h
 +++ b/src/gpu/xenos/host/library_name.h
 @@ -35,6 +35,12 @@ inline constexpr const char* kRenderDoc = "librenderdoc.so";
@@ -88,13 +100,219 @@ index 974a1a46..ccc9aeb8 100644
  
 +#elif REX_PLATFORM_SWITCH
 +
-+/* Neither exists on the Switch */
-+inline constexpr const char* kVulkanLoader = "";
++/* Part of the program (nx/dkvk); RenderDoc does not exist there */
++inline constexpr const char* kVulkanLoader = "dkvk";
 +inline constexpr const char* kRenderDoc = "";
 +
  #else
  #error No library names provided for the target platform.
  #endif
+diff --git a/src/gpu/xenos/host/surface.cpp b/src/gpu/xenos/host/surface.cpp
+index e902a8aa..a9e39669 100644
+--- a/src/gpu/xenos/host/surface.cpp
++++ b/src/gpu/xenos/host/surface.cpp
+@@ -18,6 +18,8 @@ Surface::TypeIndex NativeSurface::GetType() const {
+       return kTypeIndexXCBWindow;
+     case NativeWindow::Type::kCocoa:
+       return kTypeIndexCAMetalLayer;
++    case NativeWindow::Type::kVi:
++      return kTypeIndexViWindow;
+     default:
+       return kTypeIndexWin32HWND;
+   }
+diff --git a/src/gpu/xenos/host/surface.h b/src/gpu/xenos/host/surface.h
+index 00cbec2f..d5bbf9fa 100644
+--- a/src/gpu/xenos/host/surface.h
++++ b/src/gpu/xenos/host/surface.h
+@@ -36,6 +36,7 @@ class Surface : public rex::NonCopyable {
+     kTypeIndexXCBWindow,
+     kTypeIndexWin32HWND,
+     kTypeIndexCAMetalLayer, /**< Presented via MoltenVK with VK_EXT_metal_surface. */
++    kTypeIndexViWindow,     /**< The Switch's screen. */
+   };
+   /** Bit mask of `TypeIndex` values, 1 bit per surface type. */
+   using TypeFlags = u32;
+@@ -44,6 +45,7 @@ class Surface : public rex::NonCopyable {
+     kTypeFlagXCBWindow = static_cast<TypeFlags>(1) << kTypeIndexXCBWindow,
+     kTypeFlagWin32HWND = static_cast<TypeFlags>(1) << kTypeIndexWin32HWND,
+     kTypeFlagCAMetalLayer = static_cast<TypeFlags>(1) << kTypeIndexCAMetalLayer,
++    kTypeFlagViWindow = static_cast<TypeFlags>(1) << kTypeIndexViWindow,
+   };
+ 
+   virtual ~Surface() = default;
+diff --git a/src/gpu/xenos/host/vulkan/api.h b/src/gpu/xenos/host/vulkan/api.h
+index c0e14089..991947fe 100644
+--- a/src/gpu/xenos/host/vulkan/api.h
++++ b/src/gpu/xenos/host/vulkan/api.h
+@@ -58,4 +58,10 @@
+ #endif
+ #endif
+ 
++#if REX_PLATFORM_SWITCH
++#ifndef VK_USE_PLATFORM_VI_NN
++#define VK_USE_PLATFORM_VI_NN
++#endif
++#endif
++
+ #include <vulkan/vulkan.h>
+diff --git a/src/gpu/xenos/host/vulkan/functions/instance_nn_vi_surface.inc b/src/gpu/xenos/host/vulkan/functions/instance_nn_vi_surface.inc
+new file mode 100644
+index 00000000..54abd4d7
+--- /dev/null
++++ b/src/gpu/xenos/host/vulkan/functions/instance_nn_vi_surface.inc
+@@ -0,0 +1,11 @@
++/**
++ * @file        gpu/xenos/host/vulkan/functions/instance_nn_vi_surface.inc
++ *
++ * @copyright   Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
++ *              All rights reserved.
++ *
++ * @license     BSD 3-Clause License
++ *              See LICENSE file in the project root for full license text.
++ */
++
++REX_VK_FUNCTION(vkCreateViSurfaceNN)
+diff --git a/src/gpu/xenos/host/vulkan/vulkan_instance.cpp b/src/gpu/xenos/host/vulkan/vulkan_instance.cpp
+index d2f54372..4ab6980e 100644
+--- a/src/gpu/xenos/host/vulkan/vulkan_instance.cpp
++++ b/src/gpu/xenos/host/vulkan/vulkan_instance.cpp
+@@ -144,6 +144,10 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
+ #ifdef VK_USE_PLATFORM_METAL_EXT
+     requested_extensions.emplace("VK_EXT_metal_surface",
+                                  &vulkan_instance->extensions_.ext_EXT_metal_surface);
++#endif
++#ifdef VK_USE_PLATFORM_VI_NN
++    requested_extensions.emplace("VK_NN_vi_surface",
++                                 &vulkan_instance->extensions_.ext_NN_vi_surface);
+ #endif
+   }
+ 
+@@ -395,6 +399,11 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
+   if (vulkan_instance->extensions_.ext_EXT_metal_surface) {
+ #include "gpu/xenos/host/vulkan/functions/instance_ext_metal_surface.inc"
+   }
++#endif
++#ifdef VK_USE_PLATFORM_VI_NN
++  if (vulkan_instance->extensions_.ext_NN_vi_surface) {
++#include "gpu/xenos/host/vulkan/functions/instance_nn_vi_surface.inc"
++  }
+ #endif
+   if (vulkan_instance->extensions_.ext_KHR_surface) {
+ #include "gpu/xenos/host/vulkan/functions/instance_khr_surface.inc"
+diff --git a/src/gpu/xenos/host/vulkan/vulkan_instance.h b/src/gpu/xenos/host/vulkan/vulkan_instance.h
+index 07f161e4..19741149 100644
+--- a/src/gpu/xenos/host/vulkan/vulkan_instance.h
++++ b/src/gpu/xenos/host/vulkan/vulkan_instance.h
+@@ -92,6 +92,9 @@ class VulkanInstance : public rex::NonCopyable {
+ #ifdef VK_USE_PLATFORM_METAL_EXT
+ #include "gpu/xenos/host/vulkan/functions/instance_ext_metal_surface.inc"
+ #endif
++#ifdef VK_USE_PLATFORM_VI_NN
++#include "gpu/xenos/host/vulkan/functions/instance_nn_vi_surface.inc"
++#endif
+ #include "gpu/xenos/host/vulkan/functions/instance_1_1_khr_get_physical_device_properties2.inc"
+ #include "gpu/xenos/host/vulkan/functions/instance_ext_debug_utils.inc"
+ #undef REX_VK_FUNCTION_PROMOTED
+@@ -124,6 +127,9 @@ class VulkanInstance : public rex::NonCopyable {
+ #endif
+ #ifdef VK_USE_PLATFORM_METAL_EXT
+     bool ext_EXT_metal_surface = false;
++#endif
++#ifdef VK_USE_PLATFORM_VI_NN
++    bool ext_NN_vi_surface = false;
+ #endif
+     bool ext_1_1_KHR_get_physical_device_properties2 = false;
+     bool ext_EXT_debug_utils = false;
+diff --git a/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp b/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp
+index 315fe5dd..c372a034 100644
+--- a/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp
++++ b/src/gpu/xenos/host/vulkan/vulkan_presenter.cpp
+@@ -164,6 +164,11 @@ gpu::Surface::TypeFlags VulkanPresenter::GetSurfaceTypesSupportedByInstance(
+   if (instance_extensions.ext_EXT_metal_surface) {
+     type_flags |= gpu::Surface::kTypeFlagCAMetalLayer;
+   }
++#endif
++#if REX_PLATFORM_SWITCH
++  if (instance_extensions.ext_NN_vi_surface) {
++    type_flags |= gpu::Surface::kTypeFlagViWindow;
++  }
+ #endif
+   return type_flags;
+ }
+@@ -337,6 +342,18 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(
+         vulkan_surface_create_result = ifn.vkCreateMetalSurfaceEXT(
+             instance, &surface_create_info, nullptr, &paint_context_.vulkan_surface);
+       } break;
++#endif
++#if REX_PLATFORM_SWITCH
++      case gpu::Surface::kTypeIndexViWindow: {
++        auto& vi_surface = static_cast<const gpu::NativeSurface&>(new_surface);
++        VkViSurfaceCreateInfoNN surface_create_info;
++        surface_create_info.sType = VK_STRUCTURE_TYPE_VI_SURFACE_CREATE_INFO_NN;
++        surface_create_info.pNext = nullptr;
++        surface_create_info.flags = 0;
++        surface_create_info.window = vi_surface.GetHWND();
++        vulkan_surface_create_result = ifn.vkCreateViSurfaceNN(
++            instance, &surface_create_info, nullptr, &paint_context_.vulkan_surface);
++      } break;
+ #endif
+       default:
+         REX_UNHANDLED_CASE(surface_type);
+diff --git a/src/gpu/xenos/pipeline/shader/spirv_translator.cpp b/src/gpu/xenos/pipeline/shader/spirv_translator.cpp
+index 2db47db0..f24d4b4a 100644
+--- a/src/gpu/xenos/pipeline/shader/spirv_translator.cpp
++++ b/src/gpu/xenos/pipeline/shader/spirv_translator.cpp
+@@ -61,7 +61,8 @@ SPIRVShaderTranslator::Features::Features(const gpu::vulkan::VulkanDevice* const
+       fragment_shader_sample_interlock(
+           vulkan_device->GetProperties().fragmentShaderSampleInterlock),
+       demote_to_helper_invocation(vulkan_device->GetProperties().shaderDemoteToHelperInvocation),
+-      sample_rate_shading(vulkan_device->GetProperties().sampleRateShading) {
++      sample_rate_shading(vulkan_device->GetProperties().sampleRateShading),
++      switch_port(std::string_view(vulkan_device->GetProperties().deviceName).ends_with("(dkvk)")) {
+   const u32 vulkan_api_version = vulkan_device->GetProperties().apiVersion;
+   if (vulkan_api_version >= VK_MAKE_API_VERSION(0, 1, 2, 0)) {
+     spirv_version = spv::Spv_1_5;
+diff --git a/src/gpu/xenos/pipeline/shader/spirv_translator.h b/src/gpu/xenos/pipeline/shader/spirv_translator.h
+index 0c11efee..8cdbcfff 100644
+--- a/src/gpu/xenos/pipeline/shader/spirv_translator.h
++++ b/src/gpu/xenos/pipeline/shader/spirv_translator.h
+@@ -392,6 +392,12 @@ class SPIRVShaderTranslator : public ShaderTranslator {
+ 
+     bool demote_to_helper_invocation;
+     bool sample_rate_shading;
++
++    /**
++     * The Switch port's renderer (dkvk). Its multiplications give 0 when an operand is 0, like the Xenos, so the
++     * shaders don't have to check for it, and its approximations aren't rounded further, for speed.
++     */
++    bool switch_port = false;
+   };
+ 
+   SPIRVShaderTranslator(const Features& features, bool native_2x_msaa_with_attachments,
+diff --git a/src/gpu/xenos/pipeline/shader/spirv_translator_alu.cpp b/src/gpu/xenos/pipeline/shader/spirv_translator_alu.cpp
+index 55bee643..c8a43839 100644
+--- a/src/gpu/xenos/pipeline/shader/spirv_translator_alu.cpp
++++ b/src/gpu/xenos/pipeline/shader/spirv_translator_alu.cpp
+@@ -24,6 +24,9 @@ namespace rex::gpu {
+ 
+ spv::Id SPIRVShaderTranslator::ZeroIfAnyOperandIsZero(spv::Id value, spv::Id operand_0_abs,
+                                                       spv::Id operand_1_abs) {
++  if (features_.switch_port) {
++    return value;
++  }
+   StartNewBlockIfTerminated();
+   int num_components = builder_->getNumComponents(value);
+   REX_ASSERT(builder_->getNumComponents(operand_0_abs) == num_components);
+@@ -700,6 +703,9 @@ spv::Id SPIRVShaderTranslator::ReduceFloatPrecision(spv::Id value, u32 mantissa_
+   // precision and midpoint rounding of Xenos are not known. Signed zero stays signed, and denormals
+   // follow the host float controls.
+   REX_ASSERT(mantissa_bits > 0 && mantissa_bits < 23);
++  if (features_.switch_port) {
++    return value;
++  }
+   StartNewBlockIfTerminated();
+   spv::Id value_bits = builder_->createUnaryOp(spv::OpBitcast, type_uint, value);
+   const u32 truncate_bits = 23 - mantissa_bits;
 diff --git a/src/gpu/xenos/xenos_graphics_driver_base.cpp b/src/gpu/xenos/xenos_graphics_driver_base.cpp
 index 0a70a47c..8acdf1ea 100644
 --- a/src/gpu/xenos/xenos_graphics_driver_base.cpp

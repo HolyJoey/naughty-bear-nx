@@ -2,6 +2,7 @@
 NX_MODULE(rexfilesystem)
 NX_MODULE(rexgpu)
 NX_MODULE(rexgpu_xenos_null)
+NX_MODULE(rexgpu_xenos_vulkan)
 NX_MODULE(rexapu)
 NX_MODULE(rexhid)
 NX_MODULE(rexui)

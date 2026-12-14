@@ -21,7 +21,7 @@ protected:
             {"ui.driver", "nx"},
             {"hid.drivers", "nx"},
             {"apu.driver", "nx"},
-            {"gpu.driver", "null"}, // until the deko3d renderer exists
+            {"gpu.driver", "vulkan"}, // over dkvk
             {"title.game_root", FOLDER "/game"},
             {"log.level", "debug"}, // a few hundred lines per run
         };

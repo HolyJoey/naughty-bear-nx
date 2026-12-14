@@ -46,6 +46,11 @@ endif ()
 configure_file(${REXSDK}/include/rex/version.h.in include/rex/version.h @ONLY)
 configure_file(${REXSDK}/src/base/build_stamp.cpp.in generated/build_stamp.cpp @ONLY)
 
+if (NOT ON_PC)
+    # RenderDoc's header doesn't know the Switch
+    file(CONFIGURE OUTPUT include/renderdoc_app.h CONTENT "#pragma once\n#define __linux__ 1\n#include \"${REXSDK_THIRDPARTY}/renderdoc/renderdoc_app.h\"\n#undef __linux__\n")
+endif ()
+
 add_library(rex-flags INTERFACE)
 target_include_directories(rex-flags INTERFACE ${REXSDK}/include ${CMAKE_CURRENT_BINARY_DIR}/include ${REXSDK}/src ${REXSDK})
 target_include_directories(rex-flags SYSTEM INTERFACE
@@ -62,6 +67,7 @@ if (ON_PC)
     target_compile_definitions(rex-flags INTERFACE NX_STATIC_MODULES)
     target_compile_options(rex-flags INTERFACE -msse4.1)
     target_include_directories(rex-flags SYSTEM INTERFACE ${REXSDK_THIRDPARTY}/sdl3/include)
+    set(HOST_DEPS "${CMAKE_CURRENT_SOURCE_DIR}/../work/hostdeps/usr" CACHE PATH "X11 and Wayland headers (tools/setup_sdk.sh)")
 endif ()
 
 # Libraries the SDK brings along
@@ -90,6 +96,22 @@ add_library(xxhash STATIC ${TP}/xxHash/xxhash.c)
 add_library(spdlog STATIC ${spdlog_sources})
 target_include_directories(spdlog PUBLIC ${TP}/spdlog/include)
 target_compile_definitions(spdlog PRIVATE SPDLOG_COMPILED_LIB SPDLOG_DISABLE_DEFAULT_LOGGER SPDLOG_USE_STD_FORMAT SPDLOG_NO_TZ_OFFSET)
+
+# glslang, which the shader translation writes its SPIR-V with
+set(ENABLE_GLSLANG_BINARIES OFF)
+set(SKIP_GLSLANG_INSTALL ON)
+set(BUILD_SHARED_LIBS OFF)
+set(ENABLE_HLSL OFF CACHE BOOL "" FORCE)
+set(ENABLE_OPT OFF CACHE BOOL "" FORCE)
+set(ENABLE_RTTI ON CACHE BOOL "" FORCE)
+set(ENABLE_EXCEPTIONS ON CACHE BOOL "" FORCE)
+set(ENABLE_CTEST OFF CACHE BOOL "" FORCE)
+set(BUILD_EXTERNAL OFF CACHE BOOL "" FORCE)
+if (NOT ON_PC)
+    set(UNIX ON) # its part for the system's threads: the Switch has pthreads too
+endif ()
+add_subdirectory(${TP}/glslang glslang EXCLUDE_FROM_ALL)
+set(glslang_libs glslang MachineIndependent GenericCodeGen OSDependent SPIRV)
 
 if (NOT ON_PC)
 # FFmpeg, only for the sound decoder (XMA). The file list comes from the SDK's own build.
@@ -122,7 +144,7 @@ else ()
         set_target_properties(${lib} PROPERTIES IMPORTED_LOCATION ${SDK_BUILD}/lib${lib}.a INTERFACE_INCLUDE_DIRECTORIES ${TP}/FFmpeg)
     endforeach ()
 endif ()
-foreach (lib imgui mspack excrypt tlsf disasm xxhash spdlog libavutil libavcodec)
+foreach (lib imgui mspack excrypt tlsf disasm xxhash spdlog libavutil libavcodec ${glslang_libs})
     get_target_property(imported ${lib} IMPORTED)
     if (NOT imported)
         target_compile_options(${lib} PRIVATE -w)
@@ -165,12 +187,16 @@ if (ON_PC)
     file(GLOB pc_only ${REXSDK}/src/base/exception_handler_posix.cpp ${REXSDK}/src/base/fiber_posix.cpp)
     set_source_files_properties(${pc_only} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 endif ()
+file(GLOB vulkan_sources CONFIGURE_DEPENDS ${REXSDK}/src/gpu/xenos/host/vulkan/*.cpp ${REXSDK}/src/gpu/xenos/pipeline/shader/spirv*.cpp)
 rex_module(rexbase base RECURSE EXTRA ${CMAKE_CURRENT_BINARY_DIR}/generated/build_stamp.cpp ${platform_sources})
 rex_module(rexxenos xenos)
 rex_module(rexppc ppc)
 rex_module(rexfilesystem filesystem)
 rex_module(rexgpu gpu)
-rex_module(rexgpu-xenos-null gpu/xenos RECURSE EXCLUDE "/(vulkan|d3d12)/|/spirv|/dxbc|renderdoc_api")
+# The graphics: what the drivers share, the one without a picture, and the Vulkan one (on the Switch over dkvk)
+rex_module(rexgpu-xenos-base gpu/xenos RECURSE EXCLUDE "/(vulkan|d3d12|null)/|/spirv|/dxbc")
+rex_module(rexgpu-xenos-null gpu/xenos/null)
+rex_module(rexgpu-xenos-vulkan gpu/xenos/vulkan EXTRA ${vulkan_sources})
 rex_module(rexapu apu)
 rex_module(rexhid hid)
 rex_module(rexui ui RECURSE EXCLUDE "/sdl3/")
@@ -181,11 +207,14 @@ rex_module(rexapp app)
 
 target_link_libraries(rexbase PUBLIC spdlog xxhash)
 target_link_libraries(rexfilesystem PUBLIC mspack excrypt)
-target_link_libraries(rexgpu-xenos-null PUBLIC disasm)
+target_link_libraries(rexgpu-xenos-base PUBLIC disasm)
+target_link_libraries(rexgpu-xenos-vulkan PUBLIC SPIRV)
+target_include_directories(rexgpu-xenos-vulkan SYSTEM PRIVATE ${TP}/Vulkan-Headers/include ${TP}/VulkanMemoryAllocator/include ${TP}/glslang)
 target_link_libraries(rexkernel PUBLIC excrypt tlsf libavcodec)
 target_link_libraries(rexui PUBLIC imgui)
 
 if (ON_PC)
+    target_include_directories(rexgpu-xenos-vulkan SYSTEM PRIVATE ${HOST_DEPS}/include)
     foreach (system ui hid apu)
         rex_module(rex${system}-sdl3 ${system}/sdl3)
     endforeach ()
@@ -196,13 +225,15 @@ if (ON_PC)
     add_executable(naughty-bear-static tests/static/main.cpp src/register.cpp ${game_objects})
     target_include_directories(naughty-bear-static PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${GAME_CODE})
     target_link_libraries(naughty-bear-static PRIVATE rex-flags -Wl,--whole-archive
-        rexapp rexkernel rexxam rexxbdm rexfilesystem rexgpu rexgpu-xenos-null rexxenos rexppc rexapu rexhid rexui
+        rexapp rexkernel rexxam rexxbdm rexfilesystem rexgpu rexgpu-xenos-base rexgpu-xenos-null rexgpu-xenos-vulkan rexxenos rexppc rexapu rexhid rexui
         rexui-sdl3 rexhid-sdl3 rexapu-sdl3 rexbase -Wl,--no-whole-archive
-        -Wl,--start-group imgui spdlog xxhash mspack excrypt tlsf disasm libavcodec libavutil -Wl,--end-group
-        ${SDK_BUILD}/libSDL3.so.0 pthread rt dl)
+        -Wl,--start-group imgui spdlog xxhash mspack excrypt tlsf disasm ${glslang_libs} libavcodec libavutil -Wl,--end-group
+        ${SDK_BUILD}/libSDL3.so.0 -l:libX11-xcb.so.1 pthread rt dl)
     target_link_options(naughty-bear-static PRIVATE -fuse-ld=lld-21)
     return()
 endif ()
+
+target_compile_definitions(rexgpu-xenos-vulkan PRIVATE VULKAN_HPP_ENABLE_DYNAMIC_LOADER_TOOL=0)
 
 # The Switch's own drivers, in place of SDL's
 foreach (driver ui:ui hid:input apu:audio)
@@ -211,6 +242,21 @@ foreach (driver ui:ui hid:input apu:audio)
     list(GET driver 1 file)
     rex_module(rex${system}-nx none EXTRA drivers/${file}_nx.cpp)
 endforeach ()
+
+# dkvk: the Vulkan that the graphics use, on top of deko3d. It turns shaders into GLSL with SPIRV-Cross and compiles
+# those with uam, so both are in the program (tools/setup_nx.sh gets them).
+set(SPIRV_CROSS "${CMAKE_CURRENT_SOURCE_DIR}/../work/SPIRV-Cross" CACHE PATH "SPIRV-Cross")
+set(UAM "${CMAKE_CURRENT_SOURCE_DIR}/../work/uam" CACHE PATH "uam with nx/patches/uam.patch, built in build-nx")
+option(DEKO3D_CHECKS "The deko3d that checks its input and reports errors of the GPU in the log" ON)
+add_library(spirv-cross STATIC ${SPIRV_CROSS}/spirv_cross.cpp ${SPIRV_CROSS}/spirv_cfg.cpp ${SPIRV_CROSS}/spirv_cross_parsed_ir.cpp
+    ${SPIRV_CROSS}/spirv_parser.cpp ${SPIRV_CROSS}/spirv_glsl.cpp)
+target_include_directories(spirv-cross SYSTEM PUBLIC ${SPIRV_CROSS})
+target_compile_options(spirv-cross PRIVATE -w)
+file(GLOB dkvk_sources CONFIGURE_DEPENDS dkvk/*.cpp)
+add_library(dkvk STATIC ${dkvk_sources})
+target_include_directories(dkvk SYSTEM PRIVATE ${TP}/Vulkan-Headers/include ${UAM}/source ${DEVKITPRO}/libnx/include)
+target_link_libraries(dkvk PUBLIC spirv-cross)
+set(dkvk_libs dkvk spirv-cross ${UAM}/build-nx/libuam.a ${DEVKITPRO}/libnx/lib/libdeko3d$<$<BOOL:${DEKO3D_CHECKS}>:d>.a)
 
 # The recompiled game, made by tools in pc/ from the player's own copy
 include(${GAME_CODE}/generated/default/sources.cmake)
@@ -228,9 +274,9 @@ set_source_files_properties(src/loading_screen.cpp PROPERTIES COMPILE_DEFINITION
 target_include_directories(naughty-bear-nx PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # The modules whole: much of the runtime registers itself at startup, and nothing else refers to it
 target_link_libraries(naughty-bear-nx PRIVATE game rex-flags -Wl,--whole-archive
-    rexapp rexkernel rexxam rexxbdm rexfilesystem rexgpu rexgpu-xenos-null rexxenos rexppc rexapu rexhid rexui
+    rexapp rexkernel rexxam rexxbdm rexfilesystem rexgpu rexgpu-xenos-base rexgpu-xenos-null rexgpu-xenos-vulkan rexxenos rexppc rexapu rexhid rexui
     rexui-nx rexhid-nx rexapu-nx rexbase -Wl,--no-whole-archive
-    -Wl,--start-group imgui spdlog xxhash mspack excrypt tlsf disasm libavcodec libavutil
+    -Wl,--start-group ${dkvk_libs} imgui spdlog xxhash mspack excrypt tlsf disasm ${glslang_libs} libavcodec libavutil
     ${DEVKITPRO}/libnx/lib/libnx.a -Wl,--end-group)
 # Every thread needs its thread pointer set, libnx's own threads too (platform/tls_nx.cpp)
 target_link_options(naughty-bear-nx PRIVATE -Wl,--wrap=threadCreate -Wl,-Map,naughty-bear-nx.map)
