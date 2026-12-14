@@ -4,6 +4,8 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$root/work
+export TMPDIR=$work/tmp # /tmp can be small
+mkdir -p "$TMPDIR"
 
 if [ ! -d "$work/devkitpro/devkitA64" ]; then
     mkdir -p "$work/devkitpro"

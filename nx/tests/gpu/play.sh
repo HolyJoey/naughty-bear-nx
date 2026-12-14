@@ -3,6 +3,8 @@
 # With DKVK=1 it runs over dkvk itself and a stand-in for deko3d: no picture, but every call is checked.
 # play.sh [more settings]
 cd "$(dirname "$0")/../../.." || exit 1
+export TMPDIR=$PWD/work/tmp # /tmp can be small
+mkdir -p "$TMPDIR"
 VK=work/rexglue-sdk/thirdparty/Vulkan-Headers/include
 if [ -n "$DKVK" ]; then
     lib=$PWD/work/gpu/dkvk-lib

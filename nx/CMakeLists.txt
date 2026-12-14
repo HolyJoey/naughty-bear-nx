@@ -222,7 +222,7 @@ if (ON_PC)
     list(FILTER game_objects EXCLUDE REGEX "naughtybear_register")
     list(APPEND game_objects ${GAME_OBJECTS}/naughtybear_common.dir/Release/src/pad_script.cpp.o)
     set_source_files_properties(${game_objects} PROPERTIES EXTERNAL_OBJECT ON GENERATED ON)
-    add_executable(naughty-bear-static tests/static/main.cpp src/register.cpp ${game_objects})
+    add_executable(naughty-bear-static tests/static/main.cpp src/register.cpp src/hooks.cpp ${game_objects})
     target_include_directories(naughty-bear-static PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${GAME_CODE})
     target_link_libraries(naughty-bear-static PRIVATE rex-flags -Wl,--whole-archive
         rexapp rexkernel rexxam rexxbdm rexfilesystem rexgpu rexgpu-xenos-base rexgpu-xenos-null rexgpu-xenos-vulkan rexxenos rexppc rexapu rexhid rexui
@@ -261,7 +261,7 @@ set(dkvk_libs dkvk spirv-cross ${UAM}/build-nx/libuam.a ${DEVKITPRO}/libnx/lib/l
 # The recompiled game, made by tools in pc/ from the player's own copy
 include(${GAME_CODE}/generated/default/sources.cmake)
 list(FILTER GENERATED_SOURCES EXCLUDE REGEX "naughtybear_register")
-add_library(game OBJECT ${GENERATED_SOURCES} src/register.cpp)
+add_library(game OBJECT ${GENERATED_SOURCES} src/register.cpp src/hooks.cpp)
 target_link_libraries(game PUBLIC rex-flags)
 target_include_directories(game PUBLIC ${GAME_CODE} ${GAME_CODE}/generated/default)
 target_compile_options(game PRIVATE -fasynchronous-unwind-tables -g0 -w)

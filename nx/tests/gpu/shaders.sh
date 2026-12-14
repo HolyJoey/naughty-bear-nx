@@ -2,6 +2,8 @@
 # Compiles every shader play.sh saved (work/gpu/spv) into work/gpu/shaders.bin, the file the Switch build looks for.
 # Shaders that are in it already are left alone. The GLSL goes to work/gpu/glsl, uam's messages to work/gpu/uam.txt.
 cd "$(dirname "$0")/../../.." || exit 1
+export TMPDIR=$PWD/work/tmp # /tmp can be small
+mkdir -p "$TMPDIR"
 UAM=$PWD/work/uam SC=work/SPIRV-Cross OUT=work/gpu
 mkdir -p $OUT/obj $OUT/glsl $OUT/parts
 for s in spirv_cross spirv_cfg spirv_cross_parsed_ir spirv_parser spirv_glsl; do
