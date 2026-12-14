@@ -62,7 +62,7 @@ Same as the Buckshot and Fused 240 ports:
 - Memory: the 360's 512 MB guest address space at a fixed address, plus the extra views the runtime uses of the
   same physical memory (the riskiest Switch part: mapping one memory block at several addresses).
 - Threads (the 360's 6 hardware threads onto the Switch's 3 cores for the game), files from
-  `sdmc:/switch/naughty-bear-nx/`, timers, input (Joy-Con and Pro Controller to XInput, rumble), audio (XMA
+  `sdmc:/switch/naughty-bear/`, timers, input (Joy-Con and Pro Controller to XInput, rumble), audio (XMA
   decoding to the Switch's audio output), saves on the SD card, crash logs.
 - First goal: boot with the null renderer (no picture) and reach the menu by sound and log.
 
@@ -82,7 +82,7 @@ Same as the Buckshot and Fused 240 ports:
 - fps and slow-frame log per level, SaltyNX/Status Monitor FPS as in the other ports.
 
 ### Phase 5: port features
-- Settings file (`naughty-bear-nx.toml`), button layout, a small menu (fps lock, resolution, debug overlay).
+- Settings file (`naughtybear.toml`), button layout, a small menu (fps lock, resolution, debug overlay).
 - Pause on HOME and sleep.
 
 ### Phase 6: release
@@ -117,7 +117,9 @@ Same as the Buckshot and Fused 240 ports:
   ear, a level played to its end, the other episodes, frame timings.
 - The recompiled code also compiles for the Switch (Clang 21 with devkitA64's headers), at about 90% of the PC size. Only
   the SDK's platform headers needed a change.
-- Phase 2: the whole game links into one 56 MB NRO, with no renderer yet (`nx/`). Nothing has run on a real Switch so far.
+- Phase 2: the whole game links into one 56 MB NRO, with no renderer yet (`nx/`).
+  - First run on a real Switch (2026-12-14): startup, modules and logging work. Guest memory failed, because
+    `svcMapProcessMemory` refuses plain heap memory (0xd401). It is turned into code data first now; not retested yet.
   - On the PC, the same program linked the same way (`nx/tests/static/run.sh`) runs on the port's memory, thread, file and
     module code: menus, the first cutscene, Episode 1 and saving work.
   - On an emulated ARM64 CPU (`nx/tests/arm64/run.sh`): fibers pass, and all 1,756 of the SDK's PowerPC instruction tests.

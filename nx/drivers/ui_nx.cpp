@@ -81,11 +81,12 @@ public:
         if (wake_) wake_->Set();
     }
 
-    rex::Result<u32> ShowMessageBox(rex::MessageType, std::string_view title, std::string_view body,
+    rex::Result<u32> ShowMessageBox(rex::MessageType type, std::string_view title, std::string_view body,
                                     std::span<const std::string>) override {
         REXUI_WARN("{}: {}", title, body);
         ErrorApplicationConfig config;
-        errorApplicationCreate(&config, std::string(title).c_str(), std::string(body).c_str());
+        errorApplicationCreate(&config, type == rex::MessageType::kError ? "Naughty Bear could not continue." : "Naughty Bear",
+                               std::string(body).c_str());
         if (const Result rc = errorApplicationShow(&config); R_FAILED(rc))
             return rex::Err<u32>(ErrorCategory::kPlatform, "the message could not be shown");
         return 0u;

@@ -2,9 +2,10 @@
 //
 // The runtime wants one 4.5 GB range of addresses that shows a "file" at several places: the Xbox 360's physical memory
 // appears at 0xA0000000, 0xC0000000, 0xE0000000 and 0x100000000, and the program area twice. Horizon has no shared
-// memory files, but svcMapProcessMemory can show pages of the heap at a second address.
+// memory files, but svcMapProcessMemory can show pages at more addresses. The kernel allows that for code and its data
+// only, not for the heap, so every block first becomes code data (Share), the way a program gets loaded.
 //
-// - Physical memory (the part of the file from 4 GB) is one block of the heap, mapped into each view right away.
+// - Physical memory (the part of the file from 4 GB) is one such block, mapped into each view right away.
 // - Everything below is mapped in blocks of 64 KB when the game commits them. Blocks are never taken back: the 360
 //   gives the game 512 MB in total, and it reuses its addresses.
 //
@@ -50,16 +51,51 @@ struct Piece {
 std::mutex g_mutex;
 bool g_exists = false;
 u8* g_physical = nullptr;
-std::vector<uintptr_t> g_blocks; // heap address of each 64 KB of the file below 4 GB, 0 when not there yet
+std::vector<uintptr_t> g_blocks; // shareable address of each 64 KB of the file below 4 GB, 0 when not there yet
 std::vector<View> g_views;
 std::map<uintptr_t, Piece> g_pieces; // what is mapped, by address
-std::vector<void*> g_chunks;
+struct Chunk {
+    void* heap;
+    u8* shared;
+    size_t size;
+};
+std::vector<Chunk> g_chunks; // the first one is the physical memory
 u8* g_pool = nullptr;
 size_t g_pool_left = 0;
 size_t g_committed = 0;
 
 Handle Self() {
     return envGetOwnProcessHandle();
+}
+
+// Turns heap memory into memory that can be mapped more than once. From here on it is only there at the returned
+// address, the heap address faults.
+u8* Share(void* heap, size_t size) {
+    virtmemLock();
+    void* shared = virtmemFindCodeMemory(size, 0x10000);
+    ::Result rc = shared ? svcMapProcessCodeMemory(Self(), reinterpret_cast<u64>(shared), reinterpret_cast<u64>(heap), size)
+                         : MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
+    virtmemUnlock();
+    if (R_SUCCEEDED(rc)) {
+        // Writable, it changes from code to data
+        rc = svcSetProcessMemoryPermission(Self(), reinterpret_cast<u64>(shared), size, Perm_Rw);
+        if (R_SUCCEEDED(rc)) {
+            g_chunks.push_back({heap, static_cast<u8*>(shared), size});
+            return static_cast<u8*>(shared);
+        }
+        svcUnmapProcessCodeMemory(Self(), reinterpret_cast<u64>(shared), reinterpret_cast<u64>(heap), size);
+    }
+    REXSYS_ERROR("Sharing {:#x} bytes at {} failed: {:#x}", size, heap, rc);
+    return nullptr;
+}
+
+void FreeChunks() {
+    for (const Chunk& chunk : g_chunks) {
+        if (R_SUCCEEDED(svcUnmapProcessCodeMemory(Self(), reinterpret_cast<u64>(chunk.shared),
+                                                  reinterpret_cast<u64>(chunk.heap), chunk.size)))
+            free(chunk.heap);
+    }
+    g_chunks.clear();
 }
 
 bool IsFree(uintptr_t start, size_t size) {
@@ -144,8 +180,12 @@ bool FillBlocks(size_t first, size_t last) {
                 REXSYS_ERROR("Out of memory: {} MB of guest memory in use", g_committed >> 20);
                 return false;
             }
-            g_chunks.push_back(chunk);
-            g_pool = static_cast<u8*>(chunk);
+            u8* shared = Share(chunk, kPoolChunk);
+            if (!shared) {
+                free(chunk);
+                return false;
+            }
+            g_pool = shared;
             g_pool_left = kPoolChunk;
         }
         std::memset(g_pool, 0, kBlock);
@@ -250,9 +290,15 @@ FileMappingHandle CreateFileMappingHandle(const std::filesystem::path&, size_t l
         return kFileMappingHandleInvalid;
     }
     // Aligned to 2 MB on both sides, the kernel can use large pages
-    g_physical = static_cast<u8*>(aligned_alloc(0x200000, rex::RoundUpNonZero(kPhysicalSize, size_t{0x200000})));
-    if (!g_physical) {
+    const size_t size = rex::RoundUpNonZero(kPhysicalSize, size_t{0x200000});
+    void* heap = aligned_alloc(0x200000, size);
+    if (!heap) {
         REXSYS_ERROR("No room for the 512 MB of the Xbox 360. Start the homebrew menu through a game, not the album.");
+        return kFileMappingHandleInvalid;
+    }
+    g_physical = Share(heap, size);
+    if (!g_physical) {
+        free(heap);
         return kFileMappingHandleInvalid;
     }
     std::memset(g_physical, 0, kPhysicalSize);
@@ -274,12 +320,10 @@ void CloseFileMappingHandle(FileMappingHandle handle, const std::filesystem::pat
     g_exists = false;
     // What is still mapped somewhere can't be freed
     if (!g_pieces.empty()) return;
-    for (void* chunk : g_chunks) free(chunk);
-    g_chunks.clear();
+    FreeChunks();
     g_blocks.clear();
     g_pool = nullptr;
     g_pool_left = 0;
-    free(g_physical);
     g_physical = nullptr;
 }
 

@@ -8,7 +8,7 @@
 
 #include "generated/default/naughtybear_init.h"
 
-#define FOLDER "/switch/naughty-bear-nx"
+#define FOLDER "/switch/naughty-bear"
 
 class NaughtyBearNX final : public rex::app::TitleApp {
 public:

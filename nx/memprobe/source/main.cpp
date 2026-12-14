@@ -10,7 +10,7 @@
 // This checks, on the real kernel: mapping those views, that they show the same bytes, their speed, changing the
 // protection of single pages (write watches for textures), and catching the faults that follow. Then what the thread
 // code needs: pausing a thread, reading its registers, and tpidr_el0.
-// The log goes to the screen and to sdmc:/switch/naughty-bear-nx/memprobe.log, flushed line by line.
+// The log goes to the screen and to sdmc:/switch/naughty-bear/memprobe.log, flushed line by line.
 
 #include <malloc.h>
 #include "../../platform/fault_nx.h"
@@ -199,6 +199,26 @@ struct View {
     bool mapped;
 };
 
+// Heap memory as code data at a new address, which is what svcMapProcessMemory accepts
+static u8* Share(u8* heap, size_t size) {
+    const Handle self = envGetOwnProcessHandle();
+    Log("      heap page mapped directly: 0x%x (0xd401 expected)", [&] {
+        virtmemLock();
+        void* to = virtmemFindAslr(0x1000, 0x1000);
+        Result rc = svcMapProcessMemory(to, self, (u64)heap, 0x1000);
+        if (R_SUCCEEDED(rc)) svcUnmapProcessMemory(to, self, (u64)heap, 0x1000);
+        virtmemUnlock();
+        return rc;
+    }());
+    virtmemLock();
+    void* shared = virtmemFindCodeMemory(size, 0x10000);
+    Result rc = svcMapProcessCodeMemory(self, (u64)shared, (u64)heap, size);
+    virtmemUnlock();
+    if (!Check("MapProcessCodeMemory", rc)) return nullptr;
+    if (!Check("make it writable", svcSetProcessMemoryPermission(self, (u64)shared, size, Perm_Rw))) return nullptr;
+    return (u8*)shared;
+}
+
 static void Probe() {
     u64 total = 0, used = 0, aslr = 0, aslr_size = 0, heap = 0, heap_size = 0;
     svcGetInfo(&total, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
@@ -234,6 +254,10 @@ static void Probe() {
     }
     if (!Expect("physical memory", physical != nullptr)) return;
     Log("      %zu MB%s", physical_size >> 20, physical_size < 0x20000000 ? " (applet mode? hold R on a game for full memory)" : "");
+
+    // The heap itself can't be mapped again, so it becomes code data first
+    physical = Share(physical, physical_size);
+    if (!physical) return;
 
     // The 4.5 GB range, starting at a multiple of 4 GB
     const u64 kRange = 0x120000000ull, kAlign = 0x100000000ull;
@@ -344,6 +368,7 @@ static void Probe() {
     const size_t kPiece = 0x10000;
     const int kPieces = 256;
     u8* store = (u8*)memalign(0x1000, kPiece * kPieces);
+    if (store) store = Share(store, kPiece * kPieces);
     if (Expect("16 MB for ordinary memory", store != nullptr)) {
         int mapped = 0;
         Result rc = 0;
@@ -362,7 +387,6 @@ static void Probe() {
         for (int i = 0; i < mapped; i++)
             released &= R_SUCCEEDED(svcUnmapProcessMemory(base + 0x40000000 + i * kPiece, self, (u64)store + (kPieces - 1 - i) * kPiece, kPiece));
         Expect("release them", released);
-        if (released) free(store);
     }
 
     bool clean = true;
@@ -458,8 +482,8 @@ static void Threads() {
 int main() {
     consoleInit(nullptr);
     mkdir("sdmc:/switch", 0777);
-    mkdir("sdmc:/switch/naughty-bear-nx", 0777);
-    g_log = fopen("sdmc:/switch/naughty-bear-nx/memprobe.log", "w");
+    mkdir("sdmc:/switch/naughty-bear", 0777);
+    g_log = fopen("sdmc:/switch/naughty-bear/memprobe.log", "w");
     nx::SetFaultHandler(OnFault);
     Probe();
     Threads();

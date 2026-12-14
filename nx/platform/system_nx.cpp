@@ -25,7 +25,7 @@
 
 // Everything of the port lives here. Without "sdmc:" in front: std::filesystem takes such a path for a relative one,
 // and the SD card is the default device anyway.
-static constexpr const char* kFolder = "/switch/naughty-bear-nx";
+static constexpr const char* kFolder = "/switch/naughty-bear";
 
 extern "C" char** environ;
 
@@ -108,7 +108,7 @@ namespace platform {
 // --- Folders ----------------------------------------------------------------------------------------------------
 
 std::filesystem::path GetExecutablePath() {
-    return std::filesystem::path(kFolder) / "naughty-bear-nx.nro";
+    return std::filesystem::path(kFolder) / "naughty-bear.nro";
 }
 
 std::filesystem::path GetLibraryFolder() {

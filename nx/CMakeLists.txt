@@ -233,6 +233,6 @@ target_link_libraries(naughty-bear-nx PRIVATE game rex-flags -Wl,--whole-archive
 target_link_options(naughty-bear-nx PRIVATE -Wl,--wrap=threadCreate -Wl,-Map,naughty-bear-nx.map)
 
 add_custom_command(TARGET naughty-bear-nx POST_BUILD
-    COMMAND ${DEVKITPRO}/tools/bin/nacptool --create "Naughty Bear NX" HolyJoey 0.1.0 naughty-bear-nx.nacp
-    COMMAND ${DEVKITPRO}/tools/bin/elf2nro $<TARGET_FILE:naughty-bear-nx> naughty-bear-nx.nro --nacp=naughty-bear-nx.nacp
-    BYPRODUCTS naughty-bear-nx.nro VERBATIM)
+    COMMAND ${DEVKITPRO}/tools/bin/nacptool --create "Naughty Bear" "Artificial Mind & Movement - port by HolyJoey" 0.1.0 naughty-bear.nacp
+    COMMAND ${DEVKITPRO}/tools/bin/elf2nro $<TARGET_FILE:naughty-bear-nx> naughty-bear.nro --nacp=naughty-bear.nacp
+    BYPRODUCTS naughty-bear.nro VERBATIM)

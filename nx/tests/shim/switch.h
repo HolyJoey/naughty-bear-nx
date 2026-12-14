@@ -32,7 +32,7 @@ inline u64 armTicksToNs(u64 t){return t;}
 #include <cstdio>
 #include <cstdlib>
 #include <sys/mman.h>
-enum { Perm_R = 1, Perm_W = 2, Perm_X = 4, MemType_Unmapped = 0, MemType_Heap = 5 };
+enum { Perm_R = 1, Perm_W = 2, Perm_Rw = 3, Perm_X = 4, MemType_Unmapped = 0, MemType_Heap = 5 };
 enum InfoType { InfoType_AliasRegionAddress = 2, InfoType_AliasRegionSize, InfoType_HeapRegionAddress, InfoType_HeapRegionSize,
     InfoType_AslrRegionAddress = 12, InfoType_AslrRegionSize };
 inline Result svcGetInfo(u64* o, InfoType t, Handle, u64) { *o = t == InfoType_AslrRegionSize ? 1ull << 47 : 0; return 0; }
@@ -59,8 +59,41 @@ inline Result svcQueryMemory(MemoryInfo* info, u32*, u64 address) {
     *info = {free_from, ~0ull - free_from, MemType_Unmapped, 0, 0};
     return 0;
 }
+// As strict as the real kernel: memory can only be mapped again after svcMapProcessCodeMemory and a writable permission
+#include <map>
+#define MAKERESULT(module, description) 1
+struct CodeData { u64 size; bool writable; };
+inline std::map<u64, CodeData>& CodeMemory() { static std::map<u64, CodeData> list; return list; }
+inline Result svcMapProcessCodeMemory(Handle, u64 to, u64 from, u64 size) {
+    if (mremap((void*)from, 0, size, MREMAP_MAYMOVE | MREMAP_FIXED, (void*)to) != (void*)to) return 1;
+    CodeMemory()[to] = {size, false};
+    return mprotect((void*)from, size, PROT_NONE) ? 1 : 0;
+}
+inline Result svcUnmapProcessCodeMemory(Handle, u64 to, u64 from, u64 size) {
+    if (!CodeMemory().erase(to)) return 1;
+    munmap((void*)to, size);
+    return mprotect((void*)from, size, PROT_READ | PROT_WRITE) ? 1 : 0;
+}
+inline Result svcSetProcessMemoryPermission(Handle, u64 address, u64 size, u32 perm) {
+    auto it = CodeMemory().find(address);
+    if (it == CodeMemory().end() || it->second.size != size) return 1;
+    it->second.writable = perm & Perm_W;
+    return 0;
+}
+inline bool CanMapProcess(u64 address, u64 size) {
+    auto it = CodeMemory().upper_bound(address);
+    if (it == CodeMemory().begin()) return false;
+    --it;
+    return it->second.writable && address + size <= it->first + it->second.size;
+}
+inline void* virtmemFindCodeMemory(size_t size, size_t) {
+    void* p = mmap(nullptr, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    munmap(p, size);
+    return p;
+}
 // mremap with an old size of 0 shows the same shared pages a second time
 inline Result svcMapProcessMemory(void* to, Handle, u64 from, u64 size) {
+    if (!CanMapProcess(from, size)) return 0xd401;
     return mremap((void*)from, 0, size, MREMAP_MAYMOVE | MREMAP_FIXED, to) == to ? 0 : 1;
 }
 inline Result svcUnmapProcessMemory(void* at, Handle, u64, u64 size) { return munmap(at, size) ? 1 : 0; }
