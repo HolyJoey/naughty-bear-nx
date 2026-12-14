@@ -8,10 +8,13 @@
 // Everything else in the range is ordinary memory, filled in as the game allocates it.
 //
 // This checks, on the real kernel: mapping those views, that they show the same bytes, their speed, changing the
-// protection of single pages (write watches for textures), and catching the faults that follow.
+// protection of single pages (write watches for textures), and catching the faults that follow. Then what the thread
+// code needs: pausing a thread, reading its registers, and tpidr_el0.
 // The log goes to the screen and to sdmc:/switch/naughty-bear-nx/memprobe.log, flushed line by line.
 
 #include <malloc.h>
+#include "../../platform/fault_nx.h"
+
 #include <setjmp.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -38,23 +41,85 @@ static void Log(const char* fmt, ...) {
 
 // --- Faults ---------------------------------------------------------------------------------------------------
 
-extern "C" {
-alignas(16) u8 __nx_exception_stack[0x4000];
-u64 __nx_exception_stack_size = sizeof __nx_exception_stack;
-}
+// The port's own fault code (nx/platform/fault_nx.cpp), so this tests what the game will use
 
 static jmp_buf g_fault_return;
 static volatile bool g_fault_armed;
 static volatile u64 g_fault_address;
 static volatile u32 g_fault_esr;
+static bool (*g_fault_fix)(); // set: repair the cause and continue, as a write watch does
+static volatile int g_faults_fixed;
 
-extern "C" void __libnx_exception_handler(ThreadExceptionDump* dump) {
-    if (!g_fault_armed) return; // a real crash: libnx ends the process
-    g_fault_armed = false;
-    g_fault_address = dump->far.x;
-    g_fault_esr = dump->esr;
-    longjmp(g_fault_return, 1);
+static void OnFault(nx::Fault& fault) {
+    g_fault_address = fault.address;
+    g_fault_esr = fault.esr;
+    if (g_fault_fix && g_fault_fix()) {
+        g_faults_fixed = g_faults_fixed + 1;
+        return;
+    }
+    if (g_fault_armed) {
+        g_fault_armed = false;
+        longjmp(g_fault_return, 1);
+    }
+    svcBreak(BreakReason_Panic, fault.pc, fault.address); // a real crash
 }
+
+// Fills every register it can, writes to `address` (which faults), and counts the registers that changed
+extern "C" int WriteWithAllRegisters(u32* address);
+asm(R"(
+    .text
+    .global WriteWithAllRegisters
+    .type WriteWithAllRegisters, %function
+    .align 4
+WriteWithAllRegisters:
+    stp  x29, x30, [sp, #-176]!
+    stp  x19, x20, [sp, #16]
+    stp  x21, x22, [sp, #32]
+    stp  x23, x24, [sp, #48]
+    stp  x25, x26, [sp, #64]
+    stp  x27, x28, [sp, #80]
+    stp  d8, d9, [sp, #96]
+    stp  d10, d11, [sp, #112]
+    stp  d12, d13, [sp, #128]
+    stp  d14, d15, [sp, #144]
+    str  x18, [sp, #160]
+    .irp n, 2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30
+    mov  x\n, #(\n * 257 + 1)
+    .endr
+    .irp n, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+    movi v\n\().16b, #(\n + 100)
+    .endr
+    cmp  x2, x2                     // Z and C set
+    str  w2, [x0]                   // the fault
+    mov  x0, #0
+    cinc x0, x0, ne
+    cinc x0, x0, cc
+    .irp n, 2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30
+    mov  x1, #(\n * 257 + 1)
+    cmp  x\n, x1
+    cinc x0, x0, ne
+    .endr
+    .irp n, 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+    movi v0.16b, #(\n + 100)
+    cmeq v0.16b, v0.16b, v\n\().16b
+    uminv b0, v0.16b
+    fmov w1, s0
+    cmp  w1, #255
+    cinc x0, x0, ne
+    .endr
+    ldr  x18, [sp, #160]
+    ldp  d14, d15, [sp, #144]
+    ldp  d12, d13, [sp, #128]
+    ldp  d10, d11, [sp, #112]
+    ldp  d8, d9, [sp, #96]
+    ldp  x27, x28, [sp, #80]
+    ldp  x25, x26, [sp, #64]
+    ldp  x23, x24, [sp, #48]
+    ldp  x21, x22, [sp, #32]
+    ldp  x19, x20, [sp, #16]
+    ldp  x29, x30, [sp], #176
+    ret
+)");
 
 // True when the write went through, false when it faulted
 static bool TryWrite(volatile u32* address, u32 value) {
@@ -240,6 +305,28 @@ static void Probe() {
             Log("      fault at 0x%lx, esr 0x%x", (u64)g_fault_address, (u32)g_fault_esr);
             if (Check("put the page back", svcMapProcessMemory(page, self, source, 0x1000)))
                 Expect("write goes through again", TryWrite((u32*)page, 4));
+
+            // As a write watch works: the handler puts the page back, and the thread never notices
+            static u8* s_page;
+            static u64 s_source;
+            static Handle s_self;
+            s_page = page;
+            s_source = source;
+            s_self = self;
+            g_fault_fix = [] { return R_SUCCEEDED(svcMapProcessMemory(s_page, s_self, s_source, 0x1000)); };
+            if (R_SUCCEEDED(svcUnmapProcessMemory(page, self, source, 0x1000))) {
+                int changed = WriteWithAllRegisters((u32*)page);
+                Log("      registers changed by a fault: %d", changed);
+                Expect("continue after a fault, all registers intact", changed == 0 && g_faults_fixed == 1);
+                Expect("the write arrived", *(u32*)(physical + 0x20000) == 2 * 257 + 1);
+                u64 start = armGetSystemTick();
+                for (int i = 0; i < 1000; i++) {
+                    svcUnmapProcessMemory(page, self, source, 0x1000);
+                    *(volatile u32*)page = i;
+                }
+                Log("      unmap, fault, map, continue: %.2f us", Ms(armGetSystemTick() - start));
+            }
+            g_fault_fix = nullptr;
             const int kRounds = 1000;
             u64 t0 = armGetSystemTick();
             for (int i = 0; i < kRounds; i++) {
@@ -289,12 +376,93 @@ static void Probe() {
     if (clean) free(physical); // still mapped elsewhere otherwise
 }
 
+// --- Threads --------------------------------------------------------------------------------------------------
+
+static volatile bool g_stop;
+static volatile u64 g_counter;
+static volatile int g_tls_lost;
+
+extern "C" void SpinHere();
+extern "C" void SpinEnd();
+// Counts in a loop whose address is known
+asm(R"(
+    .text
+    .global SpinHere
+    .global SpinEnd
+    .align 4
+SpinHere:
+    ldr  x3, [x0]
+    add  x3, x3, #1
+    str  x3, [x0]
+    ldrb w4, [x1]
+    cbz  w4, SpinHere
+SpinEnd:
+    ret
+)");
+
+static void Spinner(void*) {
+    ((void (*)(volatile u64*, volatile bool*))SpinHere)(&g_counter, &g_stop);
+}
+
+// tpidr_el0 is free for programs, and Clang's thread_local needs it. It must survive thread switches.
+static void TlsUser(void* argument) {
+    asm volatile("msr tpidr_el0, %0" :: "r"(argument));
+    for (int i = 0; i < 200; i++) {
+        svcSleepThread(i % 4 ? 0 : 1000000);
+        u64 value;
+        asm volatile("mrs %0, tpidr_el0" : "=r"(value));
+        if (value != (u64)argument) g_tls_lost = g_tls_lost + 1;
+    }
+}
+
+static void Threads() {
+    Log("threads:");
+    Thread spinner;
+    if (Check("start a thread on another core", threadCreate(&spinner, Spinner, nullptr, nullptr, 0x4000, 0x3B, 1))) {
+        threadStart(&spinner);
+        svcSleepThread(20000000);
+        if (Check("pause it", svcSetThreadActivity(spinner.handle, ThreadActivity_Paused))) {
+            ThreadContext context;
+            if (Check("read its registers", svcGetThreadContext3(&context, spinner.handle)))
+                Expect("it is where it should be", context.pc.x >= (u64)SpinHere && context.pc.x < (u64)SpinEnd);
+            u64 before = g_counter;
+            svcSleepThread(20000000);
+            Expect("it stands still", g_counter == before);
+            Check("let it run", svcSetThreadActivity(spinner.handle, ThreadActivity_Runnable));
+            svcSleepThread(20000000);
+            Expect("it runs again", g_counter != before);
+        }
+        u64 cores = 0;
+        svcGetInfo(&cores, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0);
+        Log("      cores 0x%lx", cores);
+        Check("allow it on every core", svcSetThreadCoreMask(spinner.handle, 0, (u32)cores));
+        g_stop = true;
+        threadWaitForExit(&spinner);
+        threadClose(&spinner);
+    }
+
+    Thread users[6];
+    int started = 0;
+    for (auto& user : users) {
+        if (R_FAILED(threadCreate(&user, TlsUser, (void*)(0x1000ull + started), nullptr, 0x4000, 0x3B, started % 3))) break;
+        threadStart(&user);
+        started++;
+    }
+    for (int i = 0; i < started; i++) {
+        threadWaitForExit(&users[i]);
+        threadClose(&users[i]);
+    }
+    Expect("tpidr_el0 survives thread switches", started == 6 && g_tls_lost == 0);
+}
+
 int main() {
     consoleInit(nullptr);
     mkdir("sdmc:/switch", 0777);
     mkdir("sdmc:/switch/naughty-bear-nx", 0777);
     g_log = fopen("sdmc:/switch/naughty-bear-nx/memprobe.log", "w");
+    nx::SetFaultHandler(OnFault);
     Probe();
+    Threads();
     Log("%s (%d failed). Press + to exit.", g_failed ? "DONE WITH FAILURES" : "ALL OK", g_failed);
     if (g_log) fclose(g_log);
     g_log = nullptr;

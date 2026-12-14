@@ -6,7 +6,6 @@ set -u
 T=$(dirname "$(realpath "$0")"); P=$T/../../..
 out_dir=$P/work/nxtest/threading; mkdir -p "$out_dir"
 cd "$P/work/rexglue-nx" || exit 1
-T=$(dirname "$(realpath "$0")"); P=$T/../../..
 for san in thread address,undefined; do
   out=$out_dir/test-${san%%,*}; rm -f "$out"
   clang++-21 -std=c++23 -g -O1 -fsanitize=$san -DSPDLOG_USE_STD_FORMAT -I$T/shim -Iinclude -Isrc -Isrc/base $(for d in thirdparty/*/include; do echo -I$d; done) \
