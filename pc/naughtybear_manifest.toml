@@ -10,3 +10,13 @@ hook_sources = ["src"]
 file_path = "../work/game/Default.xex"
 out_directory_path = "generated/default"
 includes = []
+
+# sub_82F054C8 switches on a state (1 to 13) without a range check, so the recompiler read the table on into the next
+# function's. Entry 4 points just past the function: a state the compiler knew can't happen.
+[[entrypoint.switch_tables]]
+address = 0x82F0550C
+register = 11
+labels = [
+    0x82F05540, 0x82F05540, 0x82F05540, 0x82F05540, 0x82F05618, 0x82F05540, 0x82F05540, 0x82F05540,
+    0x82F05540, 0x82F05510, 0x82F05540, 0x82F05540, 0x82F05510, 0x82F05510, 0x82F05510, 0x82F05510,
+]

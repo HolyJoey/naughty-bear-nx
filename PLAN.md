@@ -112,7 +112,7 @@ Same as the Buckshot and Fused 240 ports:
 ## Status
 
 - Phase 0: done, except for what only shows while the game runs.
-- Phase 1: recompiles without any analysis errors. `tools/setup_sdk.sh` builds the toolkit, `pc/` is the PC project.
+- Phase 1: builds and reaches the title screen on PC (one jump table had to be corrected by hand). `tools/setup_sdk.sh` builds the toolkit, `pc/` is the PC project.
 - Phase 2: `nx/memprobe` tests the memory layout on a real Switch. Not run yet.
 
 ## Open questions for the user
