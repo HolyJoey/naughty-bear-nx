@@ -25,6 +25,8 @@
 
 #include <switch.h>
 
+#include "stats_nx.h"
+
 namespace rex::memory {
 
 namespace {
@@ -193,6 +195,7 @@ bool FillBlocks(size_t first, size_t last) {
         g_pool += kBlock;
         g_pool_left -= kBlock;
         g_committed += kBlock;
+        nx::g_stats.guest_memory = g_committed;
     }
     return true;
 }
@@ -304,6 +307,7 @@ FileMappingHandle CreateFileMappingHandle(const std::filesystem::path&, size_t l
     std::memset(g_physical, 0, kPhysicalSize);
     g_blocks.assign(kPhysicalStart / kBlock, 0);
     g_committed = kPhysicalSize;
+    nx::g_stats.guest_memory = g_committed;
     g_exists = true;
     return kTheMapping;
 }

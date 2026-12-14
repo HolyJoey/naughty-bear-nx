@@ -9,6 +9,7 @@
 
 #include "app.h"
 #include "platform/files_nx.h"
+#include "src/loading_screen.h"
 
 static int Fail(const char* message, const char* details) {
     ErrorApplicationConfig config;
@@ -19,16 +20,24 @@ static int Fail(const char* message, const char* details) {
 
 static int Entry(const rex::CLIArgList& args) {
     NaughtyBearNX app;
-    if (app.Init(args) && app.LaunchTitle()) {
-        app.Run();
-        // The game's threads can't be stopped while they run game code, so the process ends around them.
-        // All that matters by then is a save in progress.
-        REXLOG_INFO("Quitting");
-        nxWaitForWrites();
-        rex::log::Flush();
-        appletUnlockExit();
-        svcExitProcess();
+    const u64 start = nx::Now();
+    const auto seconds = [&] { return static_cast<double>(nx::Now() - start) / 1e9; };
+    if (app.Init(args)) {
+        nx::LogSystem();
+        REXLOG_INFO("Runtime ready after {:.1f} s", seconds());
+        if (app.LaunchTitle()) {
+            REXLOG_INFO("Game started after {:.1f} s", seconds());
+            app.Run();
+            // The game's threads can't be stopped while they run game code, so the process ends around them.
+            // All that matters by then is a save in progress.
+            REXLOG_INFO("Quitting");
+            nxWaitForWrites();
+            rex::log::Flush();
+            appletUnlockExit();
+            svcExitProcess();
+        }
     }
+    nx::StopLoadingScreen();
     return app.Shutdown();
 }
 
@@ -45,6 +54,7 @@ int main(int argc, char** argv) {
                     "default.xex is directly in that folder.");
     std::freopen(FOLDER "/output.log", "w", stderr); // what the runtime prints before its log file is open
     std::setvbuf(stderr, nullptr, _IONBF, 0);
+    nx::StartLoadingScreen();
     return rex::app::detail::RunGuarded(
         [&] { return rex::app::detail::RunEntry(Entry, rex::CLIArgList::Parse(argc, argv)); });
 }

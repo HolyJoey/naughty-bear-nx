@@ -88,6 +88,7 @@ Same as the Buckshot and Fused 240 ports:
 ### Phase 6: release
 - A tool that builds the SD files from the player's own disc image (checks the hash, extracts, recompiles or
   patches as needed), like the Buckshot pack builder.
+  The loading screen's picture comes from `nxeart` in that same copy: the tool puts the file along, it is never shipped.
 - NRO without the game's icon, README, MIT license, `LICENSES/` (deko3d, libnx, uam and, with option 1,
   rexglue-SDK and Xenia).
 
@@ -119,7 +120,10 @@ Same as the Buckshot and Fused 240 ports:
   the SDK's platform headers needed a change.
 - Phase 2: the whole game links into one 56 MB NRO, with no renderer yet (`nx/`).
   - First run on a real Switch (2026-12-14): startup, modules and logging work. Guest memory failed, because
-    `svcMapProcessMemory` refuses plain heap memory (0xd401). It is turned into code data first now; not retested yet.
+    `svcMapProcessMemory` refuses plain heap memory (0xd401). It is turned into code data first now.
+  - Second run: works. The game runs on the Switch with sound, controller and saves. Startup took 59 seconds, most
+    likely from opening all 5,600 files for their sizes; folders are read in one go now (not retested yet). There is a
+    loading screen, and the log has times, fps, slow frames, slow reads and memory.
   - On the PC, the same program linked the same way (`nx/tests/static/run.sh`) runs on the port's memory, thread, file and
     module code: menus, the first cutscene, Episode 1 and saving work.
   - On an emulated ARM64 CPU (`nx/tests/arm64/run.sh`): fibers pass, and all 1,756 of the SDK's PowerPC instruction tests.

@@ -5,6 +5,7 @@
 #include <rex/chrono.h>
 #include <rex/filesystem/file_open.h>
 #include <rex/filesystem/file_system_error.h>
+#include <rex/logging/log_category.h>
 #include <rex/memory/virtual_memory.h>
 #include <rex/string/text.h>
 
@@ -23,6 +24,7 @@
 #include <switch.h>
 
 #include "files_nx.h"
+#include "stats_nx.h"
 
 static std::atomic<u64> g_last_write{0};
 
@@ -108,6 +110,7 @@ Result<std::unique_ptr<HostFile>> HostFile::OpenExisting(const std::filesystem::
 }
 
 Result<size_t> HostFile::Read(u64 offset, std::span<u8> buffer) {
+    const u64 start = nx::Now();
     std::lock_guard lock(MutexOf(native_));
     if (lseek(native_, static_cast<off_t>(offset), SEEK_SET) < 0) return Err<size_t>(HostError("seek", path_));
     size_t done = 0;
@@ -117,6 +120,10 @@ Result<size_t> HostFile::Read(u64 offset, std::span<u8> buffer) {
         if (count == 0) break;
         done += static_cast<size_t>(count);
     }
+    nx::g_stats.bytes_read += done;
+    // Includes waiting for another thread that reads the same file
+    if (const u64 ms = (nx::Now() - start) / 1000000; ms >= 100)
+        REXLOG_WARN("Slow read: {} KB of '{}' took {} ms", done >> 10, string::PathToUTF8(path_.filename()), ms);
     return done;
 }
 
@@ -174,6 +181,36 @@ std::optional<HostFileStat> HostStat(const std::filesystem::path& path) {
     return FromStat(path.filename(), st);
 }
 
+#ifdef __SWITCH__
+// The names and sizes of a whole folder at once. A stat() per file opens each of them, which takes a minute for the
+// 5,600 files of the game. Times don't come along; nothing looks at those of files found this way.
+std::vector<HostFileStat> HostList(const std::filesystem::path& path) {
+    const u64 start = nx::Now();
+    std::vector<HostFileStat> result;
+    FsFileSystem* sd = nullptr;
+    char sd_path[FS_MAX_PATH];
+    FsDir dir;
+    if (fsdevTranslatePath(path.c_str(), &sd, sd_path) < 0 || !sd ||
+        R_FAILED(fsFsOpenDirectory(sd, sd_path, FsDirOpenMode_ReadDirs | FsDirOpenMode_ReadFiles, &dir)))
+        return result;
+    std::vector<FsDirectoryEntry> entries(128);
+    s64 count = 0;
+    while (R_SUCCEEDED(fsDirRead(&dir, &count, entries.size(), entries.data())) && count > 0) {
+        for (s64 i = 0; i < count; i++) {
+            HostFileStat info;
+            info.name = entries[i].name;
+            info.directory = entries[i].type == FsDirEntryType_Dir;
+            info.size = info.directory ? 0 : static_cast<u64>(entries[i].file_size);
+            info.create_time = info.access_time = info.write_time = ToFileTime(0);
+            result.push_back(std::move(info));
+        }
+    }
+    fsDirClose(&dir);
+    if (const u64 ms = (nx::Now() - start) / 1000000; ms >= 50)
+        REXLOG_INFO("Listing '{}': {} files, {} ms", string::PathToUTF8(path), result.size(), ms);
+    return result;
+}
+#else
 std::vector<HostFileStat> HostList(const std::filesystem::path& path) {
     std::vector<HostFileStat> result;
     DIR* dir = opendir(path.c_str());
@@ -186,6 +223,7 @@ std::vector<HostFileStat> HostList(const std::filesystem::path& path) {
     closedir(dir);
     return result;
 }
+#endif
 
 } // namespace rex::filesystem
 

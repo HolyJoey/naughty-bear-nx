@@ -158,7 +158,7 @@ endfunction ()
 file(GLOB platform_sources CONFIGURE_DEPENDS platform/*.cpp)
 if (ON_PC)
     # The parts that work with stand-ins for the kernel
-    set(platform_sources platform/memory_nx.cpp platform/threading_nx.cpp platform/files_nx.cpp platform/socket_nx.cpp platform/modules_nx.cpp)
+    set(platform_sources platform/memory_nx.cpp platform/threading_nx.cpp platform/files_nx.cpp platform/socket_nx.cpp platform/modules_nx.cpp platform/stats_nx.cpp)
     set_source_files_properties(${platform_sources} PROPERTIES SKIP_PRECOMPILE_HEADERS ON INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/tests/shim)
     set_source_files_properties(platform/memory_nx.cpp PROPERTIES COMPILE_OPTIONS
         "-DSHARED_HEAP;-includecstdlib;-includefilesystem;-includememory;-includemap;-includevector")
@@ -221,7 +221,10 @@ target_include_directories(game PUBLIC ${GAME_CODE} ${GAME_CODE}/generated/defau
 target_compile_options(game PRIVATE -fasynchronous-unwind-tables -g0 -w)
 target_precompile_headers(game PRIVATE ${GAME_CODE}/generated/default/naughtybear_pch.h)
 
-add_executable(naughty-bear-nx src/main.cpp)
+execute_process(COMMAND git describe --always --dirty WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    OUTPUT_VARIABLE commit OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+add_executable(naughty-bear-nx src/main.cpp src/loading_screen.cpp src/loading_image.cpp)
+set_source_files_properties(src/loading_screen.cpp PROPERTIES COMPILE_DEFINITIONS "PORT_BUILD=\"0.1.0 ${commit}\"")
 target_include_directories(naughty-bear-nx PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # The modules whole: much of the runtime registers itself at startup, and nothing else refers to it
 target_link_libraries(naughty-bear-nx PRIVATE game rex-flags -Wl,--whole-archive

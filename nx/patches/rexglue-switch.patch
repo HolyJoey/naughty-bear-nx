@@ -95,6 +95,27 @@ index 974a1a46..ccc9aeb8 100644
  #else
  #error No library names provided for the target platform.
  #endif
+diff --git a/src/gpu/xenos/xenos_graphics_driver_base.cpp b/src/gpu/xenos/xenos_graphics_driver_base.cpp
+index 0a70a47c..8acdf1ea 100644
+--- a/src/gpu/xenos/xenos_graphics_driver_base.cpp
++++ b/src/gpu/xenos/xenos_graphics_driver_base.cpp
+@@ -284,7 +284,16 @@ FrameStatus XenosGraphicsDriverBase::WaitForFrame(u32 timeout_ms) {
+   return status;
+ }
+ 
++#if REX_PLATFORM_SWITCH || defined(NX_STATIC_MODULES)
++}  // namespace rex::gpu
++extern "C" void nxOnFrame();
++namespace rex::gpu {
++#endif
++
+ void XenosGraphicsDriverBase::NotifySwap() {
++#if REX_PLATFORM_SWITCH || defined(NX_STATIC_MODULES)
++  nxOnFrame();
++#endif
+   {
+     std::lock_guard lock(frame_mutex_);
+     ++swap_count_;
 diff --git a/src/kernel/memory.cpp b/src/kernel/memory.cpp
 index 28eda194..eaac56d1 100644
 --- a/src/kernel/memory.cpp

@@ -23,6 +23,7 @@ protected:
             {"apu.driver", "nx"},
             {"gpu.driver", "null"}, // until the deko3d renderer exists
             {"title.game_root", FOLDER "/game"},
+            {"log.level", "debug"}, // a few hundred lines per run
         };
         for (auto [name, value] : kValues) REX_TRY_VOID(settings.SetText(rex::SettingLayer::kTitle, name, value));
         return TitleApp::OnConfigure(settings);
