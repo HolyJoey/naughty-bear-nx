@@ -10,6 +10,8 @@
 
 #include <switch.h>
 
+#include "saltynx_nx.h"
+
 extern "C" {
 
 void* __aarch64_read_tp();
@@ -45,6 +47,7 @@ Result __wrap_threadCreate(Thread* thread, ThreadFunc entry, void* argument, voi
 // The main thread. libnx calls this before the global constructors.
 void userAppInit() {
     SetThreadPointer();
+    nx::saltynx::Connect();
 }
 
 } // extern "C"

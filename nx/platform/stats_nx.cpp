@@ -1,5 +1,9 @@
 #include "stats_nx.h"
 
+#ifdef __SWITCH__
+#include "saltynx_nx.h"
+#endif
+
 #include <chrono>
 
 namespace nx {
@@ -18,4 +22,7 @@ extern "C" void nxOnFrame() {
     // Only one thread finishes frames, so a plain compare is enough
     if (before && now - before > nx::g_stats.slowest_frame) nx::g_stats.slowest_frame = now - before;
     nx::g_stats.frames++;
+#ifdef __SWITCH__
+    nx::saltynx::Frame();
+#endif
 }

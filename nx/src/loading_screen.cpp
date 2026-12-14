@@ -11,6 +11,7 @@
 
 #include "app.h"
 #include "loading_image.h"
+#include "platform/saltynx_nx.h"
 
 namespace nx {
 
@@ -89,6 +90,7 @@ void Run() {
                         ProcessMemory(InfoType_UsedMemorySize), ProcessMemory(InfoType_TotalMemorySize),
                         appletGetOperationMode() == AppletOperationMode_Console ? ", docked" : "");
             next_log = now + 5000000000;
+            saltynx::Retry();
         }
         // A level that loads can take a moment, a game that hangs never comes back
         const u64 last = g_stats.last_frame;
@@ -129,6 +131,7 @@ void LogSystem() {
                 HOSVER_MICRO(version), hosversionIsAtmosphere() ? " Atmosphere" : "",
                 appletGetOperationMode() == AppletOperationMode_Console ? "docked" : "handheld", ProcessMemory(InfoType_UsedMemorySize),
                 ProcessMemory(InfoType_TotalMemorySize));
+    REXLOG_INFO("Status Monitor: {}", saltynx::Status());
 }
 
 } // namespace nx
