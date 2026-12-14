@@ -104,9 +104,16 @@ The plan this started from:
   - [ ] **A styled builder website** on GitHub Pages, in the look of the game but without its art: pick the game file, get
     one zip. Everything happens in the browser, nothing is uploaded.
   - The loading screen's picture (`nxeart`) and the shaders (`shaders.bin`) come from the player's copy too.
-  - To solve first: unlike Buckshot's, our NRO has the game's recompiled code in it, so a finished NRO can't simply be
-    put in the release. The player's side has to make that part from their own copy, and compiling it takes a full
-    compiler, which a website doesn't have.
+  - Unlike Buckshot's, our NRO has the game's recompiled code in it, so a finished NRO can't simply be put in the
+    release. The player's side has to make that part from their own copy.
+  - Looked into for the website (2026-12-14): looks possible, not proven. It would do four steps in the browser:
+    recompile the xex to C++ (15 s on our PC), compile that with a Clang that runs as WebAssembly, link it with our own
+    part (compiled beforehand), and zip it with the game's files. The game's code is 224 files. The three measured took
+    2.4 to 4.1 s and up to 241 MB of memory each on the PC, and they can be compiled side by side.
+  - Still to test: whether a WebAssembly Clang can make ARM64 code (the ready-made package may only make WebAssembly, then
+    we build our own), and how much slower it is. The recompiler needs a WebAssembly build too, without its 4.5 GB mapping.
+  - The website can leave out the shaders at first: the Switch makes missing ones itself, with short hitches.
+  - The scripts use the same steps with a normal Clang, so they come first.
 - A forwarder with a 39-bit address space and full memory as the recommended way to start it. Starting the homebrew menu
   through a 39-bit game works too. An album start or a title with a smaller address space can't run it: the guest
   memory needs 4.5 GB of addresses in one piece.
