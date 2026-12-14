@@ -1,0 +1,22 @@
+{
+    "version": 6,
+    "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+    "configurePresets": [
+        {
+            "name": "linux-amd64",
+            "displayName": "Linux x86-64 (the reference build)",
+            "generator": "Ninja Multi-Config",
+            "binaryDir": "${sourceDir}/../work/build-pc",
+            "cacheVariables": {
+                "CMAKE_PREFIX_PATH": "${sourceDir}/../work/rexglue-sdk/out/install/linux-amd64",
+                "CMAKE_CONFIGURATION_TYPES": "Debug;Release;RelWithDebInfo",
+                "CMAKE_DEFAULT_BUILD_TYPE": "Release"
+            }
+        }
+    ],
+    "buildPresets": [
+        { "name": "debug", "configurePreset": "linux-amd64", "configuration": "Debug" },
+        { "name": "release", "configurePreset": "linux-amd64", "configuration": "Release" },
+        { "name": "relwithdebinfo", "configurePreset": "linux-amd64", "configuration": "RelWithDebInfo" }
+    ]
+}

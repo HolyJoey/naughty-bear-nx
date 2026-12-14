@@ -94,5 +94,26 @@ Same as the Buckshot and Fused 240 ports:
 ### Phase 7: Panic in Paradise
 - The same steps for the sequel, reusing the runtime and backend.
 
+## Phase 0 report (2026-12-14)
+
+- **Game:** Naughty Bear Gold Edition, title ID `464F07D8`, media ID `11D21D75`, version 0.0.0.2, built 2010-11-09,
+  one disc. Source: a Games on Demand package, which `rexglue vfs dump` unpacks.
+- **Title update:** none in the package. Whether one was ever released is still to be checked.
+- **Code:** one `Default.xex` (20 MB, encrypted, not compressed), no DLLs. 70,756 functions, 8.6 million lines of generated C++.
+- **Data:** 826 MB in 5,591 files. 997 `.lu` level and asset packs (502 MB, the game's own format), 4,423 `.xma` sounds
+  (287 MB), 162 `.cu` text lists. Voices and text in English, French, German, Italian and Spanish.
+- **No video files:** cutscenes are drawn by the game (`*cutscene.lu`), so no video decoder is needed.
+- **Vector code:** heavy use of VMX128, which becomes SSE on PC and NEON on the Switch.
+- **System calls:** 281 kernel and XAM functions. The biggest groups: files, threads and events, XAM (profile, saves,
+  achievements), video setup (`Vd*`), XAudio with XMA, and networking (multiplayer and leaderboards, to be answered
+  with "offline").
+- Still to find out while it runs: render targets and resolves, texture formats, thread use.
+
+## Status
+
+- Phase 0: done, except for what only shows while the game runs.
+- Phase 1: recompiles without any analysis errors. `tools/setup_sdk.sh` builds the toolkit, `pc/` is the PC project.
+- Phase 2: `nx/memprobe` tests the memory layout on a real Switch. Not run yet.
+
 ## Open questions for the user
-1. Toolkit: rexglue-SDK (with its license file in `LICENSES/`) or fully our own recompiler and runtime?
+1. Toolkit: the work so far uses rexglue-SDK v0.15.0 (the recommended option). Say so if it has to be fully our own.
