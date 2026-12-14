@@ -1,0 +1,114 @@
+diff --git a/include/rex/platform.h b/include/rex/platform.h
+index 372c8866..edd938af 100644
+--- a/include/rex/platform.h
++++ b/include/rex/platform.h
+@@ -27,6 +27,8 @@
+ #elif defined(__gnu_linux__)
+ #define REX_PLATFORM_GNU_LINUX 1
+ #define REX_PLATFORM_LINUX 1
++#elif defined(__SWITCH__)
++#define REX_PLATFORM_SWITCH 1
+ #else
+ #error Unsupported target OS.
+ #endif
+@@ -47,6 +49,9 @@
+ #ifndef REX_PLATFORM_GNU_LINUX
+ #define REX_PLATFORM_GNU_LINUX 0
+ #endif
++#ifndef REX_PLATFORM_SWITCH
++#define REX_PLATFORM_SWITCH 0
++#endif
+ #ifndef REX_PLATFORM_LINUX
+ #define REX_PLATFORM_LINUX 0
+ #endif
+diff --git a/include/rex/ppc/seh.h b/include/rex/ppc/seh.h
+index 1fda5fbe..87887300 100644
+--- a/include/rex/ppc/seh.h
++++ b/include/rex/ppc/seh.h
+@@ -31,6 +31,12 @@
+ 
+ #if !REX_PLATFORM_WIN32
+ #include <setjmp.h>
++#if REX_PLATFORM_SWITCH
++/* No signals on the Switch: the plain versions do the same */
++using sigjmp_buf = jmp_buf;
++#define sigsetjmp(env, save) setjmp(env)
++#define siglongjmp longjmp
++#endif
+ #endif
+ 
+ namespace rex::platform {
+diff --git a/src/app/lifecycle.cpp b/src/app/lifecycle.cpp
+index d4263a1c..ce98f060 100644
+--- a/src/app/lifecycle.cpp
++++ b/src/app/lifecycle.cpp
+@@ -62,6 +62,8 @@ BOOL WINAPI ConsoleHandler(DWORD type) {
+ void ResetTeardown() {
+   g_teardown_done = false;
+ }
++#elif REX_PLATFORM_SWITCH
++void ResetTeardown() {}
+ #else
+ struct sigaction g_old_int{};
+ struct sigaction g_old_term{};
+@@ -153,6 +155,11 @@ void FinishTeardown() {
+   g_teardown_done = true;
+   g_teardown_done.notify_all();
+ }
++#elif REX_PLATFORM_SWITCH
++/* HOME, sleep and closing come from the applet messages (nx/platform) */
++void InstallSignalHandlers() {}
++void RemoveSignalHandlers() {}
++void FinishTeardown() {}
+ #else
+ void InstallSignalHandlers() {
+   const sigset_t set = ShutdownSignals();
+diff --git a/src/gpu/xenos/host/library_name.h b/src/gpu/xenos/host/library_name.h
+index 974a1a46..ccc9aeb8 100644
+--- a/src/gpu/xenos/host/library_name.h
++++ b/src/gpu/xenos/host/library_name.h
+@@ -35,6 +35,12 @@ inline constexpr const char* kRenderDoc = "librenderdoc.so";
+ inline constexpr const char* kVulkanLoader = "libvulkan.1.dylib";
+ inline constexpr const char* kRenderDoc = "librenderdoc.dylib";
+ 
++#elif REX_PLATFORM_SWITCH
++
++/* Neither exists on the Switch */
++inline constexpr const char* kVulkanLoader = "";
++inline constexpr const char* kRenderDoc = "";
++
+ #else
+ #error No library names provided for the target platform.
+ #endif
+diff --git a/src/xam/socket_object.cpp b/src/xam/socket_object.cpp
+index 8d653922..7550ad9f 100644
+--- a/src/xam/socket_object.cpp
++++ b/src/xam/socket_object.cpp
+@@ -41,7 +41,9 @@
+ #else
+ #include <arpa/inet.h>
+ #include <netinet/in.h>
++#if !REX_PLATFORM_SWITCH
+ #include <netinet/ip.h>
++#endif
+ #include <netinet/tcp.h>
+ #include <sys/ioctl.h>
+ #include <sys/socket.h>
+diff --git a/src/xam/xam_net.cpp b/src/xam/xam_net.cpp
+index 1fca8375..a969838f 100644
+--- a/src/xam/xam_net.cpp
++++ b/src/xam/xam_net.cpp
+@@ -48,10 +48,12 @@
+ // NOLINTNEXTLINE(bugprone-reserved-identifier): Windows SDK macro name
+ #define _WINSOCK_DEPRECATED_NO_WARNINGS
+ #include <winsock2.h>
+-#elif REX_PLATFORM_LINUX || REX_PLATFORM_MAC
++#elif REX_PLATFORM_LINUX || REX_PLATFORM_MAC || REX_PLATFORM_SWITCH
+ #include <arpa/inet.h>
+ #include <netinet/in.h>
++#if !REX_PLATFORM_SWITCH
+ #include <netinet/ip.h>
++#endif
+ #include <sys/socket.h>
+ #endif
+ 
