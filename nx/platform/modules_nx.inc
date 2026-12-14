@@ -8,6 +8,12 @@ NX_MODULE(rexui)
 NX_MODULE(rexkernel)
 NX_MODULE(rexxam)
 NX_MODULE(rexxbdm)
+#ifdef __SWITCH__
 NX_MODULE(rexui_nx)
 NX_MODULE(rexhid_nx)
 NX_MODULE(rexapu_nx)
+#else
+NX_MODULE(rexui_sdl3)
+NX_MODULE(rexhid_sdl3)
+NX_MODULE(rexapu_sdl3)
+#endif

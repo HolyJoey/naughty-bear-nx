@@ -117,7 +117,12 @@ Same as the Buckshot and Fused 240 ports:
   ear, a level played to its end, the other episodes, frame timings.
 - The recompiled code also compiles for the Switch (Clang 21 with devkitA64's headers), at about 90% of the PC size. Only
   the SDK's platform headers needed a change.
-- Phase 2: `nx/memprobe` tests the memory layout on a real Switch. Not run yet.
+- Phase 2: the whole game links into one 56 MB NRO, with no renderer yet (`nx/`). Nothing has run on a real Switch so far.
+  - On the PC, the same program linked the same way (`nx/tests/static/run.sh`) runs on the port's memory, thread, file and
+    module code: menus, the first cutscene, Episode 1 and saving work.
+  - On an emulated ARM64 CPU (`nx/tests/arm64/run.sh`): fibers pass, and all 1,756 of the SDK's PowerPC instruction tests.
+  - Only a Switch can show: memory mapping (`nx/memprobe` tests it), faults, thread pausing, sound, controllers, speed.
+  - Quitting ends the process once no file has been written for a second, as game threads can't be stopped from outside.
 
 ## Open questions for the user
 1. Toolkit: the work so far uses rexglue-SDK v0.15.0 (the recommended option). Say so if it has to be fully our own.

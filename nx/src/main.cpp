@@ -1,39 +1,14 @@
 // Naughty Bear on the Switch.
 
-#include <rex/app/title_app.h>
 #include <rex/logging/log_category.h>
-#include <rex/setting.h>
-#include <rex/settings_registry.h>
 
 #include <cstdio>
 #include <filesystem>
-#include <utility>
 
 #include <switch.h>
 
-#include "generated/default/naughtybear_init.h"
+#include "app.h"
 #include "platform/files_nx.h"
-
-#define FOLDER "/switch/naughty-bear-nx"
-
-class NaughtyBearNX final : public rex::app::TitleApp {
-public:
-    NaughtyBearNX() : TitleApp("naughtybear", GetRecompiledModule()) {}
-
-protected:
-    // Values of the port. The settings file (naughtybear.toml) can still change them.
-    rex::Result<void> OnConfigure(rex::SettingsRegistry& settings) override {
-        static constexpr std::pair<const char*, const char*> kValues[] = {
-            {"ui.driver", "nx"},
-            {"hid.drivers", "nx"},
-            {"apu.driver", "nx"},
-            {"gpu.driver", "null"}, // until the deko3d renderer exists
-            {"title.game_root", FOLDER "/game"},
-        };
-        for (auto [name, value] : kValues) REX_TRY_VOID(settings.SetText(rex::SettingLayer::kTitle, name, value));
-        return TitleApp::OnConfigure(settings);
-    }
-};
 
 static int Fail(const char* message, const char* details) {
     ErrorApplicationConfig config;
