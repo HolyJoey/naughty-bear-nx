@@ -76,11 +76,20 @@ These steps haven't been run from start to finish on a clean computer yet.
 
 ## Credits
 
-- **Artificial Mind & Movement** (developer) and **505 Games** (publisher): Naughty Bear
+**The game:** *Naughty Bear* (2010) and its *Gold Edition* were made by **Artificial Mind & Movement** (A2M, later
+Behaviour Interactive) and published by **505 Games**. The game, its characters, art and sound are theirs. This port
+only makes it run on the Switch.
+
+**Tools the port is built with:**
 - **[rexglue-SDK](https://github.com/rexglue/rexglue-sdk)**: the recompiler and runtime, with parts from
   **[Xenia](https://github.com/xenia-project/xenia)**
 - **[devkitPro / libnx](https://github.com/switchbrew/libnx)**, **[deko3d](https://github.com/devkitPro/deko3d)** and
   **[uam](https://github.com/devkitPro/uam)**
 - **[SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross)**
 
-A fan project, not connected to the makers of the game. The license files follow with the first release.
+## License
+
+The port's own code is under the [MIT license](LICENSE). That doesn't cover the game, or the tools above and the patches
+to them in `nx/patches/`, which keep their own licenses.
+
+A fan project, not connected to the makers of the game.
