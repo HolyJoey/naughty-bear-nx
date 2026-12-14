@@ -98,9 +98,15 @@ The plan this started from:
 - Pause on HOME and sleep.
 
 ### Phase 6: release
-- A tool that builds the SD files from the player's own disc image (checks the hash, extracts, recompiles or
-  patches as needed), like the Buckshot pack builder.
-  The loading screen's picture comes from `nxeart` in that same copy: the tool puts the file along, it is never shipped.
+- Near the end, the same two ways to build as the Buckshot repo. Both make the SD card files from the player's own copy
+  (check the hash, extract, add what is missing), and both must give the same result:
+  - [ ] **Build scripts** for Windows (`.bat`), Linux, macOS and Steam Deck (`.sh`), in the release zip.
+  - [ ] **A styled builder website** on GitHub Pages, in the look of the game but without its art: pick the game file, get
+    one zip. Everything happens in the browser, nothing is uploaded.
+  - The loading screen's picture (`nxeart`) and the shaders (`shaders.bin`) come from the player's copy too.
+  - To solve first: unlike Buckshot's, our NRO has the game's recompiled code in it, so a finished NRO can't simply be
+    put in the release. The player's side has to make that part from their own copy, and compiling it takes a full
+    compiler, which a website doesn't have.
 - A forwarder with a 39-bit address space and full memory as the recommended way to start it. Starting the homebrew menu
   through a 39-bit game works too. An album start or a title with a smaller address space can't run it: the guest
   memory needs 4.5 GB of addresses in one piece.
