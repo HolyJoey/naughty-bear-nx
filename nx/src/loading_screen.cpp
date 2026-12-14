@@ -89,6 +89,8 @@ void Run() {
             REXLOG_INFO("{}; game memory {} MB, process {} of {} MB{}", details, g_stats.guest_memory >> 20,
                         ProcessMemory(InfoType_UsedMemorySize), ProcessMemory(InfoType_TotalMemorySize),
                         appletGetOperationMode() == AppletOperationMode_Console ? ", docked" : "");
+            REXLOG_INFO("Watched memory, all so far: {} set, {} ended, faults: {} writes, {} reads", g_stats.watches_set.load(),
+                        g_stats.watches_ended.load(), g_stats.watch_writes.load(), g_stats.watch_reads.load());
             next_log = now + 5000000000;
             saltynx::Retry();
         }

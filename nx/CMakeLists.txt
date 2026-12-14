@@ -201,6 +201,7 @@ rex_module(rexapu apu)
 rex_module(rexhid hid)
 rex_module(rexui ui RECURSE EXCLUDE "/sdl3/")
 rex_module(rexkernel kernel RECURSE)
+target_compile_definitions(rexkernel PRIVATE REX_WATCHED_PAGES_CAN_BE_GONE=1) # platform/memory_nx.cpp
 rex_module(rexxam xam RECURSE)
 rex_module(rexxbdm xbdm)
 rex_module(rexapp app)

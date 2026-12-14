@@ -32,7 +32,7 @@ inline u64 armTicksToNs(u64 t){return t;}
 #include <cstdio>
 #include <cstdlib>
 #include <sys/mman.h>
-enum { Perm_R = 1, Perm_W = 2, Perm_Rw = 3, Perm_X = 4, MemType_Unmapped = 0, MemType_Heap = 5 };
+enum { Perm_None = 0, Perm_R = 1, Perm_W = 2, Perm_Rw = 3, Perm_X = 4, MemType_Unmapped = 0, MemType_Heap = 5 };
 enum InfoType { InfoType_AliasRegionAddress = 2, InfoType_AliasRegionSize, InfoType_HeapRegionAddress, InfoType_HeapRegionSize,
     InfoType_AslrRegionAddress = 12, InfoType_AslrRegionSize };
 inline Result svcGetInfo(u64* o, InfoType t, Handle, u64) { *o = t == InfoType_AslrRegionSize ? 1ull << 47 : 0; return 0; }
@@ -62,11 +62,12 @@ inline Result svcQueryMemory(MemoryInfo* info, u32*, u64 address) {
 // As strict as the real kernel: memory can only be mapped again after svcMapProcessCodeMemory and a writable permission
 #include <map>
 #define MAKERESULT(module, description) 1
-struct CodeData { u64 size; bool writable; };
+#include <vector>
+struct CodeData { u64 size; bool writable; std::vector<u8> pages; };
 inline std::map<u64, CodeData>& CodeMemory() { static std::map<u64, CodeData> list; return list; }
 inline Result svcMapProcessCodeMemory(Handle, u64 to, u64 from, u64 size) {
     if (mremap((void*)from, 0, size, MREMAP_MAYMOVE | MREMAP_FIXED, (void*)to) != (void*)to) return 1;
-    CodeMemory()[to] = {size, false};
+    CodeMemory()[to] = {size, false, std::vector<u8>(size >> 12, Perm_Rw)};
     return mprotect((void*)from, size, PROT_NONE) ? 1 : 0;
 }
 inline Result svcUnmapProcessCodeMemory(Handle, u64 to, u64 from, u64 size) {
@@ -79,6 +80,20 @@ inline Result svcSetProcessMemoryPermission(Handle, u64 address, u64 size, u32 p
     if (it == CodeMemory().end() || it->second.size != size) return 1;
     it->second.writable = perm & Perm_W;
     return 0;
+}
+inline Result svcSetMemoryPermission(void* at, u64 size, u32 perm) {
+    const u64 address = (u64)at;
+    auto it = CodeMemory().upper_bound(address);
+    if (it == CodeMemory().begin()) return 0xd401;
+    --it;
+    if (!it->second.writable || address + size > it->first + it->second.size) return 0xd401;
+    static const bool refuse = getenv("NO_READ_ONLY"); // to test the way without it
+    if (refuse) return 0xd401;
+    // The whole range has to have one permission
+    const auto first = it->second.pages.begin() + ((address - it->first) >> 12), last = first + (size >> 12);
+    for (auto page = first; page != last; ++page) if (*page != *first) return 0xd401;
+    for (auto page = first; page != last; ++page) *page = perm;
+    return mprotect(at, size, (perm & Perm_R ? PROT_READ : 0) | (perm & Perm_W ? PROT_WRITE : 0)) ? 1 : 0;
 }
 inline bool CanMapProcess(u64 address, u64 size) {
     auto it = CodeMemory().upper_bound(address);

@@ -335,10 +335,23 @@ index 0a70a47c..8acdf1ea 100644
      std::lock_guard lock(frame_mutex_);
      ++swap_count_;
 diff --git a/src/kernel/memory.cpp b/src/kernel/memory.cpp
-index 28eda194..eaac56d1 100644
+index 28eda194..959fc56d 100644
 --- a/src/kernel/memory.cpp
 +++ b/src/kernel/memory.cpp
-@@ -309,8 +309,14 @@ bool GuestAddressSpace::Initialize() {
+@@ -49,6 +49,12 @@
+ #include <sys/mman.h>
+ #endif
+ 
++#ifndef REX_WATCHED_PAGES_CAN_BE_GONE
++#define REX_WATCHED_PAGES_CAN_BE_GONE 0
++#else
++extern "C" void nxOnWatchFault(bool is_write);
++#endif
++
+ namespace rex::kernel {
+ 
+ u32 GetPageCount(u32 value, u32 page_size, u32 page_size_shift) {
+@@ -309,8 +315,14 @@ bool GuestAddressSpace::Initialize() {
    mapping_base_ = views_.all_views[0];
  #else
    mapping_base_ = 0;
@@ -353,6 +366,22 @@ index 28eda194..eaac56d1 100644
      if (!MapViews(mapping_base)) {
        mapping_base_ = mapping_base;
        break;
+@@ -638,6 +650,15 @@ bool GuestAddressSpace::AccessViolationCallback(void* host_address, bool is_writ
+     return false;
+   }
+ 
++#if REX_WATCHED_PAGES_CAN_BE_GONE
++  // In most views a watched page is missing, not read only, so a read ends the watch too.
++  if (heap->GetHeapType() == kernel::HeapType::kGuestPhysical &&
++      static_cast<PhysicalHeap*>(heap)->IsWriteWatchRequestedLocked(virtual_address, 1)) {
++    nxOnWatchFault(is_write);
++    is_write = true;
++  }
++#endif
++
+   // The heap decides the host access. A page it allows has stale host protection.
+   if (heap->ReapplyHostPageAccess(host_address, is_write)) {
+     g_recovered_protect_count.fetch_add(1, std::memory_order_relaxed);
 diff --git a/src/xam/socket_object.cpp b/src/xam/socket_object.cpp
 index 8d653922..7550ad9f 100644
 --- a/src/xam/socket_object.cpp

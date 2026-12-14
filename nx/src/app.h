@@ -22,6 +22,8 @@ protected:
             {"hid.drivers", "nx"},
             {"apu.driver", "nx"},
             {"gpu.driver", "vulkan"}, // over dkvk
+            // Memory the game changes gets noticed (memory_nx.cpp). This would send all of it again for each frame.
+            {"gpu.xenos.clear_memory_page_state", "false"},
             {"title.game_root", FOLDER "/game"},
             {"log.level", "debug"}, // a few hundred lines per run
         };

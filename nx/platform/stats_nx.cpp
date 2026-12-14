@@ -5,6 +5,7 @@
 #endif
 
 #include <chrono>
+#include <cstdio>
 
 namespace nx {
 
@@ -24,5 +25,13 @@ extern "C" void nxOnFrame() {
     nx::g_stats.frames++;
 #ifdef __SWITCH__
     nx::saltynx::Frame();
+#else
+    if (nx::g_stats.frames % 300 == 0)
+        fprintf(stderr, "watched memory, all so far: %lu set, %lu ended, faults: %lu writes, %lu reads\n", nx::g_stats.watches_set.load(),
+                nx::g_stats.watches_ended.load(), nx::g_stats.watch_writes.load(), nx::g_stats.watch_reads.load());
 #endif
+}
+
+extern "C" void nxOnWatchFault(bool is_write) {
+    (is_write ? nx::g_stats.watch_writes : nx::g_stats.watch_reads)++;
 }

@@ -74,7 +74,7 @@ namespace {
 std::mutex g_mutex;
 std::map<uint64_t, uint32_t> g_blocks;  // address, size
 std::map<std::string, uint64_t> g_calls;
-std::atomic<uint64_t> g_draws, g_dispatches, g_presents;
+std::atomic<uint64_t> g_draws, g_dispatches, g_presents, g_copies, g_copied, g_barriers, g_passes;
 
 __attribute__((format(printf, 1, 2))) void Bad(const char* format, ...) {
   static std::mutex mutex;
@@ -204,9 +204,11 @@ struct Summary {
     std::thread([] {
       for (uint64_t last = 0;;) {
         std::this_thread::sleep_for(std::chrono::seconds(10));
-        const uint64_t frames = g_presents;
-        fprintf(stderr, "deko3d stand-in: %llu pictures, %llu draws, %llu dispatches, %.1f pictures/s\n", (unsigned long long)frames,
-                (unsigned long long)g_draws, (unsigned long long)g_dispatches, double(frames - last) / 10);
+        const uint64_t frames = g_presents, n = std::max<uint64_t>(frames - last, 1);
+        const auto each = [n](std::atomic<uint64_t>& count) { return (unsigned long long)(count.exchange(0) / n); };
+        fprintf(stderr, "deko3d stand-in: %llu pictures, %.1f/s; each %llu draws, %llu dispatches, %llu targets, %llu barriers, %llu copies of %llu KB\n",
+                (unsigned long long)frames, double(frames - last) / 10, each(g_draws), each(g_dispatches), each(g_passes), each(g_barriers),
+                each(g_copies), each(g_copied) >> 10);
         last = frames;
       }
     }).detach();
@@ -293,6 +295,7 @@ void dkCmdBufReplayCmds(DkCmdBuf c, const uint32_t* words, uint32_t count) {
 
 void dkCmdBufBarrier(DkCmdBuf c, DkBarrier mode, uint32_t flags) {
   Take(c, 4);
+  ++g_barriers;
   if (mode > DkBarrier_Full || flags >> 5) Bad("barrier %d %x", mode, flags);
 }
 
@@ -360,6 +363,7 @@ void dkCmdBufBindSamplerDescriptorSet(DkCmdBuf c, DkGpuAddr a, uint32_t n) {
 
 void dkCmdBufBindRenderTargets(DkCmdBuf c, DkImageView const* const colors[], uint32_t count, DkImageView const* depth) {
   Take(c, 20 * (count + 1));
+  ++g_passes;
   if (count > DK_MAX_RENDER_TARGETS) Bad("%u render targets", count);
   c->samples = 0;
   const auto check = [&](const DkImageView* v, bool is_depth) {
@@ -450,6 +454,17 @@ void dkCmdBufCopyBuffer(DkCmdBuf c, DkGpuAddr from, DkGpuAddr to, uint32_t size)
   if (!size || !InMemory(from, size) || !InMemory(to, size)) {
     Bad("buffer copy %llx -> %llx, %u bytes", (unsigned long long)from, (unsigned long long)to, size);
     return;
+  }
+  ++g_copies;
+  g_copied += size;
+  // DKVK_COPIES=<picture>: lists the copies into the biggest block (the guest's memory) of three pictures from there on
+  static const uint64_t watched = getenv("DKVK_COPIES") ? strtoull(getenv("DKVK_COPIES"), nullptr, 10) : ~0ull;
+  if (const uint64_t frame = g_presents; frame >= watched && frame < watched + 3) {
+    std::lock_guard lock(g_mutex);
+    auto block = --g_blocks.upper_bound(to);
+    if (block->second >= 256u << 20) {
+      fprintf(stderr, "copied: %llu %08llx %u\n", (unsigned long long)frame, (unsigned long long)(to - block->first), size);
+    }
   }
   c->list->push_back([=] {
     if (InMemory(from, size) && InMemory(to, size)) {

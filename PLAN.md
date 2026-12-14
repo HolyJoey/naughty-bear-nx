@@ -73,6 +73,9 @@ Same as the Buckshot and Fused 240 ports:
 - Shaders are compiled on a PC into one file (`nx/tests/gpu/shaders.sh`), which goes to `/switch/naughty-bear/shaders.bin`
   on the SD card. uam is in the program too, for shaders that aren't in the file. The file comes from the player's own
   copy, so it is never shipped: the Phase 6 tool makes it.
+- The graphics code keeps copies of guest memory and has to notice writes to it. The physical memory therefore lies at
+  its 0xA0000000 view, where the kernel can make pages read only. Without that, about 40 MB went to the GPU per frame;
+  now about 1.5 MB. If the kernel refuses, watched pages are taken out of the view instead (slower).
 - State: the PC build runs through menus and a level over dkvk without a wrong call. Not seen on a Switch yet.
 
 The plan this started from:
@@ -98,6 +101,10 @@ The plan this started from:
 - A tool that builds the SD files from the player's own disc image (checks the hash, extracts, recompiles or
   patches as needed), like the Buckshot pack builder.
   The loading screen's picture comes from `nxeart` in that same copy: the tool puts the file along, it is never shipped.
+- A forwarder with a 39-bit address space and full memory as the recommended way to start it. Starting the homebrew menu
+  through a 39-bit game works too. An album start or a title with a smaller address space can't run it: the guest
+  memory needs 4.5 GB of addresses in one piece.
+- Three cores: the fourth belongs to the system. Only to be looked at again if measurements show the CPU is the limit.
 - NRO without the game's icon, README, MIT license, `LICENSES/` (deko3d, libnx, uam with mesa, SPIRV-Cross, glslang,
   VulkanMemoryAllocator and, with option 1, rexglue-SDK and Xenia).
 

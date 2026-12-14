@@ -5,12 +5,14 @@
 // memory files, but svcMapProcessMemory can show pages at more addresses. The kernel allows that for code and its data
 // only, not for the heap, so every block first becomes code data (Share), the way a program gets loaded.
 //
-// - Physical memory (the part of the file from 4 GB) is one such block, mapped into each view right away.
+// - Physical memory (the part of the file from 4 GB) is one such block, mapped into each view right away. The block
+//   itself lies at the view the game works with, 0xA0000000.
 // - Everything below is mapped in blocks of 64 KB when the game commits them. Blocks are never taken back: the 360
 //   gives the game 512 MB in total, and it reuses its addresses.
 //
-// Page protection is not applied: these views can't be made read only. Nothing depends on it until the GPU backend
-// needs write watches.
+// The graphics code needs to hear about writes to memory it has a copy of. In the view at 0xA0000000 the kernel can make
+// such a page read only. In the other views it can't, so there the page is taken out, and the first access, also a
+// read, faults and puts it back. Protection below 4 GB is not applied.
 
 #include <rex/logging/log_category.h>
 #include <rex/math.h>
@@ -34,7 +36,7 @@ namespace {
 constexpr size_t kPage = 0x1000;
 constexpr size_t kBlock = 0x10000;
 constexpr size_t kPhysicalStart = 0x100000000;
-constexpr size_t kPhysicalSize = 0x20001000; // 512 MB, and the page the 0xE0000000 view reaches past it
+constexpr size_t kPhysicalSize = 0x20000000;
 constexpr size_t kPoolChunk = 0x1000000;
 constexpr FileMappingHandle kTheMapping = 1;
 
@@ -52,7 +54,11 @@ struct Piece {
 
 std::mutex g_mutex;
 bool g_exists = false;
-u8* g_physical = nullptr;
+void* g_physical_heap = nullptr;
+u8* g_physical = nullptr; // not there before its first full view is
+u8* g_after_physical = nullptr; // the 0xE0000000 view reaches one page past the 512 MB
+bool g_in_view = false; // g_physical is the first full view itself
+std::vector<u8> g_permissions; // of each page there, when it is
 std::vector<uintptr_t> g_blocks; // shareable address of each 64 KB of the file below 4 GB, 0 when not there yet
 std::vector<View> g_views;
 std::map<uintptr_t, Piece> g_pieces; // what is mapped, by address
@@ -61,7 +67,7 @@ struct Chunk {
     u8* shared;
     size_t size;
 };
-std::vector<Chunk> g_chunks; // the first one is the physical memory
+std::vector<Chunk> g_chunks;
 u8* g_pool = nullptr;
 size_t g_pool_left = 0;
 size_t g_committed = 0;
@@ -70,25 +76,36 @@ Handle Self() {
     return envGetOwnProcessHandle();
 }
 
-// Turns heap memory into memory that can be mapped more than once. From here on it is only there at the returned
-// address, the heap address faults.
+// Turns heap memory into memory that can be mapped more than once. From here on it is only there at the new address, the
+// heap address faults.
+::Result ShareAt(void* shared, void* heap, size_t size) {
+    ::Result rc = svcMapProcessCodeMemory(Self(), reinterpret_cast<u64>(shared), reinterpret_cast<u64>(heap), size);
+    if (R_FAILED(rc)) return rc;
+    // Writable, it changes from code to data
+    rc = svcSetProcessMemoryPermission(Self(), reinterpret_cast<u64>(shared), size, Perm_Rw);
+    if (R_FAILED(rc)) svcUnmapProcessCodeMemory(Self(), reinterpret_cast<u64>(shared), reinterpret_cast<u64>(heap), size);
+    return rc;
+}
+
 u8* Share(void* heap, size_t size) {
     virtmemLock();
     void* shared = virtmemFindCodeMemory(size, 0x10000);
-    ::Result rc = shared ? svcMapProcessCodeMemory(Self(), reinterpret_cast<u64>(shared), reinterpret_cast<u64>(heap), size)
-                         : MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
+    const ::Result rc = shared ? ShareAt(shared, heap, size) : MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
     virtmemUnlock();
-    if (R_SUCCEEDED(rc)) {
-        // Writable, it changes from code to data
-        rc = svcSetProcessMemoryPermission(Self(), reinterpret_cast<u64>(shared), size, Perm_Rw);
-        if (R_SUCCEEDED(rc)) {
-            g_chunks.push_back({heap, static_cast<u8*>(shared), size});
-            return static_cast<u8*>(shared);
-        }
-        svcUnmapProcessCodeMemory(Self(), reinterpret_cast<u64>(shared), reinterpret_cast<u64>(heap), size);
-    }
+    if (R_SUCCEEDED(rc)) return static_cast<u8*>(shared);
     REXSYS_ERROR("Sharing {:#x} bytes at {} failed: {:#x}", size, heap, rc);
     return nullptr;
+}
+
+u8* ShareChunk(size_t size) {
+    void* heap = aligned_alloc(kBlock, size);
+    if (!heap) return nullptr;
+    u8* shared = Share(heap, size);
+    if (shared)
+        g_chunks.push_back({heap, shared, size});
+    else
+        free(heap);
+    return shared;
 }
 
 void FreeChunks() {
@@ -132,6 +149,19 @@ bool Map(uintptr_t address, uintptr_t source, size_t size) {
     if (R_FAILED(rc)) {
         REXSYS_ERROR("svcMapProcessMemory({:#x}, {:#x}, {:#x}) failed: {:#x}", address, source, size, rc);
         return false;
+    }
+    // One piece with its neighbours where the memory goes on, or the list grows with every page that comes back
+    auto next = g_pieces.lower_bound(address);
+    if (next != g_pieces.end() && next->first == address + size && next->second.source == source + size) {
+        size += next->second.size;
+        next = g_pieces.erase(next);
+    }
+    if (next != g_pieces.begin()) {
+        auto& [before, piece] = *std::prev(next);
+        if (before + piece.size == address && piece.source + piece.size == source) {
+            piece.size += size;
+            return true;
+        }
     }
     g_pieces[address] = {size, source};
     return true;
@@ -177,14 +207,9 @@ bool FillBlocks(size_t first, size_t last) {
     for (size_t block = first; block < last; block++) {
         if (g_blocks[block]) continue;
         if (g_pool_left < kBlock) {
-            void* chunk = aligned_alloc(kBlock, kPoolChunk);
-            if (!chunk) {
-                REXSYS_ERROR("Out of memory: {} MB of guest memory in use", g_committed >> 20);
-                return false;
-            }
-            u8* shared = Share(chunk, kPoolChunk);
+            u8* shared = ShareChunk(kPoolChunk);
             if (!shared) {
-                free(chunk);
+                REXSYS_ERROR("Out of memory: {} MB of guest memory in use", g_committed >> 20);
                 return false;
             }
             g_pool = shared;
@@ -207,8 +232,112 @@ bool IsMapped(uintptr_t address) {
     return address < it->first + it->second.size;
 }
 
+bool IsPhysical(const View& view) {
+    return view.offset >= kPhysicalStart;
+}
+
+bool IsPhysicalItself(const View& view) {
+    return g_in_view && view.start == reinterpret_cast<uintptr_t>(g_physical);
+}
+
+// Puts back what is missing in a view of the physical memory
+bool MapMissing(const View& view, uintptr_t start, uintptr_t end) {
+    while (start < end) {
+        auto next = g_pieces.upper_bound(start);
+        if (next != g_pieces.begin()) {
+            const auto& [address, piece] = *std::prev(next);
+            if (start < address + piece.size) {
+                start = address + piece.size;
+                continue;
+            }
+        }
+        uintptr_t gap_end = next == g_pieces.end() ? end : std::min(end, next->first);
+        const size_t offset = view.offset - kPhysicalStart + (start - view.start);
+        uintptr_t source;
+        if (offset < kPhysicalSize) {
+            source = reinterpret_cast<uintptr_t>(g_physical) + offset;
+            gap_end = std::min(gap_end, start + (kPhysicalSize - offset));
+        } else {
+            source = reinterpret_cast<uintptr_t>(g_after_physical) + (offset - kPhysicalSize);
+        }
+        if (!Map(start, source, gap_end - start)) return false;
+        start = gap_end;
+    }
+    return true;
+}
+
+// In the view that is the physical memory itself. The kernel takes a range only when all of it is the same now.
+bool SetPermission(uintptr_t start, uintptr_t end, u32 permission) {
+    const auto base = reinterpret_cast<uintptr_t>(g_physical);
+    const size_t last = (end - base) / kPage;
+    for (size_t page = (start - base) / kPage; page < last;) {
+        const u8 now = g_permissions[page];
+        size_t count = 1;
+        while (page + count < last && g_permissions[page + count] == now) count++;
+        if (now != permission) {
+            const ::Result rc = svcSetMemoryPermission(g_physical + page * kPage, count * kPage, permission);
+            if (R_FAILED(rc)) {
+                REXSYS_ERROR("svcSetMemoryPermission({:#x}, {:#x}, {}) failed: {:#x}", base + page * kPage, count * kPage,
+                             permission, rc);
+                return false;
+            }
+            std::fill_n(g_permissions.begin() + page, count, static_cast<u8>(permission));
+            (permission == Perm_Rw ? nx::g_stats.watches_ended : nx::g_stats.watches_set)++;
+        }
+        page += count;
+    }
+    return true;
+}
+
+bool SetAccess(const View& view, uintptr_t start, uintptr_t end, PageAccess access) {
+    const bool is_writable = access == PageAccess::kReadWrite || access == PageAccess::kExecuteReadWrite;
+    if (IsPhysicalItself(view))
+        return SetPermission(start, end, is_writable ? Perm_Rw : access == PageAccess::kNoAccess ? Perm_None : Perm_R);
+    // Read only, and already missing: somebody wants to read it
+    if (is_writable || (access != PageAccess::kNoAccess && !IsMapped(start))) {
+        nx::g_stats.watches_ended++;
+        return MapMissing(view, start, end);
+    }
+    nx::g_stats.watches_set++;
+    return Unmap(start, end);
+}
+
+// Gives the physical memory its place: at its first full view, where single pages can be read only
+bool PlacePhysical(uintptr_t address) {
+    u8* const view = reinterpret_cast<u8*>(address);
+    ::Result rc = ShareAt(view, g_physical_heap, kPhysicalSize);
+    if (R_SUCCEEDED(rc)) {
+        rc = svcSetMemoryPermission(view, kPage, Perm_R);
+        if (R_SUCCEEDED(rc)) rc = svcSetMemoryPermission(view, kPage, Perm_Rw);
+        if (R_SUCCEEDED(rc)) {
+            g_physical = view;
+            g_in_view = true;
+            g_permissions.assign(kPhysicalSize / kPage, Perm_Rw);
+            REXSYS_INFO("The game's memory can be read only, page by page");
+            return true;
+        }
+        if (R_FAILED(svcUnmapProcessCodeMemory(Self(), address, reinterpret_cast<u64>(g_physical_heap), kPhysicalSize)))
+            return false;
+    }
+    REXSYS_WARN("The game's memory can't be read only ({:#x}), so reads of memory the graphics code watches cost time", rc);
+    g_physical = Share(g_physical_heap, kPhysicalSize);
+    return g_physical != nullptr;
+}
+
+// After its last view is gone
+void TakeBackPhysical() {
+    if (!g_physical) return;
+    if (g_in_view) SetPermission(reinterpret_cast<uintptr_t>(g_physical), reinterpret_cast<uintptr_t>(g_physical) + kPhysicalSize, Perm_Rw);
+    const ::Result rc = svcUnmapProcessCodeMemory(Self(), reinterpret_cast<u64>(g_physical), reinterpret_cast<u64>(g_physical_heap), kPhysicalSize);
+    if (R_FAILED(rc)) {
+        REXSYS_ERROR("Taking back the physical memory failed: {:#x}", rc);
+        g_physical_heap = nullptr; // can't be used again
+    }
+    g_physical = nullptr;
+    g_in_view = false;
+}
+
 bool Commit(View& view, uintptr_t start, uintptr_t end) {
-    if (view.offset >= kPhysicalStart) return true; // there from the beginning
     const size_t first = (view.offset + (start - view.start)) / kBlock;
     const size_t last = (view.offset + (end - view.start) + kBlock - 1) / kBlock;
     if (!FillBlocks(first, last)) return false;
@@ -226,6 +355,18 @@ bool Commit(View& view, uintptr_t start, uintptr_t end) {
         if (!Map(address_of(block), g_blocks[block], count * kBlock)) return false;
         block += count;
     }
+    return true;
+}
+
+bool RemoveView(size_t index) {
+    const View view = g_views[index];
+    if (!Unmap(view.start, view.start + view.size)) return false;
+    g_views.erase(g_views.begin() + index);
+    // The others may show what lies at this one, so the memory itself goes last
+    if (IsPhysical(view) && std::ranges::none_of(g_views, IsPhysical)) TakeBackPhysical();
+    virtmemLock();
+    virtmemRemoveReservation(view.reservation);
+    virtmemUnlock();
     return true;
 }
 
@@ -254,8 +395,8 @@ void* AllocFixed(void* base_address, size_t length, AllocationType allocation_ty
         return nullptr;
     }
     if (allocation_type == AllocationType::kReserve) return base_address;
-    // The register blocks of the GPU and the sound chip: the game must fault there, not read memory
-    if (access == PageAccess::kNoAccess && view->offset >= kPhysicalStart) return Unmap(start, end) ? base_address : nullptr;
+    // Also for the register blocks of the GPU and the sound chip: the game must fault there, not read memory
+    if (IsPhysical(*view)) return SetAccess(*view, start, end, access) ? base_address : nullptr;
     return Commit(*view, start, end) ? base_address : nullptr;
 }
 
@@ -263,9 +404,14 @@ bool DeallocFixed(void*, size_t, DeallocationType) {
     return true;
 }
 
-bool Protect(void*, size_t, PageAccess, PageAccess* out_old_access) {
+bool Protect(void* base_address, size_t length, PageAccess access, PageAccess* out_old_access) {
     if (out_old_access) *out_old_access = PageAccess::kReadWrite;
-    return true;
+    std::lock_guard lock(g_mutex);
+    const auto address = reinterpret_cast<uintptr_t>(base_address);
+    const uintptr_t start = address & ~(kPage - 1);
+    const View* view = FindView(start);
+    if (!view || !IsPhysical(*view)) return true;
+    return SetAccess(*view, start, std::min(rex::RoundUpNonZero(address + length, kPage), view->start + view->size), access);
 }
 
 bool QueryProtect(void* base_address, size_t& length, PageAccess& out_access) {
@@ -287,24 +433,21 @@ bool QueryProtect(void* base_address, size_t& length, PageAccess& out_access) {
 
 FileMappingHandle CreateFileMappingHandle(const std::filesystem::path&, size_t length, PageAccess, bool) {
     std::lock_guard lock(g_mutex);
-    if (g_exists || length < kPhysicalStart + kPhysicalSize) return kFileMappingHandleInvalid;
+    if (g_exists || length < kPhysicalStart + kPhysicalSize + kPage) return kFileMappingHandleInvalid;
     if (Self() == INVALID_HANDLE) {
         REXSYS_ERROR("The launcher gave no process handle, so guest memory can't be mapped");
         return kFileMappingHandleInvalid;
     }
     // Aligned to 2 MB on both sides, the kernel can use large pages
-    const size_t size = rex::RoundUpNonZero(kPhysicalSize, size_t{0x200000});
-    void* heap = aligned_alloc(0x200000, size);
-    if (!heap) {
+    g_physical_heap = aligned_alloc(0x200000, kPhysicalSize);
+    if (!g_physical_heap) {
         REXSYS_ERROR("No room for the 512 MB of the Xbox 360. Start the homebrew menu through a game, not the album.");
         return kFileMappingHandleInvalid;
     }
-    g_physical = Share(heap, size);
-    if (!g_physical) {
-        free(heap);
-        return kFileMappingHandleInvalid;
-    }
-    std::memset(g_physical, 0, kPhysicalSize);
+    g_after_physical = ShareChunk(kBlock);
+    if (!g_after_physical) return kFileMappingHandleInvalid;
+    std::memset(g_physical_heap, 0, kPhysicalSize);
+    std::memset(g_after_physical, 0, kBlock);
     g_blocks.assign(kPhysicalStart / kBlock, 0);
     g_committed = kPhysicalSize;
     nx::g_stats.guest_memory = g_committed;
@@ -325,10 +468,11 @@ void CloseFileMappingHandle(FileMappingHandle handle, const std::filesystem::pat
     // What is still mapped somewhere can't be freed
     if (!g_pieces.empty()) return;
     FreeChunks();
+    free(g_physical_heap);
+    g_physical_heap = nullptr;
     g_blocks.clear();
     g_pool = nullptr;
     g_pool_left = 0;
-    g_physical = nullptr;
 }
 
 void* MapFileView(FileMappingHandle handle, void* base_address, size_t length, PageAccess, size_t file_offset) {
@@ -343,14 +487,22 @@ void* MapFileView(FileMappingHandle handle, void* base_address, size_t length, P
     virtmemUnlock();
     if (!reservation) return nullptr;
 
-    const bool is_physical = file_offset >= kPhysicalStart;
-    if (is_physical && !Map(address, reinterpret_cast<uintptr_t>(g_physical) + (file_offset - kPhysicalStart), length)) {
-        virtmemLock();
-        virtmemRemoveReservation(reservation);
-        virtmemUnlock();
+    const View view{address, length, file_offset, reservation};
+    g_views.push_back(view);
+    if (!IsPhysical(view)) return base_address;
+    bool ok = true;
+    if (g_physical) {
+        ok = MapMissing(view, address, address + length);
+    } else if (file_offset == kPhysicalStart && length == kPhysicalSize) {
+        ok = g_physical_heap && PlacePhysical(address);
+        // With the views that were waiting for it
+        for (const View& other : g_views)
+            if (ok && IsPhysical(other) && !IsPhysicalItself(other)) ok = MapMissing(other, other.start, other.start + other.size);
+    }
+    if (!ok) {
+        RemoveView(g_views.size() - 1);
         return nullptr;
     }
-    g_views.push_back({address, length, file_offset, reservation});
     return base_address;
 }
 
@@ -358,13 +510,7 @@ bool UnmapFileView(FileMappingHandle, void* base_address, size_t) {
     std::lock_guard lock(g_mutex);
     const auto address = reinterpret_cast<uintptr_t>(base_address);
     const auto view = std::ranges::find(g_views, address, &View::start);
-    if (view == g_views.end()) return false;
-    if (!Unmap(view->start, view->start + view->size)) return false;
-    virtmemLock();
-    virtmemRemoveReservation(view->reservation);
-    virtmemUnlock();
-    g_views.erase(view);
-    return true;
+    return view != g_views.end() && RemoveView(view - g_views.begin());
 }
 
 } // namespace rex::memory
