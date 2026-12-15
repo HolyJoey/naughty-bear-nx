@@ -22,6 +22,11 @@ README = """Naughty Bear for the Nintendo Switch {version}
 
 This makes the Switch version from YOUR OWN copy of Naughty Bear (Xbox 360). No game content is included.
 
+It works with one exact version of the game: Naughty Bear: Gold Edition, Games on Demand (title ID 464F07D8,
+package DDF343D209AAD6A16F93), whose default.xex has the sha256
+3ad6b6af31488336e70a7b2846185c5f49b0ff9e22196363a2bdf3049cdb73a9. The build script checks this and stops for any
+other copy.
+
 1. Run the build script with your copy of the game: the disc image (.iso), the Games on Demand package, or a
    folder with default.xex in it.
      Windows:                   drag the file onto build_pack.bat, or run: build_pack.bat "C:\\path\\to\\Naughty Bear.iso"

@@ -296,6 +296,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1), help="files compiled at a time")
     parser.add_argument("--clang", help="clang++ to use (the version the kit was made with)")
     parser.add_argument("--keep", action="store_true", help="keep the build folder (makes the next build faster)")
+    parser.add_argument("--any-copy", action="store_true", help="build even from a copy the port is not made for")
     args = parser.parse_args()
 
     kit = find_kit()
@@ -312,7 +313,13 @@ def main():
     if digest in KNOWN:
         say(f"Found {KNOWN[digest]}.")
     else:
-        say(f"Warning: this default.xex ({digest[:16]}...) is not one the port was made for. Trying anyway.")
+        message = (f"this copy's default.xex (sha256 {digest}) is not one the port is made for. The port's changes to the "
+                   "game point at places in one exact version of it; with another version they would point at the wrong "
+                   "places, and the game would crash or misbehave. Supported: " + ", ".join(KNOWN.values()) +
+                   " (see the README).")
+        if not args.any_copy:
+            fail(message + " To try anyway, add --any-copy.")
+        say("Warning: " + message + " Trying anyway, as asked.")
 
     clang, lld = find_clang(kit, info["clang"], args.clang)
     project = recompile(kit, game, build)

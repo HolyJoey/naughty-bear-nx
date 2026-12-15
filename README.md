@@ -24,9 +24,21 @@ homebrew graphics API. It is not an emulator.
 ## What you will need
 
 - A Switch with Atmosphère.
-- Your own copy of **Naughty Bear: Gold Edition** for the Xbox 360.
+- Your own copy of **Naughty Bear: Gold Edition** for the Xbox 360, the Games on Demand version (see below).
 - The homebrew menu with full memory: hold **R** while starting a normal (39-bit) game. Opening it through the album
   doesn't work, the game needs more memory than that gives. A forwarder with a 39-bit address space works too.
+
+### Supported copies
+
+The port changes the game in places that belong to one exact version of its program (`default.xex`), so it only works
+with that version. The build scripts check this themselves and stop for any other copy.
+
+| Copy | Title ID | How to recognise it | `default.xex` sha256 |
+|---|---|---|---|
+| Naughty Bear: Gold Edition, Games on Demand | 464F07D8 | the package `464F07D8/00007000/DDF343D209AAD6A16F93` | `3ad6b6af31488336e70a7b2846185c5f49b0ff9e22196363a2bdf3049cdb73a9` |
+
+Other copies (the disc, the first release without Gold Edition, other regions) are not tested. If yours has the same
+`default.xex`, it works.
 
 The release will have build scripts for Windows, macOS, Linux and Steam Deck, and later a website, that make the files
 for the SD card from your own copy. The scripts are being written (`tools/builder/`).
