@@ -28,7 +28,8 @@ homebrew graphics API. It is not an emulator.
 - The homebrew menu with full memory: hold **R** while starting a normal (39-bit) game. Opening it through the album
   doesn't work, the game needs more memory than that gives. A forwarder is planned for the release.
 
-The plan for the release is a tool that makes the files for the SD card from your own copy.
+The release will have build scripts for Windows, macOS, Linux and Steam Deck, and later a website, that make the files
+for the SD card from your own copy. The scripts are being written (`tools/builder/`).
 
 ## Controls
 
@@ -43,6 +44,9 @@ Buttons work by their place on the controller, so the Switch's **B** is the Xbox
 | Sticks, D-pad | The same |
 
 The game still shows the Xbox buttons on screen.
+
+Press **both sticks** in to open the port's menu: a frame rate counter, rumble on or off, and buttons by letter (A is A)
+instead of by place. The settings are saved in `naughtybear.toml` next to the game.
 
 ## Building
 

@@ -309,6 +309,9 @@ target_link_libraries(port PRIVATE rex-flags)
 set(whole rexapp rexkernel rexxam rexxbdm rexfilesystem rexgpu rexgpu-xenos-base rexgpu-xenos-null rexgpu-xenos-vulkan rexxenos
     rexppc rexapu rexhid rexui rexui-nx rexhid-nx rexapu-nx rexbase)
 set(rest dkvk spirv-cross imgui spdlog xxhash mspack excrypt tlsf ${glslang_libs} libavcodec libavutil)
+if (TARGET OGLCompiler)
+    list(APPEND rest OGLCompiler) # glslang brings it along, and LTO needs every library named
+endif ()
 set(prebuilt ${UAM}/build-nx/libuam.a ${DEVKITPRO}/libnx/lib/libdeko3d$<$<BOOL:${DEKO3D_CHECKS}>:d>.a)
 if (NX_LTO)
     # lld does the optimizing across files and makes one object of everything Clang compiled; devkitA64's linker then
@@ -323,7 +326,8 @@ if (NX_LTO)
     list(SUBLIST files ${n} -1 rest_files)
     cmake_host_system_information(RESULT cores QUERY NUMBER_OF_LOGICAL_CORES)
     add_custom_command(OUTPUT naughty-bear-lto.o
-        COMMAND ld.lld-${NX_CLANG} -r --thinlto-jobs=${cores} $<TARGET_OBJECTS:game> $<TARGET_OBJECTS:port>
+        COMMAND ld.lld-${NX_CLANG} -r --thinlto-jobs=${cores} "$<FILTER:$<TARGET_OBJECTS:game>,EXCLUDE,\\.pch$>"
+            "$<FILTER:$<TARGET_OBJECTS:port>,EXCLUDE,\\.pch$>"
             --whole-archive ${whole_files} --no-whole-archive --start-group ${rest_files} --end-group -o naughty-bear-lto.o
         DEPENDS game port ${whole} ${rest} COMMAND_EXPAND_LISTS VERBATIM)
     set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/naughty-bear-lto.o PROPERTIES EXTERNAL_OBJECT ON GENERATED ON)
@@ -338,7 +342,11 @@ endif ()
 # Every thread needs its thread pointer set, libnx's own threads too (platform/tls_nx.cpp)
 target_link_options(naughty-bear-nx PRIVATE -Wl,--wrap=threadCreate -Wl,-Map,naughty-bear-nx.map)
 
+set(port_version 0.1.0)
+if (NX_LTO OR NX_PROFILE)
+    set(port_version 0.1.0-fast) # told apart in the Homebrew Menu
+endif ()
 add_custom_command(TARGET naughty-bear-nx POST_BUILD
-    COMMAND ${DEVKITPRO}/tools/bin/nacptool --create "Naughty Bear" "Artificial Mind & Movement - port by HolyJoey" 0.1.0 naughty-bear.nacp
+    COMMAND ${DEVKITPRO}/tools/bin/nacptool --create "Naughty Bear" "Artificial Mind & Movement - port by HolyJoey" ${port_version} naughty-bear.nacp
     COMMAND ${DEVKITPRO}/tools/bin/elf2nro $<TARGET_FILE:naughty-bear-nx> naughty-bear.nro --nacp=naughty-bear.nacp
     BYPRODUCTS naughty-bear.nro VERBATIM)
