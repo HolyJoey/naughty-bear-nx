@@ -329,7 +329,9 @@ if (NX_LTO)
         COMMAND ld.lld-${NX_CLANG} -r --thinlto-jobs=${cores} "$<FILTER:$<TARGET_OBJECTS:game>,EXCLUDE,\\.pch$>"
             "$<FILTER:$<TARGET_OBJECTS:port>,EXCLUDE,\\.pch$>"
             --whole-archive ${whole_files} --no-whole-archive --start-group ${rest_files} --end-group -o naughty-bear-lto.o
-        DEPENDS game port ${whole} ${rest} COMMAND_EXPAND_LISTS VERBATIM)
+        # The files, not only the targets: a target alone orders the build but does not redo this when its objects change
+        DEPENDS game port ${whole} ${rest} $<TARGET_OBJECTS:game> $<TARGET_OBJECTS:port> ${files}
+        COMMAND_EXPAND_LISTS VERBATIM)
     set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/naughty-bear-lto.o PROPERTIES EXTERNAL_OBJECT ON GENERATED ON)
     add_executable(naughty-bear-nx ${CMAKE_CURRENT_BINARY_DIR}/naughty-bear-lto.o)
     set_target_properties(naughty-bear-nx PROPERTIES LINKER_LANGUAGE CXX)
