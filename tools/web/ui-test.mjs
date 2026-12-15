@@ -3,11 +3,12 @@
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 
 const [game, dist, downloads] = process.argv.slice(2);
 const here = new URL('.', import.meta.url).pathname;
 const server = spawn('node', [join(here, 'serve.mjs'), dist, '8124'], { stdio: 'ignore' });
-const profile = mkdtempSync(join(process.env.TMPDIR || '/tmp', 'chromium-'));
+const profile = mkdtempSync(join(tmpdir(), 'chromium-'));
 const chrome = spawn('chromium', ['--headless=new', '--remote-debugging-port=9334', `--user-data-dir=${profile}`, '--no-first-run',
   '--mute-audio', 'about:blank'], { stdio: 'ignore' });
 const stop = (code) => { chrome.kill(); server.kill(); process.exit(code); };

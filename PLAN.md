@@ -167,8 +167,9 @@ The plan this started from:
     has the same sha256 as the scripts' (`0e8c7596...`). The zip (stored, 876 MB) has the NRO and every game file
     the same as rexglue's unpack, without `$SystemUpdate`. Saving to a folder writes with the File System Access API
     (Chrome, Edge); tested into the browser's private storage, since no picker can be clicked headless.
-  - Still open for the website: Firefox and Safari not tried (no folder saving there: the zip; module workers and
-    DecompressionStream they have), a disc image (.iso) as input, the real hosting (GitHub Pages when the repo is
+  - Firefox 153 (headless, `tools/web/firefox-test.mjs`): the same NRO, 9.5 minutes with 6 workers. It has no folder
+    saving, so it gets the zip. Saving to a folder in Chromium: all 5,590 files, the byte count exact.
+  - Still open for the website: Safari not tried, a disc image (.iso) as input, the real hosting (GitHub Pages when the repo is
     public; the files are under its limits), fonts from Google (could be served from the site instead).
   - The scripts use the same steps with a normal Clang, so they come first.
   - Started (2026-12-15), in `tools/builder/`: one Python program (`build_pack.py`) for every system, with

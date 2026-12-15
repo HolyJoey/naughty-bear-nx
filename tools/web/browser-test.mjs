@@ -3,6 +3,7 @@
 import { spawn } from 'node:child_process';
 import { copyFileSync, readdirSync, statSync, writeFileSync, mkdtempSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 
 const [game, dist, workers = '4'] = process.argv.slice(2);
 const here = new URL('.', import.meta.url).pathname;
@@ -12,7 +13,7 @@ const walk = (rel) => { for (const n of readdirSync(join(game, rel))) { const r 
 walk('');
 writeFileSync(join(dist, 'god-list.json'), JSON.stringify(list));
 const server = spawn('node', [join(here, 'serve.mjs'), dist, '8123', `/god=${game}`], { stdio: 'ignore' });
-const profile = mkdtempSync(join(process.env.TMPDIR || '/tmp', 'chromium-'));
+const profile = mkdtempSync(join(tmpdir(), 'chromium-'));
 const chrome = spawn('chromium', ['--headless=new', '--remote-debugging-port=9333', `--user-data-dir=${profile}`, '--no-first-run',
   '--mute-audio', 'about:blank'], { stdio: 'ignore' });
 const stop = (code) => { chrome.kill(); server.kill(); process.exit(code); };
