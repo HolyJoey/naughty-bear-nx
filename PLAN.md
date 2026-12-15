@@ -169,6 +169,9 @@ The plan this started from:
   `atmosphere/contents/<forwarder id>/exefs/main.npdm` on its first start, with core 3 allowed; from the next start
   it moves its sound and shader compiling threads there. Through title takeover it stays on three. So "start it once,
   then again" with a forwarder. A candidate for us after the first speed measurements on the Switch.
+  Ready on our side (2026-12-15): `output.log` says which cores the process may use, and when the fourth is
+  allowed the sound thread goes there (game threads already use every core the process has). Next test: start it
+  from a forwarder and read that line. Writing an NPDM ourselves only if that shows we need it.
 - Icon (2026-12-15): the builder takes the game's dashboard picture (`nxeslot.jpg` in `nxeart`, 420x320), crops it to
   the whole logo and makes the 256x256 Homebrew Menu icon (`tools/builder/icon.py`, plain Python). The NRO with it
   is byte for byte what elf2nro makes with the same icon. The website can do the same with a canvas.
