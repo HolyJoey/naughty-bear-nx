@@ -88,6 +88,14 @@ Same as the Buckshot and Fused 240 ports:
   `SCORES.DAT` is a 12-byte header (version, CRC32 of the rest, length) and 111 big-endian numbers; the first is
   Episode 1's score. Writing high scores (or small values, like 5) there shows Episode 1's, ignores the rest and unlocks
   nothing: the unlocks are kept somewhere else, not found yet.
+- Episode 1 played further on the PC (2026-12-15, the static build over the Switch's GPU profile, hidden): restart from
+  the pause menu, points, the "Points to go: Completed!" objective and its bonus, the next one ("Cross the Gate to the
+  Factory") with the green guide arrows, tips. About 25 minutes, no new warnings in the log. Not reached: the gate.
+  - For tests: the game keeps named values as a 32-bit hash and a big-endian float. The score is hash 0x11A4D4B7, the
+    level's points target the next one, 0xAD46F213 (2,500 in Episode 1; at physical 0x08CEBC34 both times). Writing a
+    small target there, then smashing a window, completes it. The score itself is written back every frame.
+  - Walking by pictures is slow: the camera turns as the bear walks. Next time: find the bear's position and the
+    camera's angle in memory and steer by them (the camera's matrix was at physical 0x0779B220).
 
 The plan this started from:
 - A new backend for rexglue's Xenos command processor, next to its Vulkan one, on deko3d. The base (device,
