@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chewy&family=Nunito:wght@400;600;800&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* The builder site, in the look of the game's menus: stitched felt patches on a sky of paper, drawn without its art.
-   The build itself is not wired in yet; ?state=0..3 shows each step for now. */
+   The build runs in this page (app.mjs, build.mjs): nothing is uploaded. */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; min-height: 100vh; transition: background .3s; }
@@ -68,6 +68,13 @@ footer a { color: inherit; }
   clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); opacity: .9; }
 
 .felt code { font-family: "IBM Plex Mono", monospace; font-size: .9em; }
+.felt .drop.over { background: #fff; }
+.felt .problem { background: #fff3f1; color: #8a2b20; border-radius: 16px; padding: 10px 14px; margin: 10px 0 0; }
+.felt .problem pre { white-space: pre-wrap; font: 12px/1.4 "IBM Plex Mono", monospace; max-height: 260px; overflow: auto; }
+.felt .btn.small { font-size: 18px; padding: 6px 16px; }
+.felt .sha { font: 12px "IBM Plex Mono", monospace; word-break: break-all; }
+.felt .bar i { width: 0; transition: width .4s; }
+.felt .saving { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
 </style>
 </head>
 <body class="felt">
@@ -83,7 +90,7 @@ footer a { color: inherit; }
     <h1>Naughty Bear <span>for the Nintendo Switch</span></h1>
     <p class="lede">Make the Switch version of Naughty Bear from your own copy of the Xbox 360 game, right here in your
       browser. Your copy never leaves your computer: nothing is uploaded.</p>
-    <div class="facts"><span><b>Needs</b> your Naughty Bear (Xbox 360) disc image or download</span><span><b>Takes</b> about 10 to 30 minutes</span><span><b>Gives</b> one zip for your SD card</span></div>
+    <div class="facts"><span><b>Needs</b> your Naughty Bear: Gold Edition (Games on Demand)</span><span><b>Takes</b> about 15 to 40 minutes</span><span><b>Gives</b> the folder for your SD card</span></div>
   </header>
 
   <section class="steps">
@@ -91,11 +98,15 @@ footer a { color: inherit; }
       <div class="patch">
         <span class="no">1</span>
         <h2>Your copy of the game</h2>
-        <p>Pick your Naughty Bear disc image (<code>.iso</code>), its Games on Demand download, or a folder with
-          <code>default.xex</code> in it. It must be <b>Naughty Bear: Gold Edition</b>, the version the port is made for:
-          the page checks that for you.</p>
-        <div class="drop" data-when="0" role="button" tabindex="0">Drop your copy here, or click to pick it<small>It stays on this computer</small></div>
-        <div class="found" data-when="1 2 3"><span class="tick" aria-hidden="true">✓</span><div><b>Naughty Bear Gold Edition</b><br><span class="note">Games on Demand package, 824 MB · the version the port is made for</span></div></div>
+        <p>Pick the folder of your Games on Demand download (the <code>464F07D8</code> folder, as your Xbox 360 keeps it),
+          or a folder with the game's files and <code>default.xex</code> in it. It must be <b>Naughty Bear: Gold
+          Edition</b>, the version the port is made for: the page checks that for you.</p>
+        <div class="drop" role="button" tabindex="0">Drop the folder here, or click to pick it<small>It stays on this computer</small></div>
+        <input id="pick" type="file" webkitdirectory hidden>
+        <p class="note looking" hidden>Looking at your copy...</p>
+        <div class="found" hidden><span class="tick" aria-hidden="true">✓</span><div><b id="found-name"></b><br><span class="note"><span id="found-kind"></span> · <span id="found-check"></span></span></div></div>
+        <div class="problem" hidden><span class="text"></span><details hidden><summary>Details</summary><pre></pre></details>
+          <p class="anyway" hidden><button class="btn small">Build it anyway</button></p></div>
       </div>
     </article>
 
@@ -103,20 +114,23 @@ footer a { color: inherit; }
       <div class="patch">
         <span class="no">2</span>
         <h2>Build it for the Switch</h2>
-        <p data-when="0 1">Your browser turns the game's Xbox 360 code into code for the Switch and puts it together with
-          the port. It takes a while: keep this tab open, the computer can do other things meanwhile.</p>
-        <p data-when="1"><button class="btn">Start building</button></p>
-        <div data-when="2">
-          <ul class="tasks">
-            <li><span class="state ok"></span>Unpacking the game<span class="note">done</span></li>
-            <li><span class="state ok"></span>Recompiling 70,756 functions<span class="note">done, 41 s</span></li>
-            <li><span class="state now"></span>Compiling for the Switch<span class="note">104 of 226</span></li>
-            <li><span class="state"></span>Linking and packing</li>
+        <p data-before>Your browser turns the game's Xbox 360 code into code for the Switch and puts it together with the
+          port. It downloads its tools first (about 50 MB), then takes a while: keep this tab open, the computer can do
+          other things meanwhile.</p>
+        <p data-before><button class="btn" id="start">Start building</button></p>
+        <div class="running" hidden>
+          <ul class="tasks" id="tasks">
+            <li data-task="tools"><span class="state"></span>Downloading the tools<span class="note"></span></li>
+            <li data-task="recompile"><span class="state"></span>Recompiling the game's code<span class="note"></span></li>
+            <li data-task="compile"><span class="state"></span>Compiling for the Switch<span class="note"></span></li>
+            <li data-task="link"><span class="state"></span>Linking and packing<span class="note"></span></li>
           </ul>
-          <div class="bar" role="progressbar" aria-valuenow="46" aria-valuemin="0" aria-valuemax="100"><i></i></div>
-          <p class="note">About 9 minutes left. Keep this tab open.</p>
+          <div class="bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+          <p class="note" id="eta">Keep this tab open.</p>
         </div>
-        <div data-when="3" class="found"><span class="tick" aria-hidden="true">✓</span><div><b>Built in 17 minutes</b><br><span class="note">Port version 0.1.0</span></div></div>
+        <div class="done found" hidden><span class="tick" aria-hidden="true">✓</span><div><b id="built-time"></b><br>
+          <span class="note">naughty-bear.nro, sha256 <span class="sha" id="built-sha"></span></span></div></div>
+        <div class="problem" hidden><span class="text"></span><details hidden><summary>Details</summary><pre></pre></details></div>
       </div>
     </article>
 
@@ -124,15 +138,18 @@ footer a { color: inherit; }
       <div class="patch">
         <span class="no">3</span>
         <h2>Put it on your SD card</h2>
-        <p data-when="0 1 2">When the build is done, you get one zip for your SD card.</p>
-        <div data-when="3">
-          <p><a class="btn" href="#">Download naughty-bear-switch.zip</a> <span class="note">1.0 GB</span></p>
-          <ol class="howto">
-            <li>Unzip it and copy the <code>switch</code> folder to the root of your SD card.</li>
-            <li>On the Switch, hold <b>R</b> while you start any installed game, so the Homebrew Menu opens with the game's full memory. A forwarder with a 39-bit address space works too; the Album doesn't give it enough memory.</li>
-            <li>Pick Naughty Bear. The first start takes a little longer.</li>
-          </ol>
+        <p>Save the port and the game's files straight to your SD card (pick its top folder), or as one zip.</p>
+        <div class="saving">
+          <button class="btn" id="save-folder">Save to the SD card</button>
+          <button class="btn small" id="save-zip">Download a zip</button>
+          <button class="btn small" id="save-nro">Only the .nro</button>
+          <span class="note" id="save-status"></span>
         </div>
+        <ol class="howto">
+          <li>The files go in <code>switch/naughty-bear/</code> on the SD card (a zip: copy its <code>switch</code> folder to the SD card's top).</li>
+          <li>On the Switch, hold <b>R</b> while you start any installed game, so the Homebrew Menu opens with the game's full memory. A forwarder with a 39-bit address space works too; the Album doesn't give it enough memory.</li>
+          <li>Pick Naughty Bear. The first start takes a little longer.</li>
+        </ol>
       </div>
     </article>
   </section>
@@ -144,20 +161,6 @@ footer a { color: inherit; }
   </footer>
 </main>
 
-<script>
-// For now this only shows a step; the build comes later
-const showState = n => {
-  document.querySelectorAll('[data-when]').forEach(el => el.hidden = !el.dataset.when.split(' ').includes(String(n)));
-  ['s1', 's2', 's3'].forEach((id, i) => {
-    const step = document.getElementById(id);
-    const active = n === 0 ? i === 0 : n === 1 ? i <= 1 : n === 2 ? i === 1 : i === 2;
-    step.classList.toggle('active', active);
-    step.classList.toggle('finished', (n >= 1 && i === 0) || (n === 3 && i === 1));
-    step.classList.toggle('locked', !active && !step.classList.contains('finished'));
-  });
-};
-const params = new URLSearchParams(location.search);
-showState(Number(params.get('state') || 0));
-</script>
+<script type="module" src="app.mjs"></script>
 </body>
 </html>
