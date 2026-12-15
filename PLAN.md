@@ -98,6 +98,11 @@ The plan this started from:
     code wherever the two compile alike; Clang ignores the rest.
   - LTO: `NX_LTO=ON` compiles to LLVM bitcode, lld optimizes across files and makes one object, which devkitA64's
     linker links as always.
+  - First counts: 8 minutes of play in the first level on the PC (`work/pgo/naughty-bear.profdata`). They fit the
+    Switch's code: in a sample file 299 of 300 functions matched.
+  - `work/build-nx-fast` has both; its NRO says `0.1.0-fast` in the Homebrew Menu and goes on the card as
+    `naughty-bear-fast.nro`, next to the normal one, to compare. The counts come from running the game, so they are
+    made on our side; whether the release may ship them (counts per function, no code) is still to decide.
 
 ### Phase 5: port features
 - Settings file (`naughtybear.toml`), button layout, a small menu (fps lock, resolution, debug overlay).
