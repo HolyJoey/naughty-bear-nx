@@ -56,6 +56,7 @@ def main():
         raise SystemExit("build tools/web/build-clang.sh and tools/web/build-rexglue-lite.sh first")
     shutil.rmtree(OUT, ignore_errors=True)
     (OUT / "assets").mkdir(parents=True)
+    shutil.copytree(ROOT / "LICENSES", OUT / "LICENSES")
     for f in (ROOT / "site").iterdir():
         if f.is_file() and f.suffix in (".html", ".mjs", ".js", ".css", ".svg"):
             shutil.copy2(f, OUT / f.name)

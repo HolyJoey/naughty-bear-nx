@@ -5,7 +5,7 @@ import { ZipWriter } from './zip.mjs';
 const $ = (s) => document.querySelector(s);
 const show = (sel, on = true) => document.querySelectorAll(sel).forEach((el) => { el.hidden = !on; });
 const mb = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
-const minutes = (ms) => { const m = Math.round(ms / 60000); return m <= 1 ? 'about a minute' : `${m} minutes`; };
+const minutes = (ms) => { const m = Math.round(ms / 60000); return m <= 1 ? 'a minute' : `${m} minutes`; };
 const ASSETS = new URL('./assets/', import.meta.url);
 
 let game = null, built = null, anyCopy = false;
@@ -191,6 +191,10 @@ async function saveToFolder() {
   try {
     root = await window.showDirectoryPicker({ id: 'sdcard', mode: 'readwrite' });
   } catch { return; }
+  await saveTo(root);
+}
+
+async function saveTo(root) {
   const status = $('#save-status');
   try {
     const dir = async (base, path) => {
@@ -256,5 +260,8 @@ $('#save-nro').onclick = () => {
   a.download = 'naughty-bear.nro';
   a.click();
 };
+
+// For tools/web/ui-test.mjs: the same saving into the browser's own storage, which no picker can reach headless
+if (new URLSearchParams(location.search).has('test')) window.__saveTo = saveTo;
 
 setStep(0);

@@ -161,8 +161,15 @@ The plan this started from:
     under it gives the same 457 files), the icon and NRO writer (`site/icon.mjs`, `site/nro.mjs`: the same bytes as
     the Python builder; the whole NRO's sha256 matches). Local paths don't reach the generated code or the program,
     so the page's own paths (/game, /kit) give the same NRO.
-  - Still open for the website: the steps put together in Web Workers, the kit as one download, saving the result
-    (a folder with the File System Access API, else a zip), and a test in a real browser.
+  - The page works (2026-12-15), tested in headless Chromium by clicking through it (`tools/web/ui-test.mjs`): pick
+    the GoD folder, check, build, save. Downloads 51 MB (kit 28, Clang and lld 22, recompiler 1; `make_web_kit.py`
+    puts it in `work/site-dist`). 7 to 8 minutes with 6 workers on this laptop, the browser at most 4.3 GB. The NRO
+    has the same sha256 as the scripts' (`0e8c7596...`). The zip (stored, 876 MB) has the NRO and every game file
+    the same as rexglue's unpack, without `$SystemUpdate`. Saving to a folder writes with the File System Access API
+    (Chrome, Edge); tested into the browser's private storage, since no picker can be clicked headless.
+  - Still open for the website: Firefox and Safari not tried (no folder saving there: the zip; module workers and
+    DecompressionStream they have), a disc image (.iso) as input, the real hosting (GitHub Pages when the repo is
+    public; the files are under its limits), fonts from Google (could be served from the site instead).
   - The scripts use the same steps with a normal Clang, so they come first.
   - Started (2026-12-15), in `tools/builder/`: one Python program (`build_pack.py`) for every system, with
     `build_pack.sh` and `build_pack.bat` around it. It unpacks the game, recompiles it, compiles it with Clang 21 (from

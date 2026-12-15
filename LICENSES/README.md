@@ -33,3 +33,18 @@ scripts, and can swap in their own.
 
 The recompiler uses a PowerPC disassembler from GNU binutils (GPL). It is part of the recompiler tool only, not of the
 program on the Switch.
+
+## The builder website
+
+The website (`site/`) runs these in the browser, as WebAssembly. They make the program; none of them is in it.
+
+| Part | What it does | License | File |
+|---|---|---|---|
+| LLVM: Clang, lld, libc++, libc++abi, libunwind | Compiles and links for the Switch | Apache-2.0 with LLVM exceptions | `LLVM.txt` |
+| wasi-libc (with parts of musl and cloudlibc) | The C library of those tools | Apache-2.0 with LLVM exceptions, MIT, BSD-2-Clause | `wasi-libc.txt` |
+| rexglue-lite: rexglue-SDK's recompiler with our patch | Recompiles the game's code | GPL-2.0-or-later as a whole (BSD-3-Clause rexglue with the GPL binutils disassembler) | `rexglue-SDK-and-Xenia.txt`, `GPL-3.0.txt` |
+
+The source of rexglue-lite is rexglue-SDK 0.15.0 (github.com/rexglue/rexglue-sdk) with `tools/web/rexglue-lite/`
+(the patch, the build file and the small `main.cpp`); `tools/web/build-rexglue-lite.sh` builds it. Clang and lld are
+LLVM 21.1.4 built from YoWASP's recipe (github.com/YoWASP/clang, ISC) by `tools/web/build-clang.sh`.
+

@@ -72,6 +72,11 @@ the LLVM project (about 2 GB) and the recompiler from rexglue's releases (about 
 sha256, to compare in bug reports. The code is in `tools/builder/`; `make_kit.py` and `make_release.py` make the
 release from a developer build.
 
+A website that does the same in the browser, with nothing to install, is ready in `site/` and goes online with the
+first release. Pick the game's folder, press build (about 50 MB of tools are downloaded, then 10 to 40 minutes), and
+save the files straight to the SD card (Chrome, Edge) or as a zip. It makes the very same NRO as the scripts.
+`tools/web/` builds its parts: Clang and lld and the recompiler in WebAssembly.
+
 ### For developers
 
 Only on 64-bit Linux for now. You need git, CMake 3.25 or newer, Ninja, Clang and lld 21, Podman, Meson,
