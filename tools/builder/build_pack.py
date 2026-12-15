@@ -267,7 +267,8 @@ def main():
     (folder / "naughty-bear.nro").write_bytes(nro.elf_to_nro(elf.read_bytes(), nacp))
     if game.resolve() != (folder / "game").resolve():
         say("Copying the game's files...")
-        shutil.copytree(game, folder / "game", dirs_exist_ok=True)
+        # $SystemUpdate is an Xbox system update: the port has no use for it
+        shutil.copytree(game, folder / "game", dirs_exist_ok=True, ignore=shutil.ignore_patterns("$SystemUpdate"))
     if not args.keep:
         shutil.rmtree(build, ignore_errors=True)
     say(f"\nDone. Copy the \"switch\" folder in {args.out.resolve()} to the root of your SD card.")

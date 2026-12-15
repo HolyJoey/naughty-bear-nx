@@ -141,8 +141,11 @@ The plan this started from:
     libraries, the headers the game's code includes, the recompiler, a linker script for lld. No game content in it.
   - Linking with lld instead of devkitA64's linker works (libnx's script needs a TLS segment), but is not tried on a
     Switch yet.
-  - Still to do: recompiler builds for Windows and macOS (release builds on GitHub), shaders and the
-    loading picture from the player's copy. libstdc++ and libgcc in the kit are GPL with the runtime exception: the
+  - Shaders: the builder leaves `shaders.bin` out. Ours is made from the game's shaders, so it can't ship, and making
+    it on the player's side would mean finding and translating the game's shaders without running it. The Switch
+    keeps every shader it compiles in `new-shaders.bin` and loads them on the next start, so only the first time
+    each one shows up stutters. The loading picture works already: `nxeart` comes with the game's files.
+  - Still to do: recompiler builds for Windows and macOS (release builds on GitHub). libstdc++ and libgcc in the kit are GPL with the runtime exception: the
     release has to say where their source is (devkitPro's GCC).
   - Website look (2026-12-15): three mockups in `site/mockups/` (felt, bedtime story, naughty night); Joey picked
     **felt**: stitched patches on a paper sky, like the game's menus. `site/index.html` is the page in that look; it
