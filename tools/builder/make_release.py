@@ -1,0 +1,69 @@
+"""Makes the release zip: the build scripts, the builder and its kit. No game content in it.
+
+    python3 tools/builder/make_release.py [version]      (after make_kit.py; default version from kit.json)
+
+Result: work/dist/NaughtyBearNX-<version>.zip, with
+  build_pack.sh, build_pack.bat   what the player runs
+  builder/                        build_pack.py, nro.py and the kit
+  LICENSES/, README.txt
+"""
+
+import json
+import pathlib
+import shutil
+import sys
+import zipfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+KIT = ROOT / "work/kit"
+
+README = """Naughty Bear for the Nintendo Switch {version}
+===============================================
+
+This makes the Switch version from YOUR OWN copy of Naughty Bear (Xbox 360). No game content is included.
+
+1. Run the build script with your copy of the game: the disc image (.iso), the Games on Demand package, or a
+   folder with default.xex in it.
+     Windows:                   drag the file onto build_pack.bat, or run: build_pack.bat "C:\\path\\to\\Naughty Bear.iso"
+     Linux, macOS, Steam Deck:  sh build_pack.sh "/path/to/Naughty Bear.iso"
+   It needs Python 3. The first build downloads Clang (LLVM) once, about 1 GB. It takes 5 to 30 minutes, depending
+   on the computer.
+2. Copy the "switch" folder that appears here to the root of your SD card.
+3. On the Switch, hold R while you start any game, so the Homebrew Menu opens with the game's full memory, and pick
+   Naughty Bear.
+
+The port is free software (MIT): https://github.com/HolyJoey/naughty-bear-nx
+LICENSES/ has the licenses of everything the program is built from.
+"""
+
+
+def main():
+    info = json.loads((KIT / "kit.json").read_text())
+    version = sys.argv[1] if len(sys.argv) > 1 else info["port_version"]
+    name = f"NaughtyBearNX-{version}"
+    out = ROOT / "work/dist" / name
+    if out.exists():
+        shutil.rmtree(out)
+    builder = out / "builder"
+    builder.mkdir(parents=True)
+    here = pathlib.Path(__file__).resolve().parent
+    for f in ("build_pack.py", "nro.py"):
+        shutil.copy2(here / f, builder / f)
+    for f in ("build_pack.sh", "build_pack.bat"):
+        shutil.copy2(here / f, out / f)
+    shutil.copytree(KIT, builder / "kit", ignore=shutil.ignore_patterns("llvm", "*.tar.xz", "*.part"))
+    shutil.copytree(ROOT / "LICENSES", out / "LICENSES")
+    (out / "README.txt").write_text(README.format(version=version))
+    archive = out.parent / (name + ".zip")
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for f in sorted(out.rglob("*")):
+            if f.is_file():
+                info_ = zipfile.ZipInfo(str(f.relative_to(out.parent)), (2026, 1, 1, 0, 0, 0))
+                info_.external_attr = (0o755 if f.suffix in ("", ".sh") and f.stat().st_mode & 0o111 else 0o644) << 16
+                info_.compress_type = zipfile.ZIP_DEFLATED
+                z.writestr(info_, f.read_bytes())
+    print(f"{archive}: {archive.stat().st_size / 2**20:.0f} MB")
+
+
+if __name__ == "__main__":
+    main()
