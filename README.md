@@ -37,8 +37,7 @@ with that version. The build scripts check this themselves and stop for any othe
 |---|---|---|---|
 | Naughty Bear: Gold Edition, Games on Demand | 464F07D8 | the package `464F07D8/00007000/DDF343D209AAD6A16F93` | `3ad6b6af31488336e70a7b2846185c5f49b0ff9e22196363a2bdf3049cdb73a9` |
 
-Other copies (the disc, the first
-release without Gold Edition, other regions) are not tested. If yours has the same
+Other copies (the disc, the first release without Gold Edition, other regions) are not tested. If yours has the same
 `default.xex`, it works.
 
 The release will have build scripts for Windows, macOS, Linux and Steam Deck, and later a website, that make the files
