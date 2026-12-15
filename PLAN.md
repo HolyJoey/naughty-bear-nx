@@ -78,8 +78,8 @@ Same as the Buckshot and Fused 240 ports:
   now about 1.5 MB. If the kernel refuses, watched pages are taken out of the view instead (slower).
 - State: the PC build runs through menus and a level over dkvk without a wrong call. Not seen on a Switch yet.
 - Objects near the camera turning see-through in the forest: the plain PC build does the same, so it is the game's own
-  camera fade (checked 2026-12-15). Still open: dark smudges on the floor inside the house, not yet compared with the
-  plain build in the same spot.
+  camera fade (checked 2026-12-15). The dark smudges on the house floor and the black patch on its wall: the plain
+  build has them too, in the same places (`work/tmp/house.sh`: the same camera turns in both builds). Not ours.
 
 The plan this started from:
 - A new backend for rexglue's Xenos command processor, next to its Vulkan one, on deko3d. The base (device,
