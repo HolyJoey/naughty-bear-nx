@@ -17,8 +17,8 @@ set(CMAKE_ASM_COMPILER clang-${NX_CLANG})
 set(CMAKE_C_COMPILER_TARGET aarch64-none-elf)
 set(CMAKE_CXX_COMPILER_TARGET aarch64-none-elf)
 set(CMAKE_ASM_COMPILER_TARGET aarch64-none-elf)
-set(CMAKE_AR "${_dka}/bin/aarch64-none-elf-gcc-ar" CACHE FILEPATH "")
-set(CMAKE_RANLIB "${_dka}/bin/aarch64-none-elf-gcc-ranlib" CACHE FILEPATH "")
+set(CMAKE_AR llvm-ar-${NX_CLANG} CACHE FILEPATH "") # reads the LTO builds' objects too
+set(CMAKE_RANLIB llvm-ranlib-${NX_CLANG} CACHE FILEPATH "")
 
 # Thread local variables: Clang reads the thread pointer from tpidr_el0, which platform/tls_nx.cpp sets in every thread.
 set(_flags "--sysroot=${_sys} --gcc-toolchain=${_dka} -Wno-multilib-not-found -D__SWITCH__ -D_GNU_SOURCE -march=armv8-a+crc+crypto -mtune=cortex-a57 -fPIE -ftls-model=local-exec -ffunction-sections -fdata-sections")

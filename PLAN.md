@@ -92,10 +92,21 @@ The plan this started from:
 - Lower render resolution with the UI kept sharp, thread placement on the three cores, shader cache and warm-up,
   fewer GPU waits.
 - fps and slow-frame log per level, SaltyNX/Status Monitor FPS as in the other ports.
+- PGO and LTO (2026-12-15), not measured on a Switch yet:
+  - PGO: `NX_PROFILE=generate` makes a PC build (`work/build-pgo`) that counts where the game spends its time. The Switch
+    build uses those counts (`NX_PROFILE=<file.profdata>`). Both compile the same sources, so the counts fit the Switch's
+    code wherever the two compile alike; Clang ignores the rest.
+  - LTO: `NX_LTO=ON` compiles to LLVM bitcode, lld optimizes across files and makes one object, which devkitA64's
+    linker links as always.
 
 ### Phase 5: port features
 - Settings file (`naughtybear.toml`), button layout, a small menu (fps lock, resolution, debug overlay).
 - Pause on HOME and sleep.
+- Done on the PC (2026-12-15), not tried on a Switch:
+  - The port menu: both sticks pressed in. Frame rate counter, rumble on/off, buttons by place or by letter. Saved in
+    `naughtybear.toml`. The game gets no input while it is open, but keeps running.
+  - HOME and sleep: the system stops the whole process. The game's clock leaves that time out, so level timers don't
+    run on meanwhile. The log says how much was left out.
 
 ### Phase 6: release
 - Near the end, the same two ways to build as the Buckshot repo. Both make the SD card files from the player's own copy
@@ -114,12 +125,23 @@ The plan this started from:
     we build our own), and how much slower it is. The recompiler needs a WebAssembly build too, without its 4.5 GB mapping.
   - The website can leave out the shaders at first: the Switch makes missing ones itself, with short hitches.
   - The scripts use the same steps with a normal Clang, so they come first.
+  - Started (2026-12-15), in `tools/builder/`: one Python program (`build_pack.py`) for every system, with
+    `build_pack.sh` and `build_pack.bat` around it. It unpacks the game, recompiles it, compiles it with Clang 21 (from
+    the computer, or downloaded once from the LLVM project), links it with lld and writes the NRO itself (`nro.py`, the
+    same bytes as devkitPro's elf2nro and nacptool). No devkitPro needed on the player's computer.
+  - `make_kit.py` makes the kit those need from our Switch build: the compiled runtime and port, libnx, the C and C++
+    libraries, the headers the game's code includes, the recompiler, a linker script for lld. No game content in it.
+  - Linking with lld instead of devkitA64's linker works (libnx's script needs a TLS segment), but is not tried on a
+    Switch yet.
+  - Still to do: recompiler builds for Windows and macOS (release builds on GitHub), the release zip, shaders and the
+    loading picture from the player's copy. libstdc++ and libgcc in the kit are GPL with the runtime exception: the
+    release has to say where their source is (devkitPro's GCC).
 - A forwarder with a 39-bit address space and full memory as the recommended way to start it. Starting the homebrew menu
   through a 39-bit game works too. An album start or a title with a smaller address space can't run it: the guest
   memory needs 4.5 GB of addresses in one piece.
 - Three cores: the fourth belongs to the system. Only to be looked at again if measurements show the CPU is the limit.
-- NRO without the game's icon, README, MIT license, `LICENSES/` (deko3d, libnx, uam with mesa, SPIRV-Cross, glslang,
-  VulkanMemoryAllocator and, with option 1, rexglue-SDK and Xenia).
+- NRO without the game's icon, README, MIT license, `LICENSES/` (done: every part in the program, with a table of what
+  each does).
 
 ### Phase 7: Panic in Paradise
 - The same steps for the sequel, reusing the runtime and backend.

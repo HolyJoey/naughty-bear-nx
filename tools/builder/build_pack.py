@@ -1,0 +1,277 @@
+"""Builds Naughty Bear for the Switch from your own copy of the game.
+
+    python3 build_pack.py <game> [--out <folder>] [--jobs <n>] [--clang <clang++>] [--keep]
+
+<game> is the disc image (.iso), the Games on Demand package, or a folder with the game's files (default.xex in it).
+The result is a "switch" folder for the root of the SD card. Nothing is sent anywhere: everything happens on this
+computer.
+
+What it does: unpacks the game, recompiles its code (Xbox 360 PowerPC) into C++ with the recompiler in the kit,
+compiles that for the Switch with Clang, links it with the port's runtime from the kit, and puts the program next to
+the game's files. Clang (LLVM) is taken from this computer if it has the right version, or else downloaded once from
+the LLVM project into the kit.
+"""
+
+import argparse
+import concurrent.futures
+import hashlib
+import json
+import os
+import pathlib
+import platform
+import shutil
+import subprocess
+import sys
+import tarfile
+import time
+import urllib.request
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import nro  # noqa: E402
+
+# Default.xex of the copies the port is made for
+KNOWN = {
+    "3ad6b6af31488336e70a7b2846185c5f49b0ff9e22196363a2bdf3049cdb73a9": "Naughty Bear Gold Edition (Games on Demand)",
+}
+LLVM_VERSION = "21.1.8"
+
+
+def say(text):
+    print(text, flush=True)
+
+
+def fail(text):
+    print("\nStopped: " + text, file=sys.stderr)
+    sys.exit(1)
+
+
+def find_kit():
+    for kit in (HERE / "kit", HERE.parent / "kit", HERE.parents[1] / "work/kit"):
+        if (kit / "kit.json").exists():
+            return kit
+    fail("the kit folder is missing next to build_pack.py")
+
+
+def system_name():
+    machine = platform.machine().lower()
+    arch = "arm64" if machine in ("arm64", "aarch64") else "x86_64"
+    return {"Linux": "linux", "Darwin": "macos", "Windows": "windows"}.get(platform.system(), "unknown"), arch
+
+
+def clang_version(clang):
+    try:
+        out = subprocess.run([clang, "-dumpversion"], capture_output=True, text=True, timeout=30).stdout
+        return int(out.strip().split(".")[0])
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def find_clang(kit, wanted, given):
+    exe = ".exe" if platform.system() == "Windows" else ""
+    candidates = [given] if given else []
+    candidates += [str(kit / "llvm/bin/clang++" ) + exe, f"clang++-{wanted}", "clang++"]
+    for clang in candidates:
+        if clang and clang_version(clang) == wanted:
+            path = shutil.which(clang) or clang
+            lld = pathlib.Path(path).with_name("ld.lld" + exe)
+            for name in (str(lld), f"ld.lld-{wanted}", "ld.lld"):
+                if shutil.which(name) or pathlib.Path(name).exists():
+                    return path, shutil.which(name) or name
+    if given:
+        fail(f"{given} is not Clang {wanted} with ld.lld next to it")
+    return download_llvm(kit, wanted)
+
+
+def download_llvm(kit, wanted):
+    system, arch = system_name()
+    files = {
+        ("linux", "x86_64"): f"LLVM-{LLVM_VERSION}-Linux-X64.tar.xz",
+        ("linux", "arm64"): f"LLVM-{LLVM_VERSION}-Linux-ARM64.tar.xz",
+        ("macos", "arm64"): f"LLVM-{LLVM_VERSION}-macOS-ARM64.tar.xz",
+        ("windows", "x86_64"): f"clang+llvm-{LLVM_VERSION}-x86_64-pc-windows-msvc.tar.xz",
+    }
+    name = files.get((system, arch))
+    if not name:
+        fail(f"no LLVM download known for {system} {arch}; install Clang {wanted} and pass --clang")
+    url = f"https://github.com/llvm/llvm-project/releases/download/llvmorg-{LLVM_VERSION}/{name}"
+    archive = kit / name
+    say(f"Downloading Clang {LLVM_VERSION} from the LLVM project, once (about 1 GB)...")
+    if not archive.exists():
+        part = archive.with_suffix(".part")
+        with urllib.request.urlopen(url) as response, open(part, "wb") as f:
+            total = int(response.headers.get("Content-Length", 0))
+            done = 0
+            while chunk := response.read(1 << 20):
+                f.write(chunk)
+                done += len(chunk)
+                if total:
+                    print(f"\r  {done * 100 // total}%", end="", flush=True)
+        print()
+        part.rename(archive)
+    say("Unpacking Clang...")
+    target = kit / "llvm"
+    with tarfile.open(archive) as tar:
+        top = tar.getmembers()[0].name.split("/")[0]
+        tar.extractall(kit, filter="data")
+    (kit / top).rename(target)
+    archive.unlink()
+    exe = ".exe" if system == "windows" else ""
+    return str(target / "bin" / ("clang++" + exe)), str(target / "bin" / ("ld.lld" + exe))
+
+
+def find_xex(folder):
+    for f in folder.iterdir():
+        if f.name.lower() == "default.xex":
+            return f
+    return None
+
+
+def unpack(kit, source, build):
+    """The game's files in a folder, unpacked if they are in an image or package."""
+    if source.is_dir() and find_xex(source):
+        return source
+    target = build / "game"
+    if target.exists() and find_xex(target):
+        return target
+    say("Unpacking the game...")
+    shutil.rmtree(target, ignore_errors=True)
+    run_recompiler(kit, ["vfs", "dump", str(source), str(target)])
+    if not find_xex(target):
+        fail(f"no default.xex in {source}")
+    return target
+
+
+def run_recompiler(kit, args, cwd=None):
+    system, arch = system_name()
+    tools = kit / "tools" / f"{system}-{arch}"
+    exe = tools / "bin" / ("rexglue.exe" if system == "windows" else "rexglue")
+    if not exe.exists():
+        fail(f"the kit has no recompiler for {system} {arch}")
+    env = dict(os.environ)
+    if system == "linux":
+        env["LD_LIBRARY_PATH"] = str(tools / "lib") + os.pathsep + env.get("LD_LIBRARY_PATH", "")
+    elif system == "macos":
+        env["DYLD_LIBRARY_PATH"] = str(tools / "lib")
+    result = subprocess.run([str(exe)] + args, cwd=cwd, env=env, capture_output=True, text=True)
+    if result.returncode != 0:
+        fail("the recompiler failed:\n" + (result.stdout + result.stderr)[-3000:])
+    return result
+
+
+def recompile(kit, game, build):
+    project = build / "code"
+    xex = find_xex(game)
+    generated = project / "generated/default"
+    stamp = project / "made-from.txt"
+    key = f"{xex.stat().st_size} {xex.stat().st_mtime_ns} {(kit / 'game/naughtybear_manifest.toml').stat().st_mtime_ns}"
+    if generated.exists() and stamp.exists() and stamp.read_text() == key:
+        return project
+    say("Recompiling the game's code (a minute or two)...")
+    shutil.rmtree(project, ignore_errors=True)
+    shutil.copytree(kit / "game/src", project / "src")
+    manifest = (kit / "game/naughtybear_manifest.toml").read_text()
+    manifest = manifest.replace('game_root = "../work/game"', f"game_root = {json.dumps(game.as_posix())}")
+    manifest = manifest.replace('file_path = "../work/game/Default.xex"', f"file_path = {json.dumps(xex.as_posix())}")
+    (project / "naughtybear_manifest.toml").write_text(manifest)
+    run_recompiler(kit, ["codegen", "naughtybear_manifest.toml"], cwd=project)
+    stamp.write_text(key)
+    return project
+
+
+def compile_all(kit, info, clang, project, build, jobs):
+    flags = [f.replace("{kit}", kit.as_posix()).replace("{game}", project.as_posix()) for f in info["flags"]]
+    objects = build / "objects"
+    objects.mkdir(exist_ok=True)
+    generated = project / "generated/default"
+    pch = objects / "naughtybear_pch.pch"
+    pch_header = generated / "naughtybear_pch.h"
+    if not pch.exists() or pch.stat().st_mtime < pch_header.stat().st_mtime:
+        subprocess.run([clang] + flags + ["-x", "c++-header", str(pch_header), "-o", str(pch)], check=True)
+    sources = sorted(p for p in generated.glob("*.cpp") if "naughtybear_register" not in p.name)
+    sources += [kit / "game/register.cpp", kit / "game/hooks.cpp"]
+
+    def one(source):
+        out = objects / (source.stem + ".o")
+        if out.exists() and out.stat().st_mtime > max(source.stat().st_mtime, pch.stat().st_mtime):
+            return out, None
+        cmd = [clang] + flags + ["-include-pch", str(pch), "-c", str(source), "-o", str(out)]
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        return out, (result.stderr if result.returncode else None)
+
+    say(f"Compiling for the Switch: {len(sources)} files, {jobs} at a time (this takes a while)...")
+    start, done, outs = time.time(), 0, []
+    with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+        for out, error in pool.map(one, sources):
+            if error:
+                fail(f"compiling {out.stem} failed:\n{error[-3000:]}")
+            done += 1
+            outs.append(out)
+            print(f"\r  {done}/{len(sources)}, {time.time() - start:.0f} s", end="", flush=True)
+    print()
+    return outs
+
+
+def link(kit, info, lld, objects, build):
+    say("Linking...")
+    lib = kit / "lib"
+    elf = build / "naughty-bear.elf"
+    cmd = [lld, "-EL", "-m", "aarch64elf", "-T", str(kit / "switch.ld"), "-pie", "--no-dynamic-linker", "--gc-sections",
+           "-z", "text", "-z", "now", "-z", "nodynamic-undefined-weak", "-z", "pack-relative-relocs",
+           "--build-id=sha1", "-o", str(elf)]
+    cmd += [str(lib / f) for f in info["start"]] + ["--undefined=main"]
+    cmd += [f"--wrap={name}" for name in info["wrap"]]
+    cmd += [str(o) for o in objects]
+    cmd += ["--whole-archive"] + [str(lib / f) for f in info["whole"]] + ["--no-whole-archive"]
+    cmd += ["--start-group"] + [str(lib / f) for f in info["rest"]] + ["--end-group"]
+    cmd += [f if f.startswith("--") else str(lib / f) for f in info["end"]]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode:
+        fail("linking failed:\n" + result.stderr[-3000:])
+    return elf
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Builds Naughty Bear for the Switch from your own copy.")
+    parser.add_argument("game", type=pathlib.Path, help="disc image, Games on Demand package or game folder")
+    parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path.cwd(), help="where the switch folder goes")
+    parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1), help="files compiled at a time")
+    parser.add_argument("--clang", help="clang++ to use (the version the kit was made with)")
+    parser.add_argument("--keep", action="store_true", help="keep the build folder (makes the next build faster)")
+    args = parser.parse_args()
+
+    kit = find_kit()
+    info = json.loads((kit / "kit.json").read_text())
+    source = args.game.resolve()
+    if not source.exists():
+        fail(f"{source} does not exist")
+    build = args.out.resolve() / "naughty-bear-build"
+    build.mkdir(parents=True, exist_ok=True)
+
+    game = unpack(kit, source, build)
+    xex = find_xex(game)
+    digest = hashlib.sha256(xex.read_bytes()).hexdigest()
+    if digest in KNOWN:
+        say(f"Found {KNOWN[digest]}.")
+    else:
+        say(f"Warning: this default.xex ({digest[:16]}...) is not one the port was made for. Trying anyway.")
+
+    clang, lld = find_clang(kit, info["clang"], args.clang)
+    project = recompile(kit, game, build)
+    objects = compile_all(kit, info, clang, project, build, args.jobs)
+    elf = link(kit, info, lld, objects, build)
+
+    folder = args.out.resolve() / "switch/naughty-bear"
+    folder.mkdir(parents=True, exist_ok=True)
+    nacp = nro.make_nacp(info["name"], info["author"], info["port_version"])
+    (folder / "naughty-bear.nro").write_bytes(nro.elf_to_nro(elf.read_bytes(), nacp))
+    if game.resolve() != (folder / "game").resolve():
+        say("Copying the game's files...")
+        shutil.copytree(game, folder / "game", dirs_exist_ok=True)
+    if not args.keep:
+        shutil.rmtree(build, ignore_errors=True)
+    say(f"\nDone. Copy the \"switch\" folder in {args.out.resolve()} to the root of your SD card.")
+
+
+if __name__ == "__main__":
+    main()

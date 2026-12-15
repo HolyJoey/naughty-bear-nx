@@ -18,6 +18,8 @@
 
 #include <switch.h>
 
+#include "../platform/stats_nx.h"
+
 namespace nx {
 
 using namespace rex::ui;
@@ -124,7 +126,12 @@ private:
         const bool docked = appletGetOperationMode() == AppletOperationMode_Console;
         if (docked != docked_.exchange(docked)) listener.OnUIEvent(UISetupEvent(UIEvent::Type::kResize));
         const bool focused = appletGetFocusState() == AppletFocusState_InFocus;
-        if (focused != focused_.exchange(focused)) listener.OnUIEvent(UISetupEvent(UIEvent::Type::kFocus));
+        if (focused != focused_.exchange(focused)) {
+            // While the HOME menu is open or the console sleeps the system stops the process, game threads and all
+            REXUI_INFO("{}; the game's clock has left out {:.1f} s of pauses so far", focused ? "Back in focus" : "Out of focus",
+                       static_cast<double>(nx::g_stats.paused_ticks.load()) / armGetSystemTickFreq());
+            listener.OnUIEvent(UISetupEvent(UIEvent::Type::kFocus));
+        }
         if (!running) listener.OnUIEvent(UIEvent(UIEvent::Type::kClose));
         return running;
     }

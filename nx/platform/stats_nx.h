@@ -17,6 +17,7 @@ struct Stats {
     std::atomic<uint64_t> watches_ended{0}; // times a range was put back
     std::atomic<uint64_t> watch_writes{0};  // faults
     std::atomic<uint64_t> watch_reads{0};
+    std::atomic<uint64_t> paused_ticks{0};  // HOME menu and sleep, which the game's clock leaves out (system_nx.cpp)
 };
 extern Stats g_stats;
 

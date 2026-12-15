@@ -23,6 +23,23 @@ endif ()
 set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG")
 set(CMAKE_C_FLAGS_RELEASE "-O2 -DNDEBUG")
 
+# PGO, from counts of where the game spends its time. NX_PROFILE=generate makes a PC build that counts (tools/pgo.sh),
+# NX_PROFILE=<file.profdata> uses the counts. Both compile the same sources, so the PC's counts fit the Switch's code
+# wherever the two compile to the same thing; Clang leaves out the rest.
+set(NX_PROFILE "" CACHE STRING "generate, or a .profdata file")
+if (NX_PROFILE STREQUAL "generate")
+    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-fprofile-instr-generate>)
+    add_link_options(-fprofile-instr-generate)
+elseif (NX_PROFILE)
+    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:-fprofile-instr-use=${NX_PROFILE};-Wno-profile-instr-unprofiled;-Wno-profile-instr-out-of-date;-Wno-profile-instr-missing>")
+endif ()
+
+# LTO for the Switch, optimizing across files: see the end of this file
+option(NX_LTO "Optimize across files (ThinLTO)" OFF)
+if (NX_LTO AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-flto=thin>)
+endif ()
+
 # No folder names of this computer in the program
 get_filename_component(_root ${CMAKE_CURRENT_SOURCE_DIR}/.. ABSOLUTE)
 add_compile_options(-ffile-prefix-map=${_root}/=)
@@ -208,7 +225,9 @@ rex_module(rexapp app)
 
 target_link_libraries(rexbase PUBLIC spdlog xxhash)
 target_link_libraries(rexfilesystem PUBLIC mspack excrypt)
-target_link_libraries(rexgpu-xenos-base PUBLIC disasm)
+if (ON_PC)
+    target_link_libraries(rexgpu-xenos-base PUBLIC disasm)
+endif () # GPL (binutils), and nothing on the Switch uses it: kept out of the program for sure
 target_link_libraries(rexgpu-xenos-vulkan PUBLIC SPIRV)
 target_include_directories(rexgpu-xenos-vulkan SYSTEM PRIVATE ${TP}/Vulkan-Headers/include ${TP}/VulkanMemoryAllocator/include ${TP}/glslang)
 target_link_libraries(rexkernel PUBLIC excrypt tlsf libavcodec)
@@ -219,11 +238,23 @@ if (ON_PC)
     foreach (system ui hid apu)
         rex_module(rex${system}-sdl3 ${system}/sdl3)
     endforeach ()
-    file(GLOB game_objects ${GAME_OBJECTS}/naughtybear_recompiled.dir/Release/generated/default/*.cpp.o)
-    list(FILTER game_objects EXCLUDE REGEX "naughtybear_register")
-    list(APPEND game_objects ${GAME_OBJECTS}/naughtybear_common.dir/Release/src/pad_script.cpp.o)
-    set_source_files_properties(${game_objects} PROPERTIES EXTERNAL_OBJECT ON GENERATED ON)
-    add_executable(naughty-bear-static tests/static/main.cpp src/register.cpp src/hooks.cpp ${game_objects})
+    if (NX_PROFILE STREQUAL "generate")
+        # The game compiled here, as for the Switch, and its counts written every 20 seconds
+        include(${GAME_CODE}/generated/default/sources.cmake)
+        list(FILTER GENERATED_SOURCES EXCLUDE REGEX "naughtybear_register")
+        add_library(game OBJECT ${GENERATED_SOURCES} ${GAME_CODE}/src/pad_script.cpp)
+        target_link_libraries(game PUBLIC rex-flags)
+        target_include_directories(game PUBLIC ${GAME_CODE} ${GAME_CODE}/generated/default)
+        target_compile_options(game PRIVATE -mcmodel=medium -fasynchronous-unwind-tables -g0 -w)
+        target_precompile_headers(game PRIVATE ${GAME_CODE}/generated/default/naughtybear_pch.h)
+        set(game_objects $<TARGET_OBJECTS:game> tests/static/write_profile.cpp)
+    else ()
+        file(GLOB game_objects ${GAME_OBJECTS}/naughtybear_recompiled.dir/Release/generated/default/*.cpp.o)
+        list(FILTER game_objects EXCLUDE REGEX "naughtybear_register")
+        list(APPEND game_objects ${GAME_OBJECTS}/naughtybear_common.dir/Release/src/pad_script.cpp.o)
+        set_source_files_properties(${game_objects} PROPERTIES EXTERNAL_OBJECT ON GENERATED ON)
+    endif ()
+    add_executable(naughty-bear-static tests/static/main.cpp src/register.cpp src/hooks.cpp src/port_menu.cpp ${game_objects})
     target_include_directories(naughty-bear-static PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${GAME_CODE})
     target_link_libraries(naughty-bear-static PRIVATE rex-flags -Wl,--whole-archive
         rexapp rexkernel rexxam rexxbdm rexfilesystem rexgpu rexgpu-xenos-base rexgpu-xenos-null rexgpu-xenos-vulkan rexxenos rexppc rexapu rexhid rexui
@@ -270,15 +301,40 @@ target_precompile_headers(game PRIVATE ${GAME_CODE}/generated/default/naughtybea
 
 execute_process(COMMAND git describe --always --dirty WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     OUTPUT_VARIABLE commit OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-add_executable(naughty-bear-nx src/main.cpp src/loading_screen.cpp src/loading_image.cpp)
+add_library(port OBJECT src/main.cpp src/loading_screen.cpp src/loading_image.cpp src/port_menu.cpp)
 set_source_files_properties(src/loading_screen.cpp PROPERTIES COMPILE_DEFINITIONS "PORT_BUILD=\"0.1.0 ${commit}\"")
-target_include_directories(naughty-bear-nx PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(port PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(port PRIVATE rex-flags)
 # The modules whole: much of the runtime registers itself at startup, and nothing else refers to it
-target_link_libraries(naughty-bear-nx PRIVATE game rex-flags -Wl,--whole-archive
-    rexapp rexkernel rexxam rexxbdm rexfilesystem rexgpu rexgpu-xenos-base rexgpu-xenos-null rexgpu-xenos-vulkan rexxenos rexppc rexapu rexhid rexui
-    rexui-nx rexhid-nx rexapu-nx rexbase -Wl,--no-whole-archive
-    -Wl,--start-group ${dkvk_libs} imgui spdlog xxhash mspack excrypt tlsf disasm ${glslang_libs} libavcodec libavutil
-    ${DEVKITPRO}/libnx/lib/libnx.a -Wl,--end-group)
+set(whole rexapp rexkernel rexxam rexxbdm rexfilesystem rexgpu rexgpu-xenos-base rexgpu-xenos-null rexgpu-xenos-vulkan rexxenos
+    rexppc rexapu rexhid rexui rexui-nx rexhid-nx rexapu-nx rexbase)
+set(rest dkvk spirv-cross imgui spdlog xxhash mspack excrypt tlsf ${glslang_libs} libavcodec libavutil)
+set(prebuilt ${UAM}/build-nx/libuam.a ${DEVKITPRO}/libnx/lib/libdeko3d$<$<BOOL:${DEKO3D_CHECKS}>:d>.a)
+if (NX_LTO)
+    # lld does the optimizing across files and makes one object of everything Clang compiled; devkitA64's linker then
+    # links that with libnx as always. Nothing is dropped here, as every symbol stays visible in that object.
+    set(files)
+    foreach (lib IN LISTS whole rest)
+        list(APPEND files $<TARGET_FILE:${lib}>)
+    endforeach ()
+    set(whole_files ${files})
+    list(LENGTH whole n)
+    list(SUBLIST whole_files 0 ${n} whole_files)
+    list(SUBLIST files ${n} -1 rest_files)
+    cmake_host_system_information(RESULT cores QUERY NUMBER_OF_LOGICAL_CORES)
+    add_custom_command(OUTPUT naughty-bear-lto.o
+        COMMAND ld.lld-${NX_CLANG} -r --thinlto-jobs=${cores} $<TARGET_OBJECTS:game> $<TARGET_OBJECTS:port>
+            --whole-archive ${whole_files} --no-whole-archive --start-group ${rest_files} --end-group -o naughty-bear-lto.o
+        DEPENDS game port ${whole} ${rest} COMMAND_EXPAND_LISTS VERBATIM)
+    set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/naughty-bear-lto.o PROPERTIES EXTERNAL_OBJECT ON GENERATED ON)
+    add_executable(naughty-bear-nx ${CMAKE_CURRENT_BINARY_DIR}/naughty-bear-lto.o)
+    set_target_properties(naughty-bear-nx PROPERTIES LINKER_LANGUAGE CXX)
+    target_link_libraries(naughty-bear-nx PRIVATE -Wl,--start-group ${prebuilt} ${DEVKITPRO}/libnx/lib/libnx.a -Wl,--end-group)
+else ()
+    add_executable(naughty-bear-nx $<TARGET_OBJECTS:port>)
+    target_link_libraries(naughty-bear-nx PRIVATE game -Wl,--whole-archive ${whole} -Wl,--no-whole-archive
+        -Wl,--start-group ${rest} ${prebuilt} ${DEVKITPRO}/libnx/lib/libnx.a -Wl,--end-group)
+endif ()
 # Every thread needs its thread pointer set, libnx's own threads too (platform/tls_nx.cpp)
 target_link_options(naughty-bear-nx PRIVATE -Wl,--wrap=threadCreate -Wl,-Map,naughty-bear-nx.map)
 

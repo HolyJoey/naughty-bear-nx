@@ -3,10 +3,12 @@
 #include <rex/app/title_app.h>
 #include <rex/setting.h>
 #include <rex/settings_registry.h>
+#include <rex/ui/ui_system.h>
 
 #include <utility>
 
 #include "generated/default/naughtybear_init.h"
+#include "src/port_menu.h"
 
 #define FOLDER "/switch/naughty-bear"
 
@@ -28,6 +30,13 @@ protected:
             {"log.level", "debug"}, // a few hundred lines per run
         };
         for (auto [name, value] : kValues) REX_TRY_VOID(settings.SetText(rex::SettingLayer::kTitle, name, value));
+        nx::menu::Register(settings);
         return TitleApp::OnConfigure(settings);
+    }
+
+    rex::Result<void> OnInit() override {
+        REX_TRY_VOID(TitleApp::OnInit());
+        if (rex::ui::IUISystem* ui = FindUI()) nx::menu::Install(*ui);
+        return rex::Ok();
     }
 };

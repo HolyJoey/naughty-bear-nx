@@ -12,6 +12,8 @@
 #include <ctime>
 #include <format>
 
+#include <mutex>
+
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -22,6 +24,7 @@
 #include "base/logger.h"
 #include "base/message_box.h"
 #include "base/platform/host_file_sync.h"
+#include "stats_nx.h"
 
 // Everything of the port lives here. Without "sdmc:" in front: std::filesystem takes such a path for a relative one,
 // and the SD card is the default device anyway.
@@ -37,8 +40,28 @@ u64 Clock::GetHostTickFrequency() noexcept {
     return armGetSystemTickFreq();
 }
 
+// The system stops the whole process while the HOME menu is open or the console sleeps. The game mustn't see that time
+// pass, or its level timers would run out meanwhile. Some thread reads the clock many times a second while the game
+// runs, so a gap of more than a second between two reads is such a pause, and is taken out.
+static std::atomic<u64> g_last_tick{0};
+static std::mutex g_pause_mutex;
+
 u64 Clock::GetHostTickCount() noexcept {
-    return armGetSystemTick();
+    const u64 now = armGetSystemTick();
+    u64 last = g_last_tick.load(std::memory_order_acquire);
+    const s64 gap = static_cast<s64>(now - last);
+    if (last != 0 && gap > static_cast<s64>(armGetSystemTickFreq())) {
+        std::lock_guard lock(g_pause_mutex);
+        last = g_last_tick.load(std::memory_order_acquire);
+        if (static_cast<s64>(now - last) > static_cast<s64>(armGetSystemTickFreq())) {
+            nx::g_stats.paused_ticks.fetch_add(now - last, std::memory_order_relaxed);
+            g_last_tick.store(now, std::memory_order_release); // after the line above: who sees this sees that too
+        }
+    } else if (gap > 0) {
+        // Moves forward only; a thread that lost the race has an older time, which is just as good
+        g_last_tick.compare_exchange_strong(last, now, std::memory_order_acq_rel);
+    }
+    return now - nx::g_stats.paused_ticks.load(std::memory_order_acquire);
 }
 
 u64 Clock::QueryHostSystemTime() noexcept {

@@ -14,6 +14,8 @@
 
 #include <switch.h>
 
+#include "../src/port_menu.h"
+
 namespace nx {
 
 using namespace rex::hid;
@@ -161,9 +163,17 @@ private:
                 {HidNpadButton_Up, kPadDPadUp},    {HidNpadButton_Down, kPadDPadDown},
                 {HidNpadButton_Left, kPadDPadLeft}, {HidNpadButton_Right, kPadDPadRight},
             };
+            // The other way round: by letter
+            static constexpr std::pair<u64, u16> kLetters[] = {
+                {HidNpadButton_A, kPadA}, {HidNpadButton_B, kPadB}, {HidNpadButton_X, kPadX}, {HidNpadButton_Y, kPadY}};
             const u64 buttons = padGetButtons(&player.pad);
             for (auto [from, to] : kButtons)
                 if (buttons & from) state.buttons = static_cast<u16>(state.buttons | to);
+            if (menu::NintendoLayout()) {
+                state.buttons &= static_cast<u16>(~(kPadA | kPadB | kPadX | kPadY));
+                for (auto [from, to] : kLetters)
+                    if (buttons & from) state.buttons = static_cast<u16>(state.buttons | to);
+            }
             state.left_trigger = buttons & HidNpadButton_ZL ? 0xFF : 0;
             state.right_trigger = buttons & HidNpadButton_ZR ? 0xFF : 0;
             const HidAnalogStickState left = padGetStickPos(&player.pad, 0);
@@ -173,6 +183,8 @@ private:
             state.thumb_rx = ToThumb(right.x);
             state.thumb_ry = ToThumb(right.y);
         }
+        // The port's menu: its buttons, and while it is open the game gets none
+        if (&player == &players_[0] && menu::OnButtons(state.buttons)) state = XboxPad{};
         player.presses = static_cast<u16>(player.presses | (state.buttons & ~player.state.buttons));
         player.state = state;
     }
