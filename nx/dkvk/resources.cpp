@@ -310,12 +310,14 @@ static VKAPI_ATTR VkResult VKAPI_CALL CreateBufferView(VkDevice, const VkBufferV
   DkImageDescriptor descriptor;
   dkImageDescriptorInitialize(&descriptor, &image_view, false, false);
   view->id = g_device.images.Add(descriptor);
+  RegisterTexelId(view->id, buffer.gpu + info->offset, static_cast<uint32_t>(range), info->format);
   *out = To<VkBufferView>(view);
   return VK_SUCCESS;
 }
 
 static VKAPI_ATTR void VKAPI_CALL DestroyBufferView(VkDevice, VkBufferView handle, const VkAllocationCallbacks*) {
   if (auto* view = From<BufferView>(handle)) {
+    ForgetId(view->id);
     g_device.images.Remove(view->id);
     delete view;
   }
@@ -377,6 +379,7 @@ static VKAPI_ATTR VkResult VKAPI_CALL CreateImage(VkDevice, const VkImageCreateI
 }
 
 static VKAPI_ATTR void VKAPI_CALL DestroyImage(VkDevice, VkImage image, const VkAllocationCallbacks*) {
+  ForgetImage(From<Image>(image));
   delete From<Image>(image);
 }
 
@@ -459,10 +462,12 @@ static VKAPI_ATTR VkResult VKAPI_CALL CreateImageView(VkDevice, const VkImageVie
   if (image->usage & VK_IMAGE_USAGE_SAMPLED_BIT) {
     dkImageDescriptorInitialize(&descriptor, &v, false, false);
     view->sampled_id = g_device.images.Add(descriptor);
+    RegisterImageId(view->sampled_id, image);
   }
   if (image->usage & VK_IMAGE_USAGE_STORAGE_BIT) {
     dkImageDescriptorInitialize(&descriptor, &view->target, true, false);
     view->storage_id = g_device.images.Add(descriptor);
+    RegisterImageId(view->storage_id, image);
   }
   *out = To<VkImageView>(view);
   return VK_SUCCESS;
@@ -470,6 +475,8 @@ static VKAPI_ATTR VkResult VKAPI_CALL CreateImageView(VkDevice, const VkImageVie
 
 static VKAPI_ATTR void VKAPI_CALL DestroyImageView(VkDevice, VkImageView handle, const VkAllocationCallbacks*) {
   if (auto* view = From<ImageView>(handle)) {
+    ForgetId(view->sampled_id);
+    ForgetId(view->storage_id);
     g_device.images.Remove(view->sampled_id);
     g_device.images.Remove(view->storage_id);
     delete view;

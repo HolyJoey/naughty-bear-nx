@@ -281,8 +281,13 @@ struct Device {
 extern Device g_device;
 extern Options g_options;
 
-/// An image a command buffer draws into; noted for Options::capture_dir while a picture is being captured.
-void NoteTarget(Image* image);
+/// For Options::capture_dir: what each descriptor id stands for, and what a picture being captured uses.
+void NoteTarget(Image* image);                  // drawn into
+void NoteDescriptors(const DescriptorSet& set);  // read from
+void RegisterImageId(uint32_t id, Image* image);
+void RegisterTexelId(uint32_t id, DkGpuAddr address, uint32_t size, VkFormat format);
+void ForgetId(uint32_t id);
+void ForgetImage(Image* image);
 
 VkResult CreateMemory(uint32_t size, uint32_t flags, Memory& out);
 void DestroyMemory(Memory& memory);

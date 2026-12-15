@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <mutex>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include <sys/stat.h>
@@ -219,10 +220,21 @@ VKAPI_ATTR VkResult VKAPI_CALL AcquireNextImageKHR(VkDevice, VkSwapchainKHR hand
 
 namespace {
 
+struct Texel {
+  DkGpuAddr address;
+  uint32_t size;
+  VkFormat format;
+  bool operator==(const Texel&) const = default;
+};
+
 struct Capture {
   std::atomic<bool> noting{false};
   std::mutex mutex;
-  std::vector<Image*> images;
+  std::vector<Image*> images;   // drawn into
+  std::vector<Image*> read;     // sampled or stored through descriptors
+  std::vector<Texel> texels;    // texel buffers read
+  std::unordered_map<uint32_t, Image*> image_ids;
+  std::unordered_map<uint32_t, Texel> texel_ids;
   uint64_t presents = 0;
 };
 Capture g_capture;
@@ -238,6 +250,10 @@ void Save(const Image& image, uint64_t picture, int n) {
     return;
   }
   const uint32_t width = image.extent.width, height = image.extent.height, row = width * f->block_bytes;
+  if (row * height > (12u << 20)) {
+    Log("capture: image %d (%ux%u, format %d) left out, too big", n, width, height, static_cast<int>(f->vk));
+    return;
+  }
   Memory pixels, commands;
   if (CreateMemory(AlignUp(row * height, DK_MEMBLOCK_ALIGNMENT), DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached, pixels) ||
       CreateMemory(64 << 10, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached, commands)) {
@@ -272,6 +288,36 @@ void Save(const Image& image, uint64_t picture, int n) {
   DestroyMemory(pixels);
 }
 
+/// Copies a texel buffer's bytes to a file.
+void SaveTexels(const Texel& t, uint64_t picture, int n) {
+  const uint32_t size = std::min<uint32_t>(t.size, 4u << 20);
+  Memory bytes, commands;
+  if (CreateMemory(AlignUp(size, DK_MEMBLOCK_ALIGNMENT), DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached, bytes) ||
+      CreateMemory(64 << 10, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached, commands)) {
+    DestroyMemory(bytes);
+    return;
+  }
+  DkCmdBufMaker maker;
+  dkCmdBufMakerDefaults(&maker, g_device.device);
+  DkCmdBuf cmd = dkCmdBufCreate(&maker);
+  dkCmdBufAddMemory(cmd, commands.block, 0, 64 << 10);
+  dkCmdBufCopyBuffer(cmd, t.address, bytes.gpu, size);
+  dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_L2Cache);
+  dkQueueSubmitCommands(g_device.queue, dkCmdBufFinishList(cmd));
+  dkQueueWaitIdle(g_device.queue);
+  char name[512];
+  std::snprintf(name, sizeof(name), "%s/f%llu_b%d_%u_%d.bin", g_options.capture_dir.c_str(),
+                static_cast<unsigned long long>(picture), n, size, static_cast<int>(t.format));
+  if (FILE* file = std::fopen(name, "wb")) {
+    std::fwrite(bytes.cpu, 1, size, file);
+    std::fclose(file);
+    Log("capture: %s", name);
+  }
+  dkCmdBufDestroy(cmd);
+  DestroyMemory(commands);
+  DestroyMemory(bytes);
+}
+
 /// After each picture, with the queue's lock held.
 void CaptureAfterPresent(Image* shown) {
   if (g_options.capture_dir.empty()) {
@@ -279,18 +325,30 @@ void CaptureAfterPresent(Image* shown) {
   }
   const uint64_t picture = ++g_capture.presents;
   if (g_capture.noting.exchange(false)) {
-    std::vector<Image*> images;
+    std::vector<Image*> images, read;
+    std::vector<Texel> texels;
     {
       std::lock_guard lock(g_capture.mutex);
       images.swap(g_capture.images);
+      read.swap(g_capture.read);
+      texels.swap(g_capture.texels);
     }
     dkQueueWaitIdle(g_device.queue);
-    Log("capture: picture %llu, %zu images drawn into", static_cast<unsigned long long>(picture), images.size());
+    Log("capture: picture %llu, %zu images drawn into, %zu images and %zu texel buffers read",
+        static_cast<unsigned long long>(picture), images.size(), read.size(), texels.size());
     int n = 0;
     for (Image* image : images) {
       Save(*image, picture, n++);
     }
     Save(*shown, picture, 99);
+    n = 100;
+    for (Image* image : read) {
+      Save(*image, picture, n++);
+    }
+    n = 0;
+    for (const Texel& t : texels) {
+      SaveTexels(t, picture, n++);
+    }
   }
   for (uint64_t at : kCaptureAt) {
     if (picture + 1 == at) {
@@ -303,6 +361,67 @@ void CaptureAfterPresent(Image* shown) {
 }
 
 }  // namespace
+
+void NoteDescriptors(const DescriptorSet& set) {
+  if (!g_capture.noting.load(std::memory_order_relaxed)) {
+    return;
+  }
+  std::lock_guard lock(g_capture.mutex);
+  for (const SetLayout::Binding& b : set.layout->bindings) {
+    for (uint32_t i = 0; i < b.count; ++i) {
+      const uint32_t id = set.descriptors[b.first + i].image;
+      if (!id) {
+        continue;
+      }
+      if (auto it = g_capture.image_ids.find(id); it != g_capture.image_ids.end()) {
+        if (g_capture.read.size() < 64 && std::find(g_capture.read.begin(), g_capture.read.end(), it->second) == g_capture.read.end()) {
+          g_capture.read.push_back(it->second);
+        }
+      } else if (auto t = g_capture.texel_ids.find(id); t != g_capture.texel_ids.end()) {
+        if (g_capture.texels.size() < 16 && std::find(g_capture.texels.begin(), g_capture.texels.end(), t->second) == g_capture.texels.end()) {
+          g_capture.texels.push_back(t->second);
+        }
+      }
+    }
+  }
+}
+
+void RegisterImageId(uint32_t id, Image* image) {
+  if (g_options.capture_dir.empty()) {
+    return;
+  }
+  std::lock_guard lock(g_capture.mutex);
+  g_capture.image_ids[id] = image;
+}
+
+void RegisterTexelId(uint32_t id, DkGpuAddr address, uint32_t size, VkFormat format) {
+  if (g_options.capture_dir.empty()) {
+    return;
+  }
+  std::lock_guard lock(g_capture.mutex);
+  g_capture.texel_ids[id] = {address, size, format};
+}
+
+void ForgetId(uint32_t id) {
+  if (g_options.capture_dir.empty() || !id) {
+    return;
+  }
+  std::lock_guard lock(g_capture.mutex);
+  g_capture.image_ids.erase(id);
+  if (auto t = g_capture.texel_ids.find(id); t != g_capture.texel_ids.end()) {
+    std::erase(g_capture.texels, t->second);
+    g_capture.texel_ids.erase(t);
+  }
+}
+
+void ForgetImage(Image* image) {
+  if (g_options.capture_dir.empty()) {
+    return;
+  }
+  std::lock_guard lock(g_capture.mutex);
+  std::erase(g_capture.images, image);
+  std::erase(g_capture.read, image);
+}
 
 void NoteTarget(Image* image) {
   if (!g_capture.noting.load(std::memory_order_relaxed)) {

@@ -401,6 +401,7 @@ VKAPI_ATTR void VKAPI_CALL CmdBindDescriptorSets(VkCommandBuffer handle, VkPipel
     bound.sets[first + i] = set;
     bound.changed |= 1u << (first + i);
     if (set) {
+      NoteDescriptors(*set);
       std::copy_n(offsets, set->layout->dynamic_count, bound.offsets[first + i].data());
       offsets += set->layout->dynamic_count;
     }
