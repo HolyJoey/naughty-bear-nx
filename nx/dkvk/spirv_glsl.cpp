@@ -158,6 +158,17 @@ bool ToGlsl(const uint32_t* spirv, size_t words, const char* entry, GlslShader& 
     c.set_decoration(r.id, spv::DecorationBinding, use.slot);
     out.slots.push_back(use);
   }
+  // Texel buffers read with texelFetch have no sampler, so they aren't among the textures above
+  for (const Resource& r : Sorted(c, resources.separate_images)) {
+    if (c.get_type(r.type_id).image.dim != spv::DimBuffer) {
+      continue;  // images without a sampler were given the dummy one, and are above
+    }
+    SlotUse use{Slot::kTexelBuffer, textures++, static_cast<uint8_t>(c.get_decoration(r.id, spv::DecorationDescriptorSet)),
+                static_cast<uint8_t>(c.get_decoration(r.id, spv::DecorationBinding))};
+    c.unset_decoration(r.id, spv::DecorationDescriptorSet);
+    c.set_decoration(r.id, spv::DecorationBinding, use.slot);
+    out.slots.push_back(use);
+  }
   add(resources.uniform_buffers, Slot::kUniform, uniforms);
   add(resources.storage_buffers, Slot::kStorage, storage);
   add(resources.storage_images, Slot::kImage, images);

@@ -81,6 +81,13 @@ Same as the Buckshot and Fused 240 ports:
   2.2 s after it, then a GPU method error, `[b197:3ef] = 0xffffffff`: the multisample sample mask, which holds 16 bits,
   got dkvk's default of all 32. Both runs the same, at the first 4x MSAA target. The mask is 16 bits now, and the
   deko3d stand-in refuses more, so the PC check catches it; over the stand-in the PC run goes into Episode 1 clean.
+- Then 30 fps steady but a black picture, only the FPS patch on it. dkvk saves the images of pictures 300, 900 and 1800
+  when `/switch/naughty-bear/capture` exists (`nx/tests/gpu/captures.py` turns them into PNGs). They showed the game
+  drawn right all the way to the swap texture, and the gamma step's output (an A2B10G10R10 image) all (0, 0, 0, 1).
+  Cause: the gamma ramp is a texel buffer read with texelFetch and no sampler, which SPIRV-Cross lists among the
+  separate images; the GLSL conversion only gave slots to textures and samplers, so the ramp kept binding 0, the swap
+  texture's slot. Texel buffers have their own slots now (shader file version 2). The stand-in draws nothing, so it
+  could not see this one.
 - Objects near the camera turning see-through in the forest: the plain PC build does the same, so it is the game's own
   camera fade (checked 2026-12-15). The dark smudges on the house floor and the black patch on its wall: the plain
   build has them too, in the same places (`work/tmp/house.sh`: the same camera turns in both builds). Not ours.
