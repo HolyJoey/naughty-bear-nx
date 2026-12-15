@@ -145,8 +145,18 @@ The plan this started from:
     lld. Run under Node's WASI (`tools/web/wasm-cc.mjs`) with the builder's flags, it gives the same machine code as
     native Clang 21 for `hooks.cpp` and two of the game's generated files (6.5 s a file against 3 s, about 570 MB at
     most), and its lld links the whole program to the same NRO bytes in about a second (about 500 MB). So compiling
-    and linking in the browser works. Still open for the website: the recompiler and the unpacking in WebAssembly,
-    running it in a browser (Web Workers, a file system for the kit), and pinning both sides to one LLVM version.
+    and linking in the browser works.
+  - The recompiler in WebAssembly (2026-12-15): `rexglue-lite` (`tools/web/rexglue-lite/`, a patch to rexglue 0.15.0
+    and a small build). The runtime loads the XEX into a 4.5 GB Xbox address space, which a page can't have, so the
+    patch reads the XEX straight into host memory (rexglue's own XEX decoder, laid out as the runtime does) and keeps
+    the kernel out (export names only). The import slots are not patched as the runtime does; the output doesn't
+    depend on them. Single-threaded, with libc++ built for WebAssembly exceptions (wasi-sdk's has none). Result:
+    4.5 MB of WebAssembly, all 457 generated files byte for byte the same as `rexglue codegen` (stamps too), 34 s
+    under Node. Natively the same build is also identical, 15 s.
+  - Still open for the website: unpacking the GoD package in the page (rexglue's `vfs dump`: STFS/SVOD reading, or
+    our own in JavaScript), running both programs in a browser (a WASI shim, Web Workers, a file system in memory or
+    on OPFS), the kit download, and pinning both sides to one LLVM version (the browser Clang is 21.1.4, the
+    builder wants 21.1.8: check they make the same code, or rebuild the browser one from 21.1.8).
   - The scripts use the same steps with a normal Clang, so they come first.
   - Started (2026-12-15), in `tools/builder/`: one Python program (`build_pack.py`) for every system, with
     `build_pack.sh` and `build_pack.bat` around it. It unpacks the game, recompiles it, compiles it with Clang 21 (from

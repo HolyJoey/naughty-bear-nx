@@ -1,0 +1,590 @@
+diff --git a/include/rex/platform.h b/include/rex/platform.h
+index 372c8866..c5d353d7 100644
+--- a/include/rex/platform.h
++++ b/include/rex/platform.h
+@@ -27,6 +27,10 @@
+ #elif defined(__gnu_linux__)
+ #define REX_PLATFORM_GNU_LINUX 1
+ #define REX_PLATFORM_LINUX 1
++#elif defined(__wasi__)
++// WebAssembly with WASI, only for the light recompiler (rexglue-lite): POSIX files, nothing else of Linux.
++#define REX_PLATFORM_WASI 1
++#define REX_PLATFORM_LINUX 1
+ #else
+ #error Unsupported target OS.
+ #endif
+@@ -50,6 +54,9 @@
+ #ifndef REX_PLATFORM_LINUX
+ #define REX_PLATFORM_LINUX 0
+ #endif
++#ifndef REX_PLATFORM_WASI
++#define REX_PLATFORM_WASI 0
++#endif
+ 
+ #if defined(__GNUC__) && !defined(__clang__)
+ #define REX_COMPILER_GNUC 1
+diff --git a/include/rex/platform/thread.h b/include/rex/platform/thread.h
+index efb1da98..a01e240a 100644
+--- a/include/rex/platform/thread.h
++++ b/include/rex/platform/thread.h
+@@ -303,7 +303,7 @@ std::jthread Spawn(std::string_view name, F&& fn) {
+ 
+ }  // namespace rex::platform
+ 
+-#if REX_PLATFORM_LINUX || REX_PLATFORM_MAC
++#if (REX_PLATFORM_LINUX || REX_PLATFORM_MAC) && !REX_PLATFORM_WASI
+ #if REX_PLATFORM_MAC && !defined(_XOPEN_SOURCE)
+ #define _XOPEN_SOURCE 700
+ #endif
+@@ -350,7 +350,7 @@ struct REX_API Fiber {
+ #if REX_PLATFORM_WIN32
+   void* handle_ = nullptr;
+   bool is_thread_fiber_ = false;
+-#elif REX_PLATFORM_LINUX || REX_PLATFORM_MAC
++#elif (REX_PLATFORM_LINUX || REX_PLATFORM_MAC) && !REX_PLATFORM_WASI
+   ucontext_t context_{};
+   std::vector<u8> stack_;
+   void (*entry_)(void*) = nullptr;
+diff --git a/include/rex/ppc/context.h b/include/rex/ppc/context.h
+index db5bbcc5..0500b907 100644
+--- a/include/rex/ppc/context.h
++++ b/include/rex/ppc/context.h
+@@ -103,6 +103,22 @@ struct FPSCRPlatform {
+   static constexpr void InitHostExceptions(u32& csr) noexcept { csr &= ~kExceptionMask; }
+ };
+ 
++#elif defined(__wasm__)
++
++/** WebAssembly has no rounding control. Only for the light recompiler, which runs no guest code. */
++struct FPSCRPlatform {
++  static constexpr size_t kRoundShift = 0;
++  static constexpr size_t kRoundMaskVal = 3;
++  static constexpr size_t kFlushMask = 4;
++  static constexpr size_t kGuestToHost[] = {0, 1, 2, 3};
++  static constexpr u32 kHostToGuest[] = {0, 1, 2, 3};
++  static constexpr u32 kExceptionMask = 0;
++  static constexpr u32 kExceptionsMasked = 0;
++  static inline u32 GetCSR() noexcept { return 0; }
++  static inline void SetCSR(u32) noexcept {}
++  static constexpr void InitHostExceptions(u32&) noexcept {}
++};
++
+ #else
+ #error "Missing implementation for FPSCR."
+ #endif
+diff --git a/src/base/platform/file_posix.cpp b/src/base/platform/file_posix.cpp
+index 62aac56e..93a08daa 100644
+--- a/src/base/platform/file_posix.cpp
++++ b/src/base/platform/file_posix.cpp
+@@ -8,7 +8,9 @@
+ 
+ #include <dlfcn.h>
+ #include <fcntl.h>
++#if !REX_PLATFORM_WASI
+ #include <pwd.h>
++#endif
+ #include <unistd.h>
+ 
+ #if defined(__APPLE__)
+@@ -47,6 +49,9 @@ std::filesystem::path GetExecutablePath() {
+ }
+ 
+ std::filesystem::path GetLibraryFolder() {
++#if REX_PLATFORM_WASI
++  return GetExecutableFolder();
++#else
+   Dl_info info{};
+   if (dladdr(reinterpret_cast<const void*>(&GetLibraryFolder), &info) != 0 &&
+       info.dli_fname != nullptr) {
+@@ -57,6 +62,7 @@ std::filesystem::path GetLibraryFolder() {
+     }
+   }
+   return GetExecutableFolder();
++#endif
+ }
+ 
+ namespace {
+@@ -65,6 +71,9 @@ std::filesystem::path GetHomeFolder() {
+   if (auto home = GetEnvironmentValue("HOME"); home && !home->empty()) {
+     return {*home};
+   }
++#if REX_PLATFORM_WASI
++  return {};
++#else
+   passwd entry{};
+   passwd* found = nullptr;
+   std::array<char, 4096> buffer{};
+@@ -72,6 +81,7 @@ std::filesystem::path GetHomeFolder() {
+     return {};
+   }
+   return {found->pw_dir};
++#endif
+ }
+ 
+ #if defined(__APPLE__)
+diff --git a/src/codegen/binary_view.cpp b/src/codegen/binary_view.cpp
+index c2781bf8..b76ddfbe 100644
+--- a/src/codegen/binary_view.cpp
++++ b/src/codegen/binary_view.cpp
+@@ -10,19 +10,33 @@
+ namespace rex::codegen {
+ 
+ BinaryView BinaryView::FromModule(const kernel::GuestModule& module) {
++  return FromParts(Parts{
++      .base_address = module.GetBaseAddress(),
++      .image_size = module.GetImageSize(),
++      .entry_point = module.GetEntryPoint(),
++      .exception_directory_addr = module.GetExceptionDirectoryAddress(),
++      .exception_directory_size = module.GetExceptionDirectorySize(),
++      .export_table_addr = module.GetExportTableAddress(),
++      .section_digest = module.GetSectionDigest(),
++      .sections = module.GetBinarySections(),
++      .symbols = module.GetBinarySymbols(),
++  });
++}
++
++BinaryView BinaryView::FromParts(const Parts& module) {
+   BinaryView view;
+ 
+-  view.base_address_ = module.GetBaseAddress();
+-  view.image_size_ = module.GetImageSize();
+-  view.entry_point_ = module.GetEntryPoint();
+-  view.exception_directory_addr_ = module.GetExceptionDirectoryAddress();
+-  view.exception_directory_size_ = module.GetExceptionDirectorySize();
+-  view.export_table_addr_ = module.GetExportTableAddress();
+-  view.section_digest_ = module.GetSectionDigest();
++  view.base_address_ = module.base_address;
++  view.image_size_ = module.image_size;
++  view.entry_point_ = module.entry_point;
++  view.exception_directory_addr_ = module.exception_directory_addr;
++  view.exception_directory_size_ = module.exception_directory_size;
++  view.export_table_addr_ = module.export_table_addr;
++  view.section_digest_ = module.section_digest;
+ 
+   // Import thunk table and the export table after it extend to the end of .text
+   u32 min_import_addr = std::numeric_limits<u32>::max();
+-  for (const auto& sym : module.GetBinarySymbols()) {
++  for (const auto& sym : module.symbols) {
+     if (sym.type == kernel::BinarySymbolType::kImport) {
+       view.import_symbols_.push_back(ImportSymbol{.address = sym.address, .name = sym.name});
+ 
+@@ -35,7 +49,7 @@ BinaryView BinaryView::FromModule(const kernel::GuestModule& module) {
+     view.import_thunk_table_start_ = min_import_addr;
+     REXCG_DEBUG("BinaryView: import thunk table starts at 0x{:08X}", min_import_addr);
+ 
+-    for (const auto& section : module.GetBinarySections()) {
++    for (const auto& section : module.sections) {
+       u32 section_end = section.virtual_address + section.virtual_size;
+       if (min_import_addr >= section.virtual_address && min_import_addr < section_end) {
+         view.import_export_range_end_ = section_end;
+@@ -47,7 +61,7 @@ BinaryView BinaryView::FromModule(const kernel::GuestModule& module) {
+   }
+   REXCG_DEBUG("BinaryView: copied {} import symbols", view.import_symbols_.size());
+ 
+-  const auto& binary_sections = module.GetBinarySections();
++  const auto& binary_sections = module.sections;
+   view.section_names_.reserve(binary_sections.size());
+   view.section_data_.reserve(binary_sections.size());
+   view.sections_.reserve(binary_sections.size());
+diff --git a/src/codegen/binary_view.h b/src/codegen/binary_view.h
+index 0f6c4478..99d6b0ba 100644
+--- a/src/codegen/binary_view.h
++++ b/src/codegen/binary_view.h
+@@ -19,6 +19,7 @@
+ 
+ #include <rex/types.h>
+ #include <rex/utility.h>
++#include <rex/kernel/symbol_map.h>
+ 
+ namespace rex::kernel {
+ class GuestModule;
+@@ -62,6 +63,21 @@ class BinaryView : public rex::MoveOnly {
+   /** Copies all data from a GuestModule. */
+   static BinaryView FromModule(const kernel::GuestModule& module);
+ 
++  /** What FromModule reads from a module, for a loader that has no guest memory. */
++  struct Parts {
++    u32 base_address = 0;
++    u32 image_size = 0;
++    u32 entry_point = 0;
++    u32 exception_directory_addr = 0;
++    u32 exception_directory_size = 0;
++    u32 export_table_addr = 0;
++    std::array<u8, 0x14> section_digest{};
++    std::span<const kernel::BinarySection> sections;
++    std::span<const kernel::BinarySymbol> symbols;
++  };
++  /** Copies all data from the parts. */
++  static BinaryView FromParts(const Parts& parts);
++
+   /**
+    * @return Pointer to the byte at addr, or null when no section contains addr
+    */
+diff --git a/src/codegen/codegen.cpp b/src/codegen/codegen.cpp
+index f517e474..b45db2b8 100644
+--- a/src/codegen/codegen.cpp
++++ b/src/codegen/codegen.cpp
+@@ -17,7 +17,9 @@
+ #include <rex/logging/log_category.h>
+ #include <rex/kernel/title_runtime.h>
+ 
++#ifndef REX_CODEGEN_LITE
+ #include "tool_runtime.h"
++#endif
+ 
+ namespace rex::codegen {
+ 
+@@ -45,6 +47,10 @@ Result<CodegenPipeline> CodegenPipeline::Create(const std::filesystem::path& con
+   }
+   xex_path = std::filesystem::canonical(xex_path);
+ 
++#ifdef REX_CODEGEN_LITE
++  (void)tools;
++  return Err<CodegenPipeline>(ErrorCategory::kValidation, "this recompiler has no tool runtime");
++#else
+   auto tool = tools.Open(xex_path.parent_path(), xex_path.filename().string());
+   if (!tool) {
+     return Err<CodegenPipeline>(tool.error());
+@@ -56,6 +62,7 @@ Result<CodegenPipeline> CodegenPipeline::Create(const std::filesystem::path& con
+     return Err<CodegenPipeline>(ctx_result.error());
+   }
+   pipeline.ctx_ = std::make_unique<CodegenContext>(std::move(*ctx_result));
++#endif
+ 
+   return Ok(std::move(pipeline));
+ }
+diff --git a/src/codegen/codegen_context.cpp b/src/codegen/codegen_context.cpp
+index 5ec09a52..79ac6f82 100644
+--- a/src/codegen/codegen_context.cpp
++++ b/src/codegen/codegen_context.cpp
+@@ -13,6 +13,7 @@
+ 
+ namespace rex::codegen {
+ 
++#ifndef REX_CODEGEN_LITE
+ Result<CodegenContext> CodegenContext::Create(const std::filesystem::path& config_path,
+                                               rex::kernel::TitleRuntime& runtime) {
+   CodegenContext ctx;
+@@ -59,6 +60,8 @@ Result<CodegenContext> CodegenContext::Create(const std::filesystem::path& confi
+   return ctx;
+ }
+ 
++#endif
++
+ CodegenContext CodegenContext::Create(BinaryView binary, RecompilerConfig config) {
+   CodegenContext ctx;
+   ctx.binary_ = std::move(binary);
+diff --git a/src/codegen/lite_xex.cpp b/src/codegen/lite_xex.cpp
+new file mode 100644
+index 00000000..9f0df964
+--- /dev/null
++++ b/src/codegen/lite_xex.cpp
+@@ -0,0 +1,135 @@
++// Loads an XEX for the code generator without the runtime: no guest memory, no kernel. For a build of the recompiler
++// that runs where the runtime can't, such as WebAssembly in a browser. Lays the image out the way XEXModule::Load and
++// LoadContinue do, so the code generator sees the same bytes.
++
++#include "lite_xex.h"
++
++#include <algorithm>
++#include <cstring>
++#include <format>
++#include <fstream>
++#include <unordered_map>
++
++#include <rex/kernel/types/xex.h>
++#include <rex/string/path.h>
++
++#include "filesystem/xex_image.h"
++
++namespace rex::codegen {
++
++Result<LiteXEX> LoadLiteXEX(const std::filesystem::path& path) {
++  std::ifstream in(path, std::ios::binary);
++  if (!in) {
++    return Err<LiteXEX>(ErrorCategory::kIO, std::format("Cannot open {}", path.string()));
++  }
++  std::vector<u8> file((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
++
++  auto parsed = filesystem::XEXImage::Parse(file);
++  if (!parsed) {
++    return Err<LiteXEX>(parsed.error());
++  }
++  LiteXEX x;
++  x.image = std::make_unique<filesystem::XEXImage>(std::move(*parsed));
++  auto& image = *x.image;
++  if (image.IsPatch()) {
++    return Err<LiteXEX>(ErrorCategory::kValidation, "An XEX patch is not a program");
++  }
++  x.base_address = image.GetOptHeaderValue(kernel::kXEXHeaderImageBaseAddress)
++                       .value_or(image.GetSecurity().load_address);
++  x.image_size = image.GetImageSize();
++
++  const auto* format = image.GetOptHeader<kernel::XEXOptFileFormatInfo>(kernel::kXEXHeaderFileFormatInfo);
++  if (!format) {
++    return Err<LiteXEX>(ErrorCategory::kFormat, "XEX has no file format header");
++  }
++  const u32 alloc_size = static_cast<u16>(format->compression_type) == kernel::kXEXCompressionNone
++                             ? static_cast<u32>(file.size() - image.GetHeaderBytes().size())
++                             : x.image_size;
++  std::vector<u8> pending(alloc_size, 0);
++  if (auto decoded = image.Decode(file, pending); !decoded) {
++    return Err<LiteXEX>(decoded.error());
++  }
++
++  // LoadContinue: the PE headers, then the image past them copied into memory that starts out zero.
++  const u32 image_end = std::min<u32>(alloc_size, x.image_size);
++  auto pe = filesystem::ParsePE(std::span<const u8>(pending.data(), image_end));
++  if (!pe) {
++    return Err<LiteXEX>(pe.error());
++  }
++  x.pe = std::move(*pe);
++  x.memory.assign(std::max(alloc_size, x.image_size), 0);
++  if (x.pe.header_size < image_end) {
++    std::memcpy(x.memory.data() + x.pe.header_size, pending.data() + x.pe.header_size,
++                image_end - x.pe.header_size);
++  }
++  for (auto& section : x.pe.sections) {
++    section.address += x.base_address;
++  }
++
++  // SetupLibraryImports, without the kernel: the import table is read, nothing in it is patched.
++  auto read_u32 = [&](u32 address) -> u32 {
++    const u8* p = x.memory.data() + (address - x.base_address);
++    return (u32{p[0]} << 24) | (u32{p[1]} << 16) | (u32{p[2]} << 8) | p[3];
++  };
++  for (const auto& library : image.GetImports()) {
++    const std::string base_name = rex::string::utf8_find_base_name_from_guest_path(library.name);
++    std::unordered_map<u16, std::pair<u32, u32>> import_map;  // ordinal: value address, thunk address
++    for (const u32 record_addr : library.records) {
++      if (!record_addr) {
++        continue;
++      }
++      if (record_addr < x.base_address || record_addr - x.base_address + 4 > x.memory.size()) {
++        return Err<LiteXEX>(ErrorCategory::kFormat, std::format("Import record {:08X} is outside the image", record_addr));
++      }
++      const u32 value = read_u32(record_addr);
++      const u16 type = (value & 0xFF000000) >> 24;
++      const u16 ordinal = value & 0xFFFF;
++      auto& entry = import_map[ordinal];
++      if (type == 0) {
++        entry.first = record_addr;
++      } else if (type == 1) {
++        entry.second = record_addr;
++      }
++    }
++    std::vector<u16> ordinals;
++    for (const auto& [ordinal, entry] : import_map) {
++      ordinals.push_back(ordinal);
++    }
++    std::ranges::sort(ordinals);
++    for (const u16 ordinal : ordinals) {
++      x.symbols.push_back(kernel::BinarySymbol{.name = std::format("{}@{}", base_name, ordinal),
++                                               .address = import_map[ordinal].second,
++                                               .size = 16,
++                                               .type = kernel::BinarySymbolType::kImport});
++    }
++  }
++
++  for (const auto& pe_sec : x.pe.sections) {
++    kernel::BinarySection sec;
++    sec.name = pe_sec.name;
++    sec.virtual_address = pe_sec.address;
++    sec.virtual_size = pe_sec.size;
++    const u64 offset = u64{pe_sec.address} - x.base_address;
++    sec.host_data = offset + pe_sec.size <= x.memory.size() ? x.memory.data() + offset : nullptr;
++    sec.executable = (pe_sec.flags & filesystem::kPESectionMemoryExecute) != 0;
++    sec.writable = (pe_sec.flags & filesystem::kPESectionMemoryWrite) != 0;
++    x.sections.push_back(std::move(sec));
++  }
++  return x;
++}
++
++BinaryView LiteXEX::View() const {
++  return BinaryView::FromParts(BinaryView::Parts{
++      .base_address = base_address,
++      .image_size = image_size,
++      .entry_point = image->GetOptHeaderValue(kernel::kXEXHeaderEntryPoint).value_or(0),
++      .exception_directory_addr = base_address + pe.exception_directory_rva,
++      .exception_directory_size = pe.exception_directory_size,
++      .export_table_addr = image->GetSecurity().export_table,
++      .section_digest = image->GetSecurity().section_digest,
++      .sections = sections,
++      .symbols = symbols,
++  });
++}
++
++}  // namespace rex::codegen
+diff --git a/src/codegen/lite_xex.h b/src/codegen/lite_xex.h
+new file mode 100644
+index 00000000..e43bfedd
+--- /dev/null
++++ b/src/codegen/lite_xex.h
+@@ -0,0 +1,31 @@
++#pragma once
++
++#include <filesystem>
++#include <memory>
++#include <vector>
++
++#include <rex/filesystem/xex.h>
++#include <rex/kernel/symbol_map.h>
++#include <rex/result.h>
++
++#include "binary_view.h"
++
++namespace rex::codegen {
++
++/** An XEX decoded into host memory, laid out as the runtime would load it. */
++struct LiteXEX {
++  std::unique_ptr<filesystem::IXEXImage> image;
++  filesystem::PEInfo pe;
++  u32 base_address = 0;
++  u32 image_size = 0;
++  std::vector<u8> memory; /**< The image from base_address on. */
++  std::vector<kernel::BinarySection> sections;
++  std::vector<kernel::BinarySymbol> symbols;
++
++  BinaryView View() const;
++};
++
++/** Reads, decrypts and decompresses an XEX. */
++Result<LiteXEX> LoadLiteXEX(const std::filesystem::path& path);
++
++}  // namespace rex::codegen
+diff --git a/src/codegen/pipeline.h b/src/codegen/pipeline.h
+index 8ef441c8..8f43717c 100644
+--- a/src/codegen/pipeline.h
++++ b/src/codegen/pipeline.h
+@@ -67,7 +67,9 @@ class CodegenPipeline : public rex::MoveOnly {
+  private:
+   CodegenPipeline() = default;
+ 
++#ifndef REX_CODEGEN_LITE
+   std::unique_ptr<ToolRuntime> runtime_;
++#endif
+   std::unique_ptr<CodegenContext> ctx_;
+ };
+ 
+diff --git a/src/codegen/project_recompiler.cpp b/src/codegen/project_recompiler.cpp
+index cea9ee7d..9e2ea146 100644
+--- a/src/codegen/project_recompiler.cpp
++++ b/src/codegen/project_recompiler.cpp
+@@ -43,6 +43,7 @@
+ #include "file_io.h"
+ #include "tool_runtime.h"
+ #include "template_render.h"
++#include "lite_xex.h"
+ 
+ namespace rex::codegen {
+ 
+@@ -396,6 +397,7 @@ Result<void> ProjectRecompiler::RunTree(const ProjectRecompilerOptions& opts,
+     entry_rel_str = GuestRelativePath(entry_rel.string());
+   }
+ 
++#ifndef REX_CODEGEN_LITE
+   if (opts.tools == nullptr) {
+     return Err<void>(ErrorCategory::kValidation, "the run needs a tool app");
+   }
+@@ -526,6 +528,55 @@ Result<void> ProjectRecompiler::RunTree(const ProjectRecompilerOptions& opts,
+     }
+     image_ranges.push_back(*range);
+   }
++#else
++  // The light build loads the entrypoint XEX itself, without the runtime. One module, from a folder.
++  if (targeted.size() > 1 || !untargeted_files.empty() || game_image) {
++    return Err<void>(ErrorCategory::kValidation,
++                     "this recompiler reads only a single XEX from a folder, no DLLs or packages");
++  }
++  auto lite = LoadLiteXEX(config_dir / entry_config.file_path);
++  if (!lite) {
++    return Err<void>(ErrorCategory::kIO,
++                     std::format("Failed to load entrypoint XEX: {}", lite.error().message));
++  }
++  if (opts.reporter) {
++    BinaryIdentity info{};
++    info.name = std::filesystem::path(targeted[0].config.file_path).filename().string();
++    info.pe_time_date_stamp = lite->pe.time_date_stamp;
++    if (auto* exec = lite->image->GetOptHeader<kernel::XEXOptExecutionInfo>(
++            kernel::kXEXHeaderExecutionInfo)) {
++      info.title_id = exec->title_id;
++      info.media_id = exec->media_id;
++      auto version = exec->GetVersion();
++      info.version_major = version.major;
++      info.version_minor = version.minor;
++      info.version_build = version.build;
++      info.version_qfe = version.qfe;
++    }
++    opts.reporter->BinaryLoaded(info);
++  }
++  auto entry_view = lite->View();
++  if (tree_run) {
++    const auto digest = entry_view.GetSectionDigest();
++    if (std::ranges::all_of(digest, [](u8 byte) { return byte == 0; })) {
++      return Err<void>(ErrorCategory::kValidation,
++                       std::format("The binary of variant '{}' has no section digest, so the "
++                                   "variant cannot be selected at run time",
++                                   variant));
++    }
++    for (const auto& [seen_name, seen_digest] : tree_run->seen) {
++      if (seen_digest == digest) {
++        return Err<void>(ErrorCategory::kValidation,
++                         std::format("Variants '{}' and '{}' have the same section digest {}",
++                                     seen_name, variant, rex::ppc::FormatSectionDigest(digest)));
++      }
++    }
++    tree_run->digest = digest;
++  }
++  std::vector<BinaryView> dll_views;
++  std::vector<std::pair<u32, u32>> image_ranges;
++  image_ranges.emplace_back(entry_view.GetBaseAddress(), entry_view.GetImageSize());
++#endif
+   const auto outside = manifest_.shared.ListEntriesOutside(image_ranges);
+   if (!outside.empty()) {
+     std::string list;
+diff --git a/src/kernel/export.cpp b/src/kernel/export.cpp
+index fbe46701..d9ad87d1 100644
+--- a/src/kernel/export.cpp
++++ b/src/kernel/export.cpp
+@@ -22,10 +22,18 @@ void
+ #undef REX_EXPORT_ROW_kFunction
+ #undef REX_EXPORT_ROW_kVariable
+ 
++#ifdef REX_CODEGEN_LITE
++// The light recompiler has the names and types, not the kernel functions.
++#define REX_EXPORT_ROW_kFunction(ordinal, text, symbol) \
++  ExportEntry {                                         \
++    (ordinal), ExportType::kFunction, (text), nullptr   \
++  }
++#else
+ #define REX_EXPORT_ROW_kFunction(ordinal, text, symbol) \
+   ExportEntry {                                         \
+     (ordinal), ExportType::kFunction, (text), &(symbol) \
+   }
++#endif
+ /**
+  * Builds the table entry of a variable export, which has no function pointer.
+  *
+diff --git a/src/kernel/xam/export.cpp b/src/kernel/xam/export.cpp
+index 54d101ce..aecbd4b2 100644
+--- a/src/kernel/xam/export.cpp
++++ b/src/kernel/xam/export.cpp
+@@ -18,10 +18,18 @@ void
+ #undef REX_EXPORT_ROW_kFunction
+ #undef REX_EXPORT_ROW_kVariable
+ 
++#ifdef REX_CODEGEN_LITE
++// The light recompiler has the names and types, not the kernel functions.
++#define REX_EXPORT_ROW_kFunction(ordinal, text, symbol) \
++  ExportEntry {                                         \
++    (ordinal), ExportType::kFunction, (text), nullptr   \
++  }
++#else
+ #define REX_EXPORT_ROW_kFunction(ordinal, text, symbol) \
+   ExportEntry {                                         \
+     (ordinal), ExportType::kFunction, (text), &(symbol) \
+   }
++#endif
+ /** Builds the entry of a variable export, which has no function pointer. */
+ #define REX_EXPORT_ROW_kVariable(ordinal, text, symbol) \
+   ExportEntry {                                         \
