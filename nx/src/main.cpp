@@ -55,6 +55,10 @@ int main(int argc, char** argv) {
                     "default.xex is directly in that folder.");
     std::freopen(FOLDER "/output.log", "w", stderr); // what the runtime prints before its log file is open
     std::setvbuf(stderr, nullptr, _IONBF, 0);
+    u64 cores = 0;
+    svcGetInfo(&cores, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0);
+    std::fprintf(stderr, "Cores this process may use: %#llx%s\n", static_cast<unsigned long long>(cores),
+                 cores & 8 ? " (the fourth too: the sound goes there)" : "");
     nx::StartLoadingScreen();
     dkvk::Setup({
         .shader_file = FOLDER "/shaders.bin",

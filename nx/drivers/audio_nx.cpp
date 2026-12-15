@@ -56,6 +56,11 @@ public:
             audoutStopAudioOut();
             return rex::Err<u32>(ErrorCategory::kPlatform, "no thread for the sound");
         }
+        // Started so that the fourth core is ours (a forwarder whose NPDM allows it): the sound goes there, out of the
+        // game's way. Otherwise it shares the three cores like every other thread.
+        u64 cores = 0;
+        if (R_SUCCEEDED(svcGetInfo(&cores, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0)) && (cores & 8))
+            thread_->SetAffinityMask(8);
         return kChannels;
     }
 
