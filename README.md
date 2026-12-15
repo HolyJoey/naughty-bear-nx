@@ -63,7 +63,18 @@ instead of by place. The settings are saved in `naughtybear.toml` next to the ga
 
 ## Building
 
-Only for developers for now, on 64-bit Linux. You need git, CMake 3.25 or newer, Ninja, Clang and lld 21, Podman, Meson,
+### For players
+
+The release zip has `build_pack.bat` (Windows) and `build_pack.sh` (Linux, macOS on Apple Silicon, Steam Deck). Give it
+your copy of the game; it checks that it is the supported one, recompiles it, compiles it for the Switch and puts the
+`switch` folder for the SD card next to the script. It needs Python 3. The first time it downloads Clang 21.1.8 from
+the LLVM project (about 2 GB) and the recompiler from rexglue's releases (about 120 MB). At the end it prints the NRO's
+sha256, to compare in bug reports. The code is in `tools/builder/`; `make_kit.py` and `make_release.py` make the
+release from a developer build.
+
+### For developers
+
+Only on 64-bit Linux for now. You need git, CMake 3.25 or newer, Ninja, Clang and lld 21, Podman, Meson,
 bison, flex and Python's Mako. Everything that is downloaded or made goes into `work/`, which git ignores.
 
 1. `tools/setup_sdk.sh` gets the recompiler and builds it.
@@ -89,7 +100,7 @@ These steps haven't been run from start to finish on a clean computer yet.
 | `nx/dkvk/` | The graphics: the part of Vulkan the game's renderer uses, on top of deko3d |
 | `nx/tests/` | Tests that run the Switch code on a PC |
 | `pc/` | The PC build, to compare with |
-| `tools/` | Setup scripts |
+| `tools/` | Setup scripts; `tools/builder/` makes the Switch files from a player's copy |
 
 ## Credits
 
