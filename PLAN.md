@@ -141,9 +141,12 @@ The plan this started from:
     libraries, the headers the game's code includes, the recompiler, a linker script for lld. No game content in it.
   - Linking with lld instead of devkitA64's linker works (libnx's script needs a TLS segment), but is not tried on a
     Switch yet.
-  - Still to do: recompiler builds for Windows and macOS (release builds on GitHub), the release zip, shaders and the
+  - Still to do: recompiler builds for Windows and macOS (release builds on GitHub), shaders and the
     loading picture from the player's copy. libstdc++ and libgcc in the kit are GPL with the runtime exception: the
     release has to say where their source is (devkitPro's GCC).
+  - Website look (2026-12-15): three mockups in `site/mockups/` (felt, bedtime story, naughty night); Joey picked
+    **felt**: stitched patches on a paper sky, like the game's menus. `site/index.html` is the page in that look; it
+    only shows its steps (`?state=0..3`) until the in-browser build is wired in.
 - A forwarder with a 39-bit address space and full memory as the recommended way to start it. Starting the homebrew menu
   through a 39-bit game works too. An album start or a title with a smaller address space can't run it: the guest
   memory needs 4.5 GB of addresses in one piece.
