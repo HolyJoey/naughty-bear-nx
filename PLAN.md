@@ -183,7 +183,7 @@ The plan this started from:
   - The page works (2026-12-15), tested in headless Chromium by clicking through it (`tools/web/ui-test.mjs`): pick
     the GoD folder, check, build, save. Downloads 51 MB (kit 28, Clang and lld 22, recompiler 1; `make_web_kit.py`
     puts it in `work/site-dist`). 7 to 8 minutes with 6 workers on this laptop, the browser at most 4.3 GB. The NRO
-    has the same sha256 as the scripts' (`0e8c7596...`). The zip (stored, 876 MB) has the NRO and every game file
+    has the same sha256 as the scripts' (`0e8c7596...` then; `75bd0181...` with the new port menu, checked again). The zip (stored, 876 MB) has the NRO and every game file
     the same as rexglue's unpack, without `$SystemUpdate`. Saving to a folder writes with the File System Access API
     (Chrome, Edge); tested into the browser's private storage, since no picker can be clicked headless.
   - Firefox 153 (headless, `tools/web/firefox-test.mjs`): the same NRO, 9.5 minutes with 6 workers. It has no folder
