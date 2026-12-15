@@ -58,8 +58,11 @@ Buttons work by their place on the controller, so the Switch's **B** is the Xbox
 
 The game still shows the Xbox buttons on screen.
 
-Press **both sticks** in to open the port's menu: a frame rate counter, rumble on or off, and buttons by letter (A is A)
-instead of by place. The settings are saved in `naughtybear.toml` next to the game.
+Press **both sticks** in to open the port's menu: a frame rate counter, a 30 fps lock (on at first; off, the game runs
+as fast as the Switch allows, up to 60), rumble on or off, buttons by letter (A is A)
+instead of by place, and the Xbox LIVE messages. These are hidden at first: the port has no Xbox LIVE, so "Not connected
+to Xbox LIVE" and the prompt to sign in before each episode are left out. The settings are saved in `naughtybear.toml`
+next to the game.
 
 ## Building
 

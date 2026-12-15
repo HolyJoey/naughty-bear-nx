@@ -37,6 +37,7 @@ class PortSettings final : public rex::SettingOwner {
 public:
     PortSettings() : SettingOwner("port") {}
     REX_SETTING(bool, show_fps, false, "Show the FPS counter in the top corner");
+    REX_SETTING(bool, hide_live, true, "Hide the game's \"Not connected to Xbox LIVE\" texts (from the next start) and answer its prompt to sign in to Xbox LIVE");
     REX_SETTING(bool, nintendo_layout, false,
                 "A and B by their letters. Off: by their places, the bottom button being the 360's A");
 };
@@ -237,6 +238,14 @@ void Save() {
         REXLOG_INFO("Port menu: settings saved in {}", file.string());
 }
 
+// The game shows a picture every other vblank, 30 a second, when the runtime gives it vblanks at the screen's pace
+// (gpu.vsync). Without them it shows pictures as fast as it can, at most 60 a second on the Switch's screen.
+bool FpsLock() {
+    if (!g_settings) return true;
+    auto setting = g_settings->Find("gpu.vsync");
+    return !setting || (*setting)->GetText() == "true";
+}
+
 bool Rumble() {
     if (!g_settings) return true;
     auto setting = g_settings->Find("hid.vibration");
@@ -262,7 +271,7 @@ public:
             repeat_at_ = tick + std::chrono::milliseconds(250);
         }
 
-        static constexpr int kItems = 4;
+        static constexpr int kItems = 6;
         if (up) selected_ = (selected_ + kItems - 1) % kItems;
         if (down) selected_ = (selected_ + 1) % kItems;
         const bool change = pressed & (kPadB | kPadDPadLeft | kPadDPadRight);
@@ -274,16 +283,22 @@ public:
                 ShowFps(g_port.show_fps.Get());
                 break;
             case 1:
-                if (g_settings) (void)g_settings->SetText("hid.vibration", Rumble() ? "false" : "true");
+                if (g_settings) (void)g_settings->SetText("gpu.vsync", FpsLock() ? "false" : "true");
                 break;
             case 2:
-                (void)g_port.nintendo_layout.Set(!g_port.nintendo_layout.Get());
+                if (g_settings) (void)g_settings->SetText("hid.vibration", Rumble() ? "false" : "true");
                 break;
             case 3:
+                (void)g_port.nintendo_layout.Set(!g_port.nintendo_layout.Get());
+                break;
+            case 4:
+                (void)g_port.hide_live.Set(!g_port.hide_live.Get());
+                break;
+            case 5:
                 close = (pressed & kPadB) != 0;
                 break;
             }
-            changed_ |= selected_ != 3;
+            changed_ |= selected_ != 5;
         }
 
         LoadFonts();
@@ -304,7 +319,7 @@ public:
         c.list->AddRectFilled(view->Pos, ImVec2(view->Pos.x + view->Size.x, view->Pos.y + view->Size.y), Rgba(20, 30, 50, 115));
 
         // The red patch, like the game's pause menu
-        c.Patch(270, 150, 740, 400, 30, Rgba(229, 88, 78), Rgba(255, 255, 255, 205));
+        c.Patch(270, 150, 740, 470, 30, Rgba(229, 88, 78), Rgba(255, 255, 255, 205));
         // Its title on a yellow patch, a little askew
         const int first = c.list->VtxBuffer.Size;
         c.Patch(300, 96, 340, 92, 28, Rgba(245, 220, 110), Rgba(255, 255, 255, 205));
@@ -320,18 +335,22 @@ public:
         const ImU32 on = Rgba(92, 174, 60), off = Rgba(0, 0, 0, 64), text = Rgba(58, 127, 184);
         const Row rows[] = {
             {"FPS counter", g_port.show_fps.Get() ? "On" : "Off", g_port.show_fps.Get() ? on : off},
+            {"30 fps lock", FpsLock() ? "On" : "Off", FpsLock() ? on : off},
             {"Rumble", Rumble() ? "On" : "Off", Rumble() ? on : off},
             {"Buttons", g_port.nintendo_layout.Get() ? "By letter" : "By place, like the 360", text},
+            {"Xbox LIVE messages", g_port.hide_live.Get() ? "Hidden" : "Shown", g_port.hide_live.Get() ? on : off},
             {"Back to the game", nullptr, 0},
         };
         static const char* const kHelp[] = {
             "Shows the frame rate in the top corner.",
+            "On: 30 frames a second, as on the 360. Off: as many as the Switch can make, up to 60.",
             "Turns the controller's rumble on or off.",
             "By place: the button where the 360 had A does A. By letter: the button marked A does A.",
+            "Hides \"Not connected to Xbox LIVE\" and skips the sign-in prompt: the port has no Xbox LIVE. The texts change after a restart.",
             "Closes this menu.",
         };
-        for (int i = 0; i < 4; i++) {
-            const float y = 216 + i * 57;
+        for (int i = 0; i < 6; i++) {
+            const float y = 212 + i * 52;
             const bool sel = i == selected_;
             if (sel) c.Rect(314, y, 652, 50, 16, Rgba(0, 0, 0, 36));
             float x = 334;
@@ -348,10 +367,10 @@ public:
                 c.Text(g_text_font, 21, 948 - w + 16, y + 9 + (33 - m.y) / 2, Rgba(255, 255, 255), rows[i].value);
             }
         }
-        c.Text(g_text_font, 20, 334, 458, Rgba(255, 233, 227), kHelp[selected_], 612);
+        c.Text(g_text_font, 20, 334, 530, Rgba(255, 233, 227), kHelp[selected_], 612);
 
         // What the buttons do, as the game's prompts
-        const float hint = 591; // the middle of the line
+        const float hint = 660; // the middle of the line
         const float hint_h = c.Measure(g_text_font, 24, "Change").y;
         const float change_w = c.Measure(g_text_font, 24, "Change").x, back_w = c.Measure(g_text_font, 24, "Back").x;
         float hx = 1000 - (change_w + 8 + 30 + 24 + back_w + 8 + 30);
@@ -442,6 +461,78 @@ bool OnButtons(uint16_t buttons) {
     return g_open || g_hold;
 }
 
+// ---- The Xbox LIVE messages. The game's texts are UTF-16 (big-endian) in its packages; the port has no Xbox LIVE, so
+// these only tell the player what they can't change.
+
+namespace {
+
+struct LiveText {
+    const char* text;
+    std::array<uint8_t, 256> bytes; // UTF-16BE
+    size_t length;
+};
+
+LiveText MakeLiveText(const char* text) {
+    LiveText t{text, {}, 0};
+    for (const char* c = text; *c; c++) {
+        t.bytes[t.length++] = 0;
+        t.bytes[t.length++] = static_cast<uint8_t>(*c);
+    }
+    return t;
+}
+
+const LiveText kLiveTexts[] = {
+    MakeLiveText("Not connected to Xbox LIVE"),
+    MakeLiveText("You must be signed in to Xbox LIVE if you want your score to be saved to the leaderboards."),
+};
+
+} // namespace
+
+void OnUnpacked(uint8_t* data, uint32_t size, uint32_t before) {
+    const uint8_t* lo = data - std::min<uint32_t>(before, 256);
+    const uint8_t* hi = data + size;
+    for (const LiveText& t : kLiveTexts) {
+        // From a little before the piece, for a text split between two pieces
+        uint8_t* from = const_cast<uint8_t*>(lo);
+        while (true) {
+            uint8_t* found = std::search(from, data + size, t.bytes.data(), t.bytes.data() + t.length);
+            if (found == data + size) break;
+            if (!g_port.hide_live.Get()) return;
+            for (size_t i = 0; i < t.length; i += 2) { // spaces: every length and place in the table stays the same
+                found[i] = 0;
+                found[i + 1] = ' ';
+            }
+            REXLOG_INFO("Port: hid \"{}\"", t.text);
+            from = found + t.length;
+        }
+    }
+}
+
+// The key of the prompt "You must be signed in to Xbox LIVE if you want your score to be saved to the leaderboards.", shown
+// before each episode to a player signed in on the console only. It has one answer, OK.
+constexpr char kLivePrompt[] = "$$sharedmenu_trc_leaderboards_disclaimer";
+std::atomic<uint64_t> g_live_prompt_at{0}; // when it came up (Now), until it is answered
+
+void OnTextKey(const uint8_t* text) {
+    if (text[0] != 0 || text[1] != '$' || !g_port.hide_live.Get()) return;
+    for (size_t i = 0; i < sizeof kLivePrompt; i++) // the terminating zero too
+        if (text[2 * i] != 0 || text[2 * i + 1] != static_cast<uint8_t>(kLivePrompt[i])) return;
+    g_live_prompt_at = Now();
+    REXLOG_INFO("Port: answering the Xbox LIVE prompt");
+}
+
+void OnPromptClosed() {
+    g_live_prompt_at = 0;
+}
+
+uint16_t AnswerPrompt() {
+    // Pressed and let go in turn, a tenth of a second each (the game reads the pad many times a frame), until the game
+    // takes the prompt away; at most 3 seconds, for a prompt that somehow stays.
+    const uint64_t now = Now(), seen = g_live_prompt_at.load();
+    if (g_open || !seen || now - seen > 3'000'000'000) return 0;
+    return (now / 100'000'000) % 2 ? kPadA : 0;
+}
+
 bool NintendoLayout() {
     return g_port.nintendo_layout.Get();
 }
@@ -450,4 +541,20 @@ bool NintendoLayout() {
 
 extern "C" bool nxMenuFilter(uint16_t buttons) {
     return nx::menu::OnButtons(buttons);
+}
+
+extern "C" uint16_t nxAnswerPrompt() {
+    return nx::menu::AnswerPrompt();
+}
+
+extern "C" void nxOnUnpacked(uint8_t* data, uint32_t size, uint32_t before) {
+    nx::menu::OnUnpacked(data, size, before);
+}
+
+extern "C" void nxOnTextKey(const uint8_t* text) {
+    nx::menu::OnTextKey(text);
+}
+
+extern "C" void nxOnPromptClosed() {
+    nx::menu::OnPromptClosed();
 }

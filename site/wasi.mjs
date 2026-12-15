@@ -13,7 +13,9 @@ class Dir {
   constructor() { this.entries = new Map(); this.ino = nextIno++; this.mtime = now(); }
 }
 class File {
-  constructor(data = new Uint8Array(0)) { this.data = data; this.size = data.length; this.ino = nextIno++; this.mtime = now(); }
+  // A file put in from outside (the kit, the game) has a fixed time: each worker loads its own copy, and Clang's
+  // precompiled header checks its headers' times. Writing to a file gives it the time of the write.
+  constructor(data = new Uint8Array(0)) { this.data = data; this.size = data.length; this.ino = nextIno++; this.mtime = LOADED; }
   bytes() { return this.data.subarray(0, this.size); }
   reserve(size) {
     if (size <= this.data.length) return;
@@ -24,6 +26,7 @@ class File {
 }
 let nextIno = 1;
 const now = () => BigInt(Date.now()) * 1000000n;
+const LOADED = 1577836800n * 1000000000n; // 2020-01-01
 
 export class MemFS {
   constructor() { this.root = new Dir(); }
@@ -302,7 +305,7 @@ export function runWasi(module, { args, env = {}, fs, stdout = () => {}, stderr 
       let node = found;
       if (!node) {
         if (!(oflags & 1)) return E.NOENT;
-        node = new File(); parent.entries.set(name, node);
+        node = new File(); node.mtime = now(); parent.entries.set(name, node);
       } else if (oflags & 4) return E.EXIST;
       if ((oflags & 2) && !(node instanceof Dir)) return E.NOTDIR;
       if ((oflags & 8) && node instanceof File) { node.size = 0; node.mtime = now(); }

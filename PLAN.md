@@ -137,12 +137,25 @@ The plan this started from:
   - Its look (2026-12-15), picked from three mockups: a red felt patch with stitched edges and a yellow "Port options"
     tab, like the game's pause menu; the FPS counter is a small green patch in the top right corner. Drawn with ImGui's
     shapes and two fonts built into the program (Chewy and Nunito ExtraBold Italic, latin only, `nx/src/fonts/`).
-  - Next for the menu: a "Hide Xbox LIVE messages" toggle, on by default, for the "Not connected to Xbox LIVE" text in
-    levels and menus and the sign-in popup. Planned by catching the game's lookup of those strings, not by faking a
-    sign-in (that would make the game try the leaderboards). First look (2026-12-15): the texts are not plain in the game
-    files (the `.lu` packages are compressed); once loaded they are in memory as a UTF-16 big-endian string table, both
-    "Not connected to Xbox LIVE" and "You must be signed in to Xbox LIVE if you want your score to be saved to the
-    leaderboards." Next: find the function that loads that table or looks strings up in it, and the popup's trigger.
+  - "Xbox LIVE messages: Hidden / Shown" (2026-12-15), on (hidden) by default. The port has no Xbox LIVE, so these
+    only told the player what they can't change. Done without faking a sign-in: tried, telling the scripts player 1
+    is on Xbox LIVE made the game read Live friends and stats and crash.
+    - The texts: the game's packages are unpacked by `sub_82B63988`; the port looks at each piece and turns "Not
+      connected to Xbox LIVE" and the leaderboards prompt's text into spaces (UTF-16 big-endian, same length, so the
+      string table stays as it was). Gone from the score in levels and from High Scores on Episode Select. Takes effect
+      at the next start, since the packages are unpacked once.
+    - The prompt "You must be signed in to Xbox LIVE if you want your score to be saved to the leaderboards." before
+      each episode: its key `$$sharedmenu_trc_leaderboards_disclaimer` goes through the game's text lookup
+      (`sub_829DF6C0`) when it comes up; the port then presses A for player 1 (a tenth of a second down, one up) until
+      the scripts' `PopUserPrompt` (`sub_8259BD38`) runs, 3 seconds at most. Its only answer is OK. On the PC it is gone
+      after about 0.15 s, and Episode Select stays where it was. Works at once when switched.
+    - Checked on the PC both ways: on, no prompt and no texts, Episode 1 starts as before; off, both as in the game.
+  - "30 fps lock" (2026-12-15), on by default: the runtime's `gpu.vsync`. With vblanks at the screen's pace the game
+    shows a picture every other one, 30 a second, as on the 360; without them as many as it can (the Switch's
+    swapchain still waits for the screen, so at most 60). Switches at once. The game keeps its speed unlocked: it times
+    itself by the clock (`mftb`, the performance counter), and in the first cutscene, timed by its subtitles, the same
+    lines came 7.4 to 7.7 s apart in a locked and an unlocked run over 45 s (the unlocked one loaded faster), with no
+    drift. On the PC the title screen runs at 400 fps unlocked. Switch frame rates: not measured yet.
   - HOME and sleep: the system stops the whole process. The game's clock leaves that time out, so level timers don't
     run on meanwhile. The log says how much was left out.
 
@@ -186,9 +199,12 @@ The plan this started from:
   - The page works (2026-12-15), tested in headless Chromium by clicking through it (`tools/web/ui-test.mjs`): pick
     the GoD folder, check, build, save. Downloads 51 MB (kit 28, Clang and lld 22, recompiler 1; `make_web_kit.py`
     puts it in `work/site-dist`). 7 to 8 minutes with 6 workers on this laptop, the browser at most 4.3 GB. The NRO
-    has the same sha256 as the scripts' (`0e8c7596...` then; `75bd0181...` with the new port menu, checked again). The zip (stored, 876 MB) has the NRO and every game file
+    has the same sha256 as the scripts' (`0e8c7596...` then; `75bd0181...` with the new port menu, `5ae2413f...` with the Xbox LIVE setting and the 30 fps lock, checked again). The zip (stored, 876 MB) has the NRO and every game file
     the same as rexglue's unpack, without `$SystemUpdate`. Saving to a folder writes with the File System Access API
     (Chrome, Edge); tested into the browser's private storage, since no picker can be clicked headless.
+    Fixed then: the page's file system gave each file the time it was loaded, and each worker loads its own copy of the
+    kit, so a worker that loaded it a second later found the precompiled header out of date. Loaded files have one fixed
+    time now; written ones the time of writing.
   - Firefox 153 (headless, `tools/web/firefox-test.mjs`): the same NRO, 9.5 minutes with 6 workers. It has no folder
     saving, so it gets the zip. Saving to a folder in Chromium: all 5,590 files, the byte count exact.
   - Still open for the website: Safari not tried, a disc image (.iso) as input, the real hosting (GitHub Pages when the repo is

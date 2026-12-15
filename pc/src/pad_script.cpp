@@ -143,6 +143,7 @@ REX_EXTERN(__imp__sub_830B3EF0);
 
 // The Switch program's menu, in its PC build: it sees the buttons first, and while it has them the game gets none
 extern "C" __attribute__((weak)) bool nxMenuFilter(u16 buttons);
+extern "C" __attribute__((weak)) u16 nxAnswerPrompt();
 
 // XInputGetState(user, XINPUT_STATE*): every controller read in the game goes through here
 REX_HOOK_RAW(sub_830B3EF0) {
@@ -156,6 +157,7 @@ REX_HOOK_RAW(sub_830B3EF0) {
     u32 packet = 0;
     Pad pad = script->Poll(packet);
     if (nxMenuFilter && nxMenuFilter(pad.buttons)) pad = {};
+    if (nxAnswerPrompt) pad.buttons = static_cast<u16>(pad.buttons | nxAnswerPrompt());
     REX_STORE_U32(state, packet);
     REX_STORE_U16(state + 4, pad.buttons);
     REX_STORE_U8(state + 6, pad.triggers[0]);

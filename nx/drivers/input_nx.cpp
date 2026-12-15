@@ -185,6 +185,7 @@ private:
         }
         // The port's menu: its buttons, and while it is open the game gets none
         if (&player == &players_[0] && menu::OnButtons(state.buttons)) state = XboxPad{};
+        if (&player == &players_[0]) state.buttons = static_cast<u16>(state.buttons | menu::AnswerPrompt());
         player.presses = static_cast<u16>(player.presses | (state.buttons & ~player.state.buttons));
         player.state = state;
     }
