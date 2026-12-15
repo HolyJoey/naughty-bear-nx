@@ -32,7 +32,7 @@ other copy.
      Windows:                   drag the file onto build_pack.bat, or run: build_pack.bat "C:\\path\\to\\Naughty Bear.iso"
      Linux, macOS, Steam Deck:  sh build_pack.sh "/path/to/Naughty Bear.iso"
    It needs Python 3 and a 64-bit PC or Steam Deck, or an Apple Silicon Mac (Intel Macs are not supported). The
-   first build downloads Clang (LLVM, about 1 GB) and the recompiler (rexglue, about 120 MB), once. It takes 5 to 30
+   first build downloads Clang (LLVM, about 2 GB) and the recompiler (rexglue, about 120 MB), once. It takes 5 to 30
    minutes, depending on the computer.
 2. Copy the "switch" folder that appears here to the root of your SD card.
 3. On the Switch, start it in one of these ways (it needs a game's full memory):

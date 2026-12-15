@@ -172,7 +172,7 @@ def download_llvm(kit, wanted):
         fail(f"no LLVM download known for {system} {arch}; install Clang {wanted} and pass --clang")
     url = f"https://github.com/llvm/llvm-project/releases/download/llvmorg-{LLVM_VERSION}/{name}"
     archive = kit / name
-    say(f"Downloading Clang {LLVM_VERSION} from the LLVM project, once (about 1 GB)...")
+    say(f"Downloading Clang {LLVM_VERSION} from the LLVM project, once (about 2 GB)...")
     download(url, archive)
     say("Unpacking Clang...")
     target = kit / "llvm"
@@ -242,7 +242,8 @@ def recompile(kit, game, build):
 
 
 def compile_all(kit, info, clang, project, build, jobs):
-    flags = [f.replace("{kit}", kit.as_posix()).replace("{game}", project.as_posix()) for f in info["flags"]]
+    # -nostdinc++: LLVM's own downloads bring libc++'s headers, which Clang would take before the kit's C++ library
+    flags = ["-nostdinc++"] + [f.replace("{kit}", kit.as_posix()).replace("{game}", project.as_posix()) for f in info["flags"]]
     objects = build / "objects"
     objects.mkdir(exist_ok=True)
     generated = project / "generated/default"
