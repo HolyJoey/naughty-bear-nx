@@ -71,26 +71,34 @@ def system_name():
 
 
 def clang_version(clang):
+    """The full version, such as 21.1.8, or None."""
     try:
         out = subprocess.run([clang, "-dumpversion"], capture_output=True, text=True, timeout=30).stdout
-        return int(out.strip().split(".")[0])
-    except (OSError, ValueError, subprocess.SubprocessError):
+        return out.strip() or None
+    except (OSError, subprocess.SubprocessError):
         return None
 
 
 def find_clang(kit, wanted, given):
+    """Clang LLVM_VERSION exactly, so that everyone's build gives the same program; or the one asked for."""
     exe = ".exe" if platform.system() == "Windows" else ""
+    if given:
+        version = clang_version(given)
+        if not version or version.split(".")[0] != str(wanted):
+            fail(f"{given} is not Clang {wanted}")
+        if version != LLVM_VERSION:
+            say(f"Note: Clang {version} instead of {LLVM_VERSION}: the program may differ a little from other people's.")
     candidates = [given] if given else []
-    candidates += [str(kit / "llvm/bin/clang++" ) + exe, f"clang++-{wanted}", "clang++"]
+    candidates += [str(kit / "llvm/bin/clang++") + exe, f"clang++-{wanted}", "clang++"]
     for clang in candidates:
-        if clang and clang_version(clang) == wanted:
+        if clang and (clang == given or clang_version(clang) == LLVM_VERSION):
             path = shutil.which(clang) or clang
             lld = pathlib.Path(path).with_name("ld.lld" + exe)
             for name in (str(lld), f"ld.lld-{wanted}", "ld.lld"):
                 if shutil.which(name) or pathlib.Path(name).exists():
                     return path, shutil.which(name) or name
     if given:
-        fail(f"{given} is not Clang {wanted} with ld.lld next to it")
+        fail(f"{given} has no ld.lld next to it")
     return download_llvm(kit, wanted)
 
 
@@ -343,6 +351,9 @@ def main():
         shutil.copytree(game, folder / "game", dirs_exist_ok=True, ignore=shutil.ignore_patterns("$SystemUpdate"))
     if not args.keep:
         shutil.rmtree(build, ignore_errors=True)
+    digest = hashlib.sha256((folder / "naughty-bear.nro").read_bytes()).hexdigest()
+    say(f"\nnaughty-bear.nro: sha256 {digest}")
+    say("(Handy for bug reports: the same copy of the game and the same release should give the same file.)")
     say(f"\nDone. Copy the \"switch\" folder in {args.out.resolve()} to the root of your SD card.")
 
 
