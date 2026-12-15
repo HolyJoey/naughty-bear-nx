@@ -283,7 +283,7 @@ extern Options g_options;
 
 /// For Options::capture_dir: what each descriptor id stands for, and what a picture being captured uses.
 void NoteTarget(Image* image);                  // drawn into
-void NoteDescriptors(const DescriptorSet& set);  // read from
+void NoteDescriptors(const DescriptorSet& set, const uint32_t* dynamic_offsets);  // read from, or stored to
 void RegisterImageId(uint32_t id, Image* image);
 void RegisterTexelId(uint32_t id, DkGpuAddr address, uint32_t size, VkFormat format);
 void ForgetId(uint32_t id);

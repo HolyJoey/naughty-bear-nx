@@ -290,7 +290,7 @@ void Save(const Image& image, uint64_t picture, int n) {
 
 /// Copies a texel buffer's bytes to a file.
 void SaveTexels(const Texel& t, uint64_t picture, int n) {
-  const uint32_t size = std::min<uint32_t>(t.size, 4u << 20);
+  const uint32_t size = std::min<uint32_t>(t.size, 12u << 20);
   Memory bytes, commands;
   if (CreateMemory(AlignUp(size, DK_MEMBLOCK_ALIGNMENT), DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached, bytes) ||
       CreateMemory(64 << 10, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached, commands)) {
@@ -362,13 +362,24 @@ void CaptureAfterPresent(Image* shown) {
 
 }  // namespace
 
-void NoteDescriptors(const DescriptorSet& set) {
+void NoteDescriptors(const DescriptorSet& set, const uint32_t* dynamic_offsets) {
   if (!g_capture.noting.load(std::memory_order_relaxed)) {
     return;
   }
   std::lock_guard lock(g_capture.mutex);
   for (const SetLayout::Binding& b : set.layout->bindings) {
-    for (uint32_t i = 0; i < b.count; ++i) {
+    const bool storage = b.type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER || b.type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC;
+    for (uint32_t i = 0; storage && i < b.count; ++i) {
+      // Storage buffers of up to 12 MB (the EDRAM's is 10): what resolves read and write
+      const Descriptor& d = set.descriptors[b.first + i];
+      const DkGpuAddr address = d.address + (b.type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC ? dynamic_offsets[b.dynamic + i] : 0);
+      const Texel t{address, d.size, VK_FORMAT_UNDEFINED};
+      if (d.address && d.size <= (12u << 20) && g_capture.texels.size() < 16 &&
+          std::find(g_capture.texels.begin(), g_capture.texels.end(), t) == g_capture.texels.end()) {
+        g_capture.texels.push_back(t);
+      }
+    }
+    for (uint32_t i = 0; !storage && i < b.count; ++i) {
       const uint32_t id = set.descriptors[b.first + i].image;
       if (!id) {
         continue;
