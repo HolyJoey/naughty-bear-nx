@@ -140,6 +140,13 @@ The plan this started from:
   - Still to test: whether a WebAssembly Clang can make ARM64 code (the ready-made package may only make WebAssembly, then
     we build our own), and how much slower it is. The recompiler needs a WebAssembly build too, without its 4.5 GB mapping.
   - The website can leave out the shaders at first: the Switch makes missing ones itself, with short hitches.
+  - Tested (2026-12-15): YoWASP's ready-made Clang only makes WebAssembly. Built our own from their recipe with the
+    AArch64 target (`tools/web/build-clang.sh`, about an hour here): one 70 MB `llvm` WebAssembly file with Clang and
+    lld. Run under Node's WASI (`tools/web/wasm-cc.mjs`) with the builder's flags, it gives the same machine code as
+    native Clang 21 for `hooks.cpp` and two of the game's generated files (6.5 s a file against 3 s, about 570 MB at
+    most), and its lld links the whole program to the same NRO bytes in about a second (about 500 MB). So compiling
+    and linking in the browser works. Still open for the website: the recompiler and the unpacking in WebAssembly,
+    running it in a browser (Web Workers, a file system for the kit), and pinning both sides to one LLVM version.
   - The scripts use the same steps with a normal Clang, so they come first.
   - Started (2026-12-15), in `tools/builder/`: one Python program (`build_pack.py`) for every system, with
     `build_pack.sh` and `build_pack.bat` around it. It unpacks the game, recompiles it, compiles it with Clang 21 (from
