@@ -19,6 +19,7 @@ its own license, whose text is in this folder.
 | spdlog | The log | MIT | `spdlog.txt` |
 | xxHash | Hashes | BSD-2-Clause | `xxHash.txt` |
 | TLSF | A memory allocator of the runtime | BSD-3-Clause | `tlsf.txt` |
+| Chewy, Nunito (fonts) | The port menu's lettering | Apache-2.0 (Chewy), SIL Open Font License 1.1 (Nunito) | `nx/src/fonts/` |
 | excrypt | The 360's crypto, to read the game's files | BSD-3-Clause | `excrypt.txt` |
 | toml++ | The settings file | MIT | `tomlplusplus.txt` |
 | SIMDe | The 360's vector instructions on ARM | MIT | `simde.txt` |

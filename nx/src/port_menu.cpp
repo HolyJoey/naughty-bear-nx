@@ -14,7 +14,10 @@
 
 #include <array>
 #include <atomic>
+#include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <cstdio>
 #include <memory>
 #include <string>
 
@@ -33,7 +36,7 @@ namespace {
 class PortSettings final : public rex::SettingOwner {
 public:
     PortSettings() : SettingOwner("port") {}
-    REX_SETTING(bool, show_fps, false, "Show the frame rate in a corner");
+    REX_SETTING(bool, show_fps, false, "Show the FPS counter in the top corner");
     REX_SETTING(bool, nintendo_layout, false,
                 "A and B by their letters. Off: by their places, the bottom button being the 360's A");
 };
@@ -57,6 +60,140 @@ void ShowFps(bool show) {
         Post([] { g_ui->ShowOverlay("port-fps", true); });
     else
         Post([] { g_ui->ShowOverlay("port-fps", false); });
+}
+
+// ---- The look: felt patches with stitched edges, like the game's own menus, drawn with shapes and our own fonts.
+// All sizes are for a 1280x720 screen and scaled to the real one.
+
+// Chewy (Apache-2.0) and Nunito ExtraBold Italic (OFL), latin only; their licenses are next to them in src/fonts.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wc23-extensions"
+alignas(4) unsigned char kChewy[] = {
+#embed "fonts/chewy.ttf"
+};
+alignas(4) unsigned char kNunito[] = {
+#embed "fonts/nunito-extrabold-italic.ttf"
+};
+#pragma clang diagnostic pop
+
+ImFont* g_title_font = nullptr;
+ImFont* g_text_font = nullptr;
+
+void LoadFonts() {
+    static bool loaded = false;
+    if (std::exchange(loaded, true)) return;
+    ImFontConfig config;
+    config.FontDataOwnedByAtlas = false;
+    ImFontAtlas* atlas = ImGui::GetIO().Fonts;
+    g_title_font = atlas->AddFontFromMemoryTTF(kChewy, sizeof(kChewy), 0.0f, &config);
+    g_text_font = atlas->AddFontFromMemoryTTF(kNunito, sizeof(kNunito), 0.0f, &config);
+    if (!g_title_font || !g_text_font) REXLOG_WARN("Port menu: its fonts could not be loaded, using the plain one");
+}
+
+constexpr ImU32 Rgba(int r, int g, int b, int a = 255) { return IM_COL32(r, g, b, a); }
+
+struct Canvas {
+    ImDrawList* list;
+    ImVec2 origin;
+    float scale;
+
+    ImVec2 P(float x, float y) const { return ImVec2(origin.x + x * scale, origin.y + y * scale); }
+    float S(float v) const { return v * scale; }
+
+    void Rect(float x, float y, float w, float h, float r, ImU32 col) const {
+        list->AddRectFilled(P(x, y), P(x + w, y + h), col, S(r));
+    }
+    void Outline(float x, float y, float w, float h, float r, ImU32 col, float thick) const {
+        list->AddRect(P(x, y), P(x + w, y + h), col, S(r), 0, S(thick));
+    }
+    // The stitches: a dashed line along a rounded rectangle
+    void Stitch(float x, float y, float w, float h, float r, ImU32 col) const {
+        list->PathClear();
+        list->PathRect(P(x, y), P(x + w, y + h), S(r));
+        ImVector<ImVec2> path = list->_Path;
+        list->PathClear();
+        if (path.Size < 2) return;
+        const ImVec2 start = path[0]; // a copy: push_back may move the storage it would read from
+        path.push_back(start);
+        const float dash = S(10), gap = S(7), thick = S(3);
+        const float period = dash + gap;
+        float walked = 0; // along the whole path
+        for (int i = 0; i + 1 < path.Size; i++) {
+            const ImVec2 a = path[i], b = path[i + 1];
+            const float length = std::hypot(b.x - a.x, b.y - a.y);
+            if (!(length > 0) || length > 1e5f) continue;
+            // The dashes that fall on this piece of the path, cut to it
+            const float from = walked, to = walked + length;
+            for (float d = std::floor(from / period) * period; d < to; d += period) {
+                const float s0 = std::max(d, from), s1 = std::min(d + dash, to);
+                if (s1 <= s0) continue;
+                const float t0 = (s0 - from) / length, t1 = (s1 - from) / length;
+                list->AddLine(ImVec2(a.x + (b.x - a.x) * t0, a.y + (b.y - a.y) * t0),
+                              ImVec2(a.x + (b.x - a.x) * t1, a.y + (b.y - a.y) * t1), col, thick);
+            }
+            walked = to;
+        }
+    }
+    void Patch(float x, float y, float w, float h, float r, ImU32 fill, ImU32 stitch, ImU32 edge = 0) const {
+        Rect(x, y + 6, w, h, r, Rgba(0, 0, 0, 46)); // its shadow
+        Rect(x, y, w, h, r, fill);
+        if (edge) Outline(x, y, w, h, r, edge, 3);
+        Stitch(x + 9, y + 9, w - 18, h - 18, r - 8, stitch);
+    }
+    void Star(float cx, float cy, float size, float degrees, ImU32 col) const {
+        static constexpr float kStar[10][2] = {{.50f, 0}, {.61f, .35f}, {.98f, .35f}, {.68f, .57f}, {.79f, .91f},
+                                               {.50f, .70f}, {.21f, .91f}, {.32f, .57f}, {.02f, .35f}, {.39f, .35f}};
+        const float a = degrees * 3.14159265f / 180, c = std::cos(a), s = std::sin(a);
+        ImVec2 points[10];
+        for (int i = 0; i < 10; i++) {
+            const float px = (kStar[i][0] - .5f) * size, py = (kStar[i][1] - .5f) * size;
+            points[i] = P(cx + px * c - py * s, cy + px * s + py * c);
+        }
+        list->AddConcavePolyFilled(points, 10, col);
+    }
+    // Sizes as a browser's font-size (the em); ImGui's size is the font's whole height, about 1.25 em for these fonts
+    static constexpr float kEm = 1.25f;
+    ImVec2 Measure(ImFont* font, float size, const char* text, float wrap = 0) const {
+        size *= kEm;
+        const ImVec2 m = (font ? font : ImGui::GetFont())->CalcTextSizeA(S(size), FLT_MAX, S(wrap), text);
+        return ImVec2(m.x / scale, m.y / scale);
+    }
+    void Text(ImFont* font, float size, float x, float y, ImU32 col, const char* text, float wrap = 0, bool shadow = false) const {
+        font = font ? font : ImGui::GetFont();
+        size *= kEm;
+        if (shadow) list->AddText(font, S(size), P(x, y + 2), Rgba(0, 0, 0, 60), text, nullptr, S(wrap));
+        list->AddText(font, S(size), P(x, y), col, text, nullptr, S(wrap));
+    }
+    // Turns what was drawn since `first` (a vertex index) around a point
+    void Turn(int first, float cx, float cy, float degrees) const {
+        const float a = degrees * 3.14159265f / 180, c = std::cos(a), s = std::sin(a);
+        const ImVec2 o = P(cx, cy);
+        for (int i = first; i < list->VtxBuffer.Size; i++) {
+            ImVec2& v = list->VtxBuffer[i].pos;
+            const float dx = v.x - o.x, dy = v.y - o.y;
+            v = ImVec2(o.x + dx * c - dy * s, o.y + dx * s + dy * c);
+        }
+    }
+    // A button as the game shows its prompts: a coloured ball with the letter
+    void Button(float cx, float cy, const char* letter, ImU32 col) const {
+        list->AddCircleFilled(P(cx, cy + 2), S(15), Rgba(0, 0, 0, 60));
+        list->AddCircleFilled(P(cx, cy), S(15), col);
+        const ImVec2 m = Measure(g_text_font, 19, letter);
+        Text(g_text_font, 19, cx - m.x / 2, cy - m.y / 2, Rgba(255, 255, 255), letter);
+    }
+};
+
+// A full-screen window without anything of its own, to draw on
+Canvas BeginCanvas(const char* name) {
+    const ImGuiViewport* view = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(view->Pos);
+    ImGui::SetNextWindowSize(view->Size);
+    ImGui::Begin(name, nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoInputs |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);
+    const float scale = std::min(view->Size.x / 1280.0f, view->Size.y / 720.0f);
+    const ImVec2 origin(view->Pos.x + (view->Size.x - 1280 * scale) / 2, view->Pos.y + (view->Size.y - 720 * scale) / 2);
+    return Canvas{ImGui::GetWindowDrawList(), origin, scale};
 }
 
 // The buttons, read on the UI thread. On the Switch straight from the controller, as the game may not ask for them while
@@ -149,27 +286,8 @@ public:
             changed_ |= selected_ != 3;
         }
 
-        const ImGuiViewport* view = ImGui::GetMainViewport();
-        const float scale = view->Size.y / 720.0f;
-        ImGui::SetNextWindowPos(ImVec2(view->Pos.x + view->Size.x / 2, view->Pos.y + view->Size.y / 2), ImGuiCond_Always,
-                                ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowSize(ImVec2(620 * scale, 0));
-        ImGui::SetNextWindowBgAlpha(0.92f);
-        ImGui::Begin("Naughty Bear port", nullptr,
-                     ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav);
-        ImGui::SetWindowFontScale(scale * 1.6f);
-        const std::string lines[kItems] = {
-            std::string("Frame rate counter: ") + (g_port.show_fps.Get() ? "On" : "Off"),
-            std::string("Rumble: ") + (Rumble() ? "On" : "Off"),
-            std::string("Buttons: ") + (g_port.nintendo_layout.Get() ? "by letter (A is A)" : "by place (like the 360)"),
-            "Back to the game",
-        };
-        for (int i = 0; i < kItems; i++) ImGui::Selectable(lines[i].c_str(), i == selected_);
-        ImGui::Separator();
-        ImGui::SetWindowFontScale(scale * 1.2f);
-        ImGui::TextDisabled("A: change   B: back   both sticks: open and close");
-        ImGui::End();
+        LoadFonts();
+        DrawMenu();
 
         if (close) {
             if (std::exchange(changed_, false)) Save();
@@ -178,6 +296,73 @@ public:
             Post([] { g_ui->ShowOverlay("port", false); });
         }
         return true;
+    }
+
+    void DrawMenu() const {
+        const Canvas c = BeginCanvas("##port");
+        const ImGuiViewport* view = ImGui::GetMainViewport();
+        c.list->AddRectFilled(view->Pos, ImVec2(view->Pos.x + view->Size.x, view->Pos.y + view->Size.y), Rgba(20, 30, 50, 115));
+
+        // The red patch, like the game's pause menu
+        c.Patch(270, 150, 740, 400, 30, Rgba(229, 88, 78), Rgba(255, 255, 255, 205));
+        // Its title on a yellow patch, a little askew
+        const int first = c.list->VtxBuffer.Size;
+        c.Patch(300, 96, 340, 92, 28, Rgba(245, 220, 110), Rgba(255, 255, 255, 205));
+        c.Text(g_title_font, 44, 334, 112, Rgba(44, 106, 160), "Port options");
+        c.Turn(first, 470, 142, -2);
+        c.Star(998, 156, 76, 14, Rgba(246, 196, 69));
+
+        struct Row {
+            const char* name;
+            const char* value;
+            ImU32 pill;
+        };
+        const ImU32 on = Rgba(92, 174, 60), off = Rgba(0, 0, 0, 64), text = Rgba(58, 127, 184);
+        const Row rows[] = {
+            {"FPS counter", g_port.show_fps.Get() ? "On" : "Off", g_port.show_fps.Get() ? on : off},
+            {"Rumble", Rumble() ? "On" : "Off", Rumble() ? on : off},
+            {"Buttons", g_port.nintendo_layout.Get() ? "By letter" : "By place, like the 360", text},
+            {"Back to the game", nullptr, 0},
+        };
+        static const char* const kHelp[] = {
+            "Shows the frame rate in the top corner.",
+            "Turns the controller's rumble on or off.",
+            "By place: the button where the 360 had A does A. By letter: the button marked A does A.",
+            "Closes this menu.",
+        };
+        for (int i = 0; i < 4; i++) {
+            const float y = 216 + i * 57;
+            const bool sel = i == selected_;
+            if (sel) c.Rect(314, y, 652, 50, 16, Rgba(0, 0, 0, 36));
+            float x = 334;
+            if (sel) {
+                c.Star(348, y + 24, 26, 0, Rgba(255, 224, 102));
+                x += 30;
+            }
+            const float name_h = c.Measure(g_text_font, 27, rows[i].name).y;
+            c.Text(g_text_font, 27, x, y + (50 - name_h) / 2, sel ? Rgba(255, 224, 102) : Rgba(255, 255, 255), rows[i].name, 0, true);
+            if (rows[i].value) {
+                const ImVec2 m = c.Measure(g_text_font, 21, rows[i].value);
+                const float w = m.x + 32;
+                c.Rect(948 - w, y + 9, w, 33, 16.5f, rows[i].pill);
+                c.Text(g_text_font, 21, 948 - w + 16, y + 9 + (33 - m.y) / 2, Rgba(255, 255, 255), rows[i].value);
+            }
+        }
+        c.Text(g_text_font, 20, 334, 458, Rgba(255, 233, 227), kHelp[selected_], 612);
+
+        // What the buttons do, as the game's prompts
+        const float hint = 591; // the middle of the line
+        const float hint_h = c.Measure(g_text_font, 24, "Change").y;
+        const float change_w = c.Measure(g_text_font, 24, "Change").x, back_w = c.Measure(g_text_font, 24, "Back").x;
+        float hx = 1000 - (change_w + 8 + 30 + 24 + back_w + 8 + 30);
+        c.Text(g_text_font, 24, hx, hint - hint_h / 2, Rgba(255, 255, 255), "Change", 0, true);
+        hx += change_w + 8;
+        c.Button(hx + 15, hint, "A", Rgba(76, 175, 58));
+        hx += 30 + 24;
+        c.Text(g_text_font, 24, hx, hint - hint_h / 2, Rgba(255, 255, 255), "Back", 0, true);
+        hx += back_w + 8;
+        c.Button(hx + 15, hint, "B", Rgba(217, 58, 43));
+        ImGui::End();
     }
 
     // The game's input is held back where it comes in (OnButtons), not by the runtime: closing a menu that blocks input
@@ -206,15 +391,14 @@ public:
             since_ = now;
             frames_ = frames;
         }
-        const ImGuiViewport* view = ImGui::GetMainViewport();
-        const float scale = view->Size.y / 720.0f;
-        ImGui::SetNextWindowPos(ImVec2(view->Pos.x + 8 * scale, view->Pos.y + 8 * scale));
-        ImGui::SetNextWindowBgAlpha(0.5f);
-        ImGui::Begin("##fps", nullptr,
-                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_AlwaysAutoResize |
-                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);
-        ImGui::SetWindowFontScale(scale * 1.4f);
-        ImGui::Text("%.0f fps", fps_);
+        LoadFonts();
+        char text[16];
+        std::snprintf(text, sizeof(text), "%.0f fps", fps_);
+        const Canvas c = BeginCanvas("##fps");
+        const float w = std::max(150.0f, c.Measure(g_title_font, 26, text).x + 60);
+        c.Patch(1252 - w, 22, w, 62, 20, Rgba(185, 220, 120), Rgba(0, 0, 0, 72), Rgba(134, 181, 76));
+        const ImVec2 m = c.Measure(g_title_font, 26, text);
+        c.Text(g_title_font, 26, 1252 - w + (w - m.x) / 2, 22 + (62 - m.y) / 2, Rgba(44, 93, 143), text);
         ImGui::End();
         return true;
     }

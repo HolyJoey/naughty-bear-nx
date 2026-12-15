@@ -132,8 +132,14 @@ The plan this started from:
 - Settings file (`naughtybear.toml`), button layout, a small menu (fps lock, resolution, debug overlay).
 - Pause on HOME and sleep.
 - Done on the PC (2026-12-15), not tried on a Switch:
-  - The port menu: both sticks pressed in. Frame rate counter, rumble on/off, buttons by place or by letter. Saved in
+  - The port menu: both sticks pressed in. FPS counter, rumble on/off, buttons by place or by letter. Saved in
     `naughtybear.toml`. The game gets no input while it is open, but keeps running.
+  - Its look (2026-12-15), picked from three mockups: a red felt patch with stitched edges and a yellow "Port options"
+    tab, like the game's pause menu; the FPS counter is a small green patch in the top right corner. Drawn with ImGui's
+    shapes and two fonts built into the program (Chewy and Nunito ExtraBold Italic, latin only, `nx/src/fonts/`).
+  - Next for the menu: a "Hide Xbox LIVE messages" toggle, on by default, for the "Not connected to Xbox LIVE" text in
+    levels and menus and the sign-in popup. Planned by catching the game's lookup of those strings, not by faking a
+    sign-in (that would make the game try the leaderboards).
   - HOME and sleep: the system stops the whole process. The game's clock leaves that time out, so level timers don't
     run on meanwhile. The log says how much was left out.
 
