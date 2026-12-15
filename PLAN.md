@@ -182,7 +182,10 @@ The plan this started from:
 
 - **Game:** Naughty Bear Gold Edition, title ID `464F07D8`, media ID `11D21D75`, version 0.0.0.2, built 2010-11-09,
   one disc. Source: a Games on Demand package, which `rexglue vfs dump` unpacks.
-- **Title update:** none in the package. Whether one was ever released is still to be checked.
+- **Title update:** none in the package; its program is version 0.0.0.2 (title ID 464F07D8). The original game got a
+  title update in August 2010 (free extra content); Gold Edition came out in 2011 with that and the three DLC episodes
+  built in. No later update for Gold Edition was found (2026-12-15), only buyers reporting its DLC achievements don't
+  unlock. The DLC episodes are in our files (`ep08` to `ep10` levels, `vo_nar_dlc_*` narration).
 - **Code:** one `Default.xex` (20 MB, encrypted, not compressed), no DLLs. 70,756 functions, 8.6 million lines of generated C++.
 - **Data:** 826 MB in 5,591 files. 997 `.lu` level and asset packs (502 MB, the game's own format), 4,423 `.xma` sounds
   (287 MB), 162 `.cu` text lists. Voices and text in English, French, German, Italian and Spanish.
