@@ -153,10 +153,16 @@ The plan this started from:
     depend on them. Single-threaded, with libc++ built for WebAssembly exceptions (wasi-sdk's has none). Result:
     4.5 MB of WebAssembly, all 457 generated files byte for byte the same as `rexglue codegen` (stamps too), 34 s
     under Node. Natively the same build is also identical, 15 s.
-  - Still open for the website: unpacking the GoD package in the page (rexglue's `vfs dump`: STFS/SVOD reading, or
-    our own in JavaScript), running both programs in a browser (a WASI shim, Web Workers, a file system in memory or
-    on OPFS), the kit download, and pinning both sides to one LLVM version (the browser Clang is 21.1.4, the
-    builder wants 21.1.8: check they make the same code, or rebuild the browser one from 21.1.8).
+  - Whole game through the browser compiler (2026-12-15, under Node): all 226 files compiled by the WebAssembly Clang
+    (LLVM 21.1.4) and linked by its lld give the same NRO program bytes as the builder with Clang 21.1.8. 16.5 min with
+    6 at a time on this laptop (12 threads, busy). So the browser Clang can stay at 21.1.4.
+  - In JavaScript for the page, each checked against the real thing: the Games on Demand reader (`site/god.mjs`, all
+    5,599 files the same as rexglue's unpack, 4 s), the WASI with files in memory (`site/wasi.mjs`, the recompiler
+    under it gives the same 457 files), the icon and NRO writer (`site/icon.mjs`, `site/nro.mjs`: the same bytes as
+    the Python builder; the whole NRO's sha256 matches). Local paths don't reach the generated code or the program,
+    so the page's own paths (/game, /kit) give the same NRO.
+  - Still open for the website: the steps put together in Web Workers, the kit as one download, saving the result
+    (a folder with the File System Access API, else a zip), and a test in a real browser.
   - The scripts use the same steps with a normal Clang, so they come first.
   - Started (2026-12-15), in `tools/builder/`: one Python program (`build_pack.py`) for every system, with
     `build_pack.sh` and `build_pack.bat` around it. It unpacks the game, recompiles it, compiles it with Clang 21 (from
