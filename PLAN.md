@@ -86,7 +86,8 @@ Same as the Buckshot and Fused 240 ports:
   `GAME_MUTE=false` to unmute).
 - Later episodes on the PC: they unlock only after Episode 1 is won, and random play scores 100 to 200 points. The save's
   `SCORES.DAT` is a 12-byte header (version, CRC32 of the rest, length) and 111 big-endian numbers; the first is
-  Episode 1's score. Writing high scores there shows them, but unlocks nothing: that needs some other flag, not found yet.
+  Episode 1's score. Writing high scores (or small values, like 5) there shows Episode 1's, ignores the rest and unlocks
+  nothing: the unlocks are kept somewhere else, not found yet.
 
 The plan this started from:
 - A new backend for rexglue's Xenos command processor, next to its Vulkan one, on deko3d. The base (device,
