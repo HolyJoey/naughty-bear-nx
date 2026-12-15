@@ -63,7 +63,7 @@ void ShowFps(bool show) {
 // the menu is open.
 uint16_t ReadButtons() {
 #ifdef __SWITCH__
-    static PadState pad;
+    static ::PadState pad;
     static bool ready = false;
     if (!ready) {
         padInitializeDefault(&pad);

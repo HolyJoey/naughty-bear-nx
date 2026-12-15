@@ -303,7 +303,7 @@ execute_process(COMMAND git describe --always --dirty WORKING_DIRECTORY ${CMAKE_
     OUTPUT_VARIABLE commit OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
 add_library(port OBJECT src/main.cpp src/loading_screen.cpp src/loading_image.cpp src/port_menu.cpp)
 set_source_files_properties(src/loading_screen.cpp PROPERTIES COMPILE_DEFINITIONS "PORT_BUILD=\"0.1.0 ${commit}\"")
-target_include_directories(port PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(port PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${GAME_CODE} ${GAME_CODE}/generated/default)
 target_link_libraries(port PRIVATE rex-flags)
 # The modules whole: much of the runtime registers itself at startup, and nothing else refers to it
 set(whole rexapp rexkernel rexxam rexxbdm rexfilesystem rexgpu rexgpu-xenos-base rexgpu-xenos-null rexgpu-xenos-vulkan rexxenos
