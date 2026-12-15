@@ -59,7 +59,7 @@ def main():
         shutil.copy2(here / f, builder / f)
     for f in ("build_pack.sh", "build_pack.bat"):
         shutil.copy2(here / f, out / f)
-    shutil.copytree(KIT, builder / "kit", ignore=shutil.ignore_patterns("llvm", "*.tar.xz", "*.part"))
+    shutil.copytree(KIT, builder / "kit", ignore=shutil.ignore_patterns("llvm", "rexglue", "*.tar.xz", "*.zip", "*.part"))
     shutil.copytree(ROOT / "LICENSES", out / "LICENSES")
     (out / "README.txt").write_text(README.format(version=version))
     archive = out.parent / (name + ".zip")
