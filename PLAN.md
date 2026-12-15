@@ -81,9 +81,14 @@ Same as the Buckshot and Fused 240 ports:
   camera fade (checked 2026-12-15). The dark smudges on the house floor and the black patch on its wall: the plain
   build has them too, in the same places (`work/tmp/house.sh`: the same camera turns in both builds). Not ours.
 - Sound on the PC (2026-12-15): the runtime's mixer gets the game's sound at normal levels (peaks about 0.13 to 0.15,
-  gain 1, 5.1) from the title screen into the level, seen with gdb on `rex::apu::MixSurround`. Recording what reaches
-  PipeWire from the test runs gave only silence, not explained yet. The test runs start muted (`work/start.sh`,
-  `GAME_MUTE=false` to unmute).
+  gain 1, 5.1) from the title screen into the level, seen with gdb on `rex::apu::MixSurround`. The test runs start muted
+  (`work/start.sh`, `GAME_MUTE=false` to unmute).
+  - Recorded (2026-12-15): the earlier silence was the audio server putting the game's stream back on the speakers (it
+    remembers each program's last device, so `PULSE_SINK` is ignored). Moving the stream to a null sink with
+    `pactl move-sink-input` and recording its monitor works, with nothing to hear. 68 s from the title into Episode 1:
+    the port's static build and the plain PC build give the same levels (peaks 0.3 to 0.45, RMS about 0.045 in the
+    level), the same spectral flatness over time and as many sharp transients (67 and 70). No clipping. So the port's
+    own code passes the sound on unchanged; what the Switch's audio output does with it is still to hear there.
 - Later episodes on the PC: they unlock only after Episode 1 is won, and random play scores 100 to 200 points. The save's
   `SCORES.DAT` is a 12-byte header (version, CRC32 of the rest, length) and 111 big-endian numbers; the first is
   Episode 1's score. Writing high scores (or small values, like 5) there shows Episode 1's, ignores the rest and unlocks
@@ -243,8 +248,8 @@ The plan this started from:
 
 - Phase 0: done, except for what only shows while the game runs.
 - Phase 1: runs on PC. Menus, saving, the first cutscene and Episode 1 all draw and play. One jump table had to be
-  corrected by hand. `NBNX_PAD_SCRIPT` plays the game from a script (`pc/src/pad_script.cpp`). Still open: sound by
-  ear, a level played to its end, the other episodes, frame timings.
+  corrected by hand. `NBNX_PAD_SCRIPT` plays the game from a script (`pc/src/pad_script.cpp`). Still open: a level
+  played to its end, the other episodes, frame timings.
 - The recompiled code also compiles for the Switch (Clang 21 with devkitA64's headers), at about 90% of the PC size. Only
   the SDK's platform headers needed a change.
 - Phase 2: the whole game links into one 56 MB NRO, with no renderer yet (`nx/`).
