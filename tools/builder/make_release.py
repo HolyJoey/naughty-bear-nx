@@ -26,8 +26,9 @@ This makes the Switch version from YOUR OWN copy of Naughty Bear (Xbox 360). No 
    folder with default.xex in it.
      Windows:                   drag the file onto build_pack.bat, or run: build_pack.bat "C:\\path\\to\\Naughty Bear.iso"
      Linux, macOS, Steam Deck:  sh build_pack.sh "/path/to/Naughty Bear.iso"
-   It needs Python 3. The first build downloads Clang (LLVM) once, about 1 GB. It takes 5 to 30 minutes, depending
-   on the computer.
+   It needs Python 3 and a 64-bit PC or Steam Deck, or an Apple Silicon Mac (Intel Macs are not supported). The
+   first build downloads Clang (LLVM, about 1 GB) and the recompiler (rexglue, about 120 MB), once. It takes 5 to 30
+   minutes, depending on the computer.
 2. Copy the "switch" folder that appears here to the root of your SD card.
 3. On the Switch, hold R while you start any game, so the Homebrew Menu opens with the game's full memory, and pick
    Naughty Bear.

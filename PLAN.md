@@ -145,7 +145,11 @@ The plan this started from:
     it on the player's side would mean finding and translating the game's shaders without running it. The Switch
     keeps every shader it compiles in `new-shaders.bin` and loads them on the next start, so only the first time
     each one shows up stutters. The loading picture works already: `nxeart` comes with the game's files.
-  - Still to do: recompiler builds for Windows and macOS (release builds on GitHub). libstdc++ and libgcc in the kit are GPL with the runtime exception: the
+  - The recompiler isn't in the kit: the builder downloads rexglue's own 0.15.0 release for the player's system
+    (Windows x64, macOS ARM, Linux x64 and ARM; checked by sha256). Its output is the same as our build's, all 455
+    files (2026-12-15), since our patch doesn't touch the recompiler. Intel Macs have neither rexglue nor LLVM
+    releases, so they are not supported. The release zip is 26 MB.
+  - libstdc++ and libgcc in the kit are GPL with the runtime exception: the
     release has to say where their source is (devkitPro's GCC).
   - Website look (2026-12-15): three mockups in `site/mockups/` (felt, bedtime story, naughty night); Joey picked
     **felt**: stitched patches on a paper sky, like the game's menus. `site/index.html` is the page in that look; it

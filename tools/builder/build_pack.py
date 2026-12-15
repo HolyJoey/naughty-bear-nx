@@ -6,10 +6,10 @@
 The result is a "switch" folder for the root of the SD card. Nothing is sent anywhere: everything happens on this
 computer.
 
-What it does: unpacks the game, recompiles its code (Xbox 360 PowerPC) into C++ with the recompiler in the kit,
+What it does: unpacks the game, recompiles its code (Xbox 360 PowerPC) into C++ with rexglue's recompiler,
 compiles that for the Switch with Clang, links it with the port's runtime from the kit, and puts the program next to
 the game's files. Clang (LLVM) is taken from this computer if it has the right version, or else downloaded once from
-the LLVM project into the kit.
+the LLVM project into the kit; the recompiler is downloaded once from rexglue's releases.
 """
 
 import argparse
@@ -25,6 +25,7 @@ import sys
 import tarfile
 import time
 import urllib.request
+import zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -35,6 +36,15 @@ KNOWN = {
     "3ad6b6af31488336e70a7b2846185c5f49b0ff9e22196363a2bdf3049cdb73a9": "Naughty Bear Gold Edition (Games on Demand)",
 }
 LLVM_VERSION = "21.1.8"
+# The recompiler: rexglue's own release, the one the port is made with. Its code output was checked to be the same
+# as our build's, file for file.
+REXGLUE_VERSION = "0.15.0"
+REXGLUE = {
+    ("linux", "x86_64"): ("linux-amd64", "d017bc343f212b590623a155c4aceec1e26a05d34e4f8667ae23f47c40425fc9"),
+    ("linux", "arm64"): ("linux-arm64", "99b05d08fcfa12e46c749ac043b09699291c9bce18cd1d60a8c8a75a9c75f5ae"),
+    ("macos", "arm64"): ("mac-arm64", "19bb730bb1c5a29f0b58be37d08a9d53b071932e781481bef80ce54f11a05365"),
+    ("windows", "x86_64"): ("win-amd64", "4e0677a3057a93f0f83dfd71ca0a084daa671329bef5b97e3e9d013215d277c0"),
+}
 
 
 def say(text):
@@ -83,6 +93,63 @@ def find_clang(kit, wanted, given):
     return download_llvm(kit, wanted)
 
 
+def download(url, archive, sha256=None):
+    if not archive.exists():
+        part = archive.with_suffix(".part")
+        try:
+            with urllib.request.urlopen(url) as response, open(part, "wb") as f:
+                total = int(response.headers.get("Content-Length", 0))
+                done = shown = 0
+                while chunk := response.read(1 << 20):
+                    f.write(chunk)
+                    done += len(chunk)
+                    if total and done * 100 // total != shown:
+                        shown = done * 100 // total
+                        print(f"\r  {shown}%", end="", flush=True)
+            print()
+        except OSError as e:
+            fail(f"could not download {url}: {e}")
+        part.rename(archive)
+    if sha256:
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        if digest != sha256:
+            archive.unlink()
+            fail(f"{archive.name} is not the expected file (sha256 {digest}); try again")
+
+
+def find_recompiler(kit):
+    """rexglue for this computer: from the kit if it has one, else rexglue's release, downloaded once."""
+    system, arch = system_name()
+    exe = "rexglue.exe" if system == "windows" else "rexglue"
+    for tools in (kit / "tools" / f"{system}-{arch}", kit / "rexglue"):
+        if (tools / "bin" / exe).exists():
+            return tools, tools / "bin" / exe
+    if (system, arch) not in REXGLUE:
+        fail(f"rexglue has no release for {system} {arch}")
+    name, sha256 = REXGLUE[(system, arch)]
+    archive = kit / f"rexglue-sdk-{REXGLUE_VERSION}-{name}.zip"
+    say(f"Downloading the recompiler (rexglue {REXGLUE_VERSION}), once (about 120 MB)...")
+    download(f"https://github.com/rexglue/rexglue-sdk/releases/download/v{REXGLUE_VERSION}/{archive.name}", archive, sha256)
+    target = kit / "rexglue"
+    shutil.rmtree(target, ignore_errors=True)
+    with zipfile.ZipFile(archive) as z:
+        for member in z.infolist():
+            parts = pathlib.PurePosixPath(member.filename).parts
+            if len(parts) < 3 or parts[1] not in ("bin", "lib", "licenses") or member.is_dir():
+                continue
+            if parts[-1].endswith((".pdb", ".a", ".lib")):
+                continue
+            out = target.joinpath(*parts[1:])
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(z.read(member))
+            mode = (member.external_attr >> 16) & 0o777
+            if mode:
+                out.chmod(mode)
+    archive.unlink()
+    (target / "bin" / exe).chmod(0o755)
+    return target, target / "bin" / exe
+
+
 def download_llvm(kit, wanted):
     system, arch = system_name()
     files = {
@@ -97,18 +164,7 @@ def download_llvm(kit, wanted):
     url = f"https://github.com/llvm/llvm-project/releases/download/llvmorg-{LLVM_VERSION}/{name}"
     archive = kit / name
     say(f"Downloading Clang {LLVM_VERSION} from the LLVM project, once (about 1 GB)...")
-    if not archive.exists():
-        part = archive.with_suffix(".part")
-        with urllib.request.urlopen(url) as response, open(part, "wb") as f:
-            total = int(response.headers.get("Content-Length", 0))
-            done = 0
-            while chunk := response.read(1 << 20):
-                f.write(chunk)
-                done += len(chunk)
-                if total:
-                    print(f"\r  {done * 100 // total}%", end="", flush=True)
-        print()
-        part.rename(archive)
+    download(url, archive)
     say("Unpacking Clang...")
     target = kit / "llvm"
     with tarfile.open(archive) as tar:
@@ -143,11 +199,8 @@ def unpack(kit, source, build):
 
 
 def run_recompiler(kit, args, cwd=None):
-    system, arch = system_name()
-    tools = kit / "tools" / f"{system}-{arch}"
-    exe = tools / "bin" / ("rexglue.exe" if system == "windows" else "rexglue")
-    if not exe.exists():
-        fail(f"the kit has no recompiler for {system} {arch}")
+    system, _ = system_name()
+    tools, exe = find_recompiler(kit)
     env = dict(os.environ)
     if system == "linux":
         env["LD_LIBRARY_PATH"] = str(tools / "lib") + os.pathsep + env.get("LD_LIBRARY_PATH", "")

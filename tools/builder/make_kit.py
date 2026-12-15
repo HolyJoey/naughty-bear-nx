@@ -1,5 +1,6 @@
 """Makes the builder kit: everything a player's computer needs to build the port from their own copy of the game, apart
-from Clang. It goes in the release next to build_pack.py, and holds no game content.
+from Clang and the recompiler (both downloaded by build_pack.py the first time). It goes in the release next to
+build_pack.py, and holds no game content.
 
     python3 tools/builder/make_kit.py [kit folder]      (default work/kit)
 
@@ -7,7 +8,6 @@ Needs a finished Switch build in work/build-nx. What is in the kit:
   include/   the headers the recompiled code includes (the runtime's, SIMDe, libnx, the C and C++ libraries)
   lib/       the runtime and the port, compiled (no game code), with libnx, deko3d, the C and C++ libraries
   game/      the recompiler's manifest, and the port's own changes to the game (hooks.cpp, register.cpp)
-  tools/     the recompiler for this computer's system
   switch.ld  libnx's linker script, for LLVM's linker
   kit.json   the compiler flags and the link order
 """
@@ -172,13 +172,6 @@ def main():
             shutil.copy2(f, game / "src" / f.name)
     for f in ("register.cpp", "hooks.cpp"):
         shutil.copy2(ROOT / "nx/src" / f, game / f)
-
-    # The recompiler, for this computer (Linux). Other systems get theirs from the release builds.
-    tools = KIT / "tools/linux-x86_64"
-    sdk = WORK / "rexglue-sdk/out/install/linux-amd64"
-    (tools / "bin").mkdir(parents=True)
-    shutil.copy2(sdk / "bin/rexglue", tools / "bin/rexglue")
-    shutil.copytree(sdk / "lib", tools / "lib", ignore=shutil.ignore_patterns("*.a", "cmake", "pkgconfig"))
 
     shutil.copytree(ROOT / "LICENSES", KIT / "LICENSES")
     clang = int(subprocess.run(["clang++-21", "-dumpversion"], capture_output=True, text=True).stdout.split(".")[0])
