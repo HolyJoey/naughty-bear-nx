@@ -214,6 +214,10 @@ The plan this started from:
   - Second run: works. The game runs on the Switch with sound, controller and saves. Startup took 59 seconds, most
     likely from opening all 5,600 files for their sizes; folders are read in one go now (not retested yet). There is a
     loading screen, and the log has times, fps, slow frames, slow reads and memory.
+  - Startup, counted on the PC (2026-12-15, a preload library counting file calls): first frame after 1.1 s; until
+    the level, the game opens 43 files and lists each of its folders once (about 4,400 entries, `streams` and its
+    language folders). On the Switch the listings are `fsDirRead` with sizes, so no file is opened just to learn its
+    size. The 5,700 `stat`s seen on the PC are only the PC side of that code. Nothing else to cut from the PC side.
   - On the PC, the same program linked the same way (`nx/tests/static/run.sh`) runs on the port's memory, thread, file and
     module code: menus, the first cutscene, Episode 1 and saving work.
   - On an emulated ARM64 CPU (`nx/tests/arm64/run.sh`): fibers pass, and all 1,756 of the SDK's PowerPC instruction tests.
