@@ -1,1 +1,0 @@
-  if [ $SECONDS -ge $next ]; then f=work/tmp/shots/l[@]}#l[@]}.png; work/hshot.sh $PWD/$f > /dev/null; l+=($f); next=$((SECONDS + 30)); fi
