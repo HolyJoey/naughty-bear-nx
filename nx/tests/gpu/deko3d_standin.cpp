@@ -412,7 +412,11 @@ void dkCmdBufSetScissors(DkCmdBuf c, uint32_t, DkScissor const s[], uint32_t n) 
   }
 }
 void dkCmdBufSetDepthBias(DkCmdBuf c, float, float, float) { Take(c, 6); }
-void dkCmdBufSetSampleMask(DkCmdBuf c, uint32_t) { Take(c, 5); }
+void dkCmdBufSetSampleMask(DkCmdBuf c, uint32_t mask) {
+  // The register holds 16 bits; the Switch's GPU stops at a method error for more (seen there, 0xFFFFFFFF)
+  if (mask > 0xFFFF) Bad("sample mask 0x%x has more than 16 bits", mask);
+  Take(c, 5);
+}
 void dkCmdBufSetBlendConst(DkCmdBuf c, float, float, float, float) { Take(c, 5); }
 void dkCmdBufSetStencil(DkCmdBuf c, DkFace, uint8_t, uint8_t, uint8_t) { Take(c, 4); }
 void dkCmdBufSetPrimitiveRestart(DkCmdBuf c, bool, uint32_t) { Take(c, 4); }

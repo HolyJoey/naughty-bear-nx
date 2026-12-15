@@ -77,6 +77,10 @@ Same as the Buckshot and Fused 240 ports:
   its 0xA0000000 view, where the kernel can make pages read only. Without that, about 40 MB went to the GPU per frame;
   now about 1.5 MB. If the kernel refuses, watched pages are taken out of the view instead (slower).
 - State: the PC build runs through menus and a level over dkvk without a wrong call. Not seen on a Switch yet.
+- First start on a Switch with graphics (2026-12-15, normal build, 3 cores): the loading screen, the game's first frame
+  2.2 s after it, then a GPU method error, `[b197:3ef] = 0xffffffff`: the multisample sample mask, which holds 16 bits,
+  got dkvk's default of all 32. Both runs the same, at the first 4x MSAA target. The mask is 16 bits now, and the
+  deko3d stand-in refuses more, so the PC check catches it; over the stand-in the PC run goes into Episode 1 clean.
 - Objects near the camera turning see-through in the forest: the plain PC build does the same, so it is the game's own
   camera fade (checked 2026-12-15). The dark smudges on the house floor and the black patch on its wall: the plain
   build has them too, in the same places (`work/tmp/house.sh`: the same camera turns in both builds). Not ours.

@@ -268,7 +268,7 @@ std::unique_ptr<Pipeline> CreateGraphics(const VkGraphicsPipelineCreateInfo& inf
                                                                                                             : DkMsMode_1x;
     p.multisample.alphaToCoverageEnable = ms->alphaToCoverageEnable;
     if (ms->pSampleMask) {
-      p.sample_mask = ms->pSampleMask[0];
+      p.sample_mask = ms->pSampleMask[0] & 0xFFFF;
     }
   }
   dkMultisampleStateSetLocations(&p.multisample, nullptr, 0);

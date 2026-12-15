@@ -192,7 +192,7 @@ struct Pipeline {
   uint32_t patch_size = 0;
   DkRasterizerState rasterizer;
   DkMultisampleState multisample;
-  uint32_t sample_mask = ~0u;
+  uint32_t sample_mask = 0xFFFF;  // the GPU's register has a bit per sample, 16 at most; more is a method error
   DkColorState color;
   DkColorWriteState color_write;
   std::array<DkBlendState, DK_MAX_RENDER_TARGETS> blend;
