@@ -80,6 +80,9 @@ Same as the Buckshot and Fused 240 ports:
 - Objects near the camera turning see-through in the forest: the plain PC build does the same, so it is the game's own
   camera fade (checked 2026-12-15). The dark smudges on the house floor and the black patch on its wall: the plain
   build has them too, in the same places (`work/tmp/house.sh`: the same camera turns in both builds). Not ours.
+- Later episodes on the PC: they unlock only after Episode 1 is won, and random play scores 100 to 200 points. The save's
+  `SCORES.DAT` is a 12-byte header (version, CRC32 of the rest, length) and 111 big-endian numbers; the first is
+  Episode 1's score. Writing high scores there shows them, but unlocks nothing: that needs some other flag, not found yet.
 
 The plan this started from:
 - A new backend for rexglue's Xenos command processor, next to its Vulkan one, on deko3d. The base (device,
