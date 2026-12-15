@@ -2,8 +2,14 @@
 #include "objects.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <cstdio>
+#include <mutex>
 #include <thread>
+#include <vector>
+
+#include <sys/stat.h>
 
 #ifdef __SWITCH__
 #include <switch.h>
@@ -207,11 +213,116 @@ VKAPI_ATTR VkResult VKAPI_CALL AcquireNextImageKHR(VkDevice, VkSwapchainKHR hand
   return VK_SUCCESS;
 }
 
+}  // namespace
+
+// --- pictures saved for checking (Options::capture_dir) ---
+
+namespace {
+
+struct Capture {
+  std::atomic<bool> noting{false};
+  std::mutex mutex;
+  std::vector<Image*> images;
+  uint64_t presents = 0;
+};
+Capture g_capture;
+constexpr uint64_t kCaptureAt[] = {300, 900, 1800};  // pictures since the first, about 10, 30 and 60 seconds in
+
+/// Copies an image into memory the CPU reads and writes it to a file. Multisampled, depth and compressed images are
+/// left out: only what a plain copy can read.
+void Save(const Image& image, uint64_t picture, int n) {
+  const Format* f = image.format;
+  if (!f || image.samples != VK_SAMPLE_COUNT_1_BIT || IsDepth(f->vk) || f->block_size != 1 || image.type != VK_IMAGE_TYPE_2D) {
+    Log("capture: image %d (%ux%u, format %d, %d samples) left out", n, image.extent.width, image.extent.height,
+        f ? static_cast<int>(f->vk) : -1, static_cast<int>(image.samples));
+    return;
+  }
+  const uint32_t width = image.extent.width, height = image.extent.height, row = width * f->block_bytes;
+  Memory pixels, commands;
+  if (CreateMemory(AlignUp(row * height, DK_MEMBLOCK_ALIGNMENT), DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached, pixels) ||
+      CreateMemory(64 << 10, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached, commands)) {
+    Log("capture: no memory for image %d", n);
+    DestroyMemory(pixels);
+    return;
+  }
+  DkCmdBufMaker maker;
+  dkCmdBufMakerDefaults(&maker, g_device.device);
+  DkCmdBuf cmd = dkCmdBufCreate(&maker);
+  dkCmdBufAddMemory(cmd, commands.block, 0, 64 << 10);
+  DkImageView view;
+  dkImageViewDefaults(&view, &image.image);
+  const DkImageRect rect = {0, 0, 0, width, height, 1};
+  const DkCopyBuf copy = {pixels.gpu, row, row * height};
+  dkCmdBufCopyImageToBuffer(cmd, &view, &rect, &copy, 0);
+  dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_L2Cache);
+  dkQueueSubmitCommands(g_device.queue, dkCmdBufFinishList(cmd));
+  dkQueueWaitIdle(g_device.queue);
+  char name[512];
+  std::snprintf(name, sizeof(name), "%s/f%llu_%d_%ux%u_%d.raw", g_options.capture_dir.c_str(),
+                static_cast<unsigned long long>(picture), n, width, height, static_cast<int>(f->vk));
+  if (FILE* file = std::fopen(name, "wb")) {
+    std::fwrite(pixels.cpu, 1, row * height, file);
+    std::fclose(file);
+    Log("capture: %s", name);
+  } else {
+    Log("capture: %s could not be written", name);
+  }
+  dkCmdBufDestroy(cmd);
+  DestroyMemory(commands);
+  DestroyMemory(pixels);
+}
+
+/// After each picture, with the queue's lock held.
+void CaptureAfterPresent(Image* shown) {
+  if (g_options.capture_dir.empty()) {
+    return;
+  }
+  const uint64_t picture = ++g_capture.presents;
+  if (g_capture.noting.exchange(false)) {
+    std::vector<Image*> images;
+    {
+      std::lock_guard lock(g_capture.mutex);
+      images.swap(g_capture.images);
+    }
+    dkQueueWaitIdle(g_device.queue);
+    Log("capture: picture %llu, %zu images drawn into", static_cast<unsigned long long>(picture), images.size());
+    int n = 0;
+    for (Image* image : images) {
+      Save(*image, picture, n++);
+    }
+    Save(*shown, picture, 99);
+  }
+  for (uint64_t at : kCaptureAt) {
+    if (picture + 1 == at) {
+      struct stat st;
+      if (stat(g_options.capture_dir.c_str(), &st) == 0) {
+        g_capture.noting = true;
+      }
+    }
+  }
+}
+
+}  // namespace
+
+void NoteTarget(Image* image) {
+  if (!g_capture.noting.load(std::memory_order_relaxed)) {
+    return;
+  }
+  std::lock_guard lock(g_capture.mutex);
+  if (g_capture.images.size() < 48 && std::find(g_capture.images.begin(), g_capture.images.end(), image) == g_capture.images.end()) {
+    g_capture.images.push_back(image);
+  }
+}
+
+namespace {
+
 VKAPI_ATTR VkResult VKAPI_CALL QueuePresentKHR(VkQueue, const VkPresentInfoKHR* info) {
   std::lock_guard lock(g_device.queue_mutex);
   for (uint32_t i = 0; i < info->swapchainCount; ++i) {
-    if (const DkSwapchain swapchain = From<Swapchain>(info->pSwapchains[i])->swapchain) {
+    auto* s = From<Swapchain>(info->pSwapchains[i]);
+    if (const DkSwapchain swapchain = s->swapchain) {
       dkQueuePresentImage(g_device.queue, swapchain, static_cast<int>(info->pImageIndices[i]));
+      CaptureAfterPresent(s->images[info->pImageIndices[i]].get());
     }
     if (info->pResults) {
       info->pResults[i] = VK_SUCCESS;

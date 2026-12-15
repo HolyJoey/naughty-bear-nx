@@ -14,6 +14,9 @@ struct Options {
   void (*log)(const char* message) = nullptr;
   bool (*has_picture)() = nullptr;     // until this says yes, nothing goes to the screen
   void (*take_screen)() = nullptr;     // called once, when dkvk needs the screen for itself
+  // If this folder exists, the images a few pictures draw into (and the picture itself) are saved there, raw, to see
+  // where a picture goes wrong. Named f<picture>_<n>_<width>x<height>_<VkFormat>.raw.
+  std::string capture_dir;
 };
 
 /// Before the runtime starts.

@@ -614,7 +614,9 @@ void dkSwapchainSetSwapInterval(DkSwapchain, uint32_t) {}
 
 __attribute__((constructor)) static void SetUp() {
   const auto get = [](const char* name) { const char* value = getenv(name); return std::string(value ? value : ""); };
-  dkvk::Setup({get("DKVK_SHADERS"), get("DKVK_NEW_SHADERS")});
+  dkvk::Options options{get("DKVK_SHADERS"), get("DKVK_NEW_SHADERS")};
+  options.capture_dir = get("DKVK_CAPTURE");
+  dkvk::Setup(options);
 }
 
 extern "C" __attribute__((visibility("default"))) void* vkGetInstanceProcAddr(void*, const char* name) { return dkvkGetSymbol(name); }

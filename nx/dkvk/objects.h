@@ -281,6 +281,9 @@ struct Device {
 extern Device g_device;
 extern Options g_options;
 
+/// An image a command buffer draws into; noted for Options::capture_dir while a picture is being captured.
+void NoteTarget(Image* image);
+
 VkResult CreateMemory(uint32_t size, uint32_t flags, Memory& out);
 void DestroyMemory(Memory& memory);
 VkResult InitImage(Image& image);

@@ -540,6 +540,7 @@ void BindTargets(CommandBuffer& c, const Target* colors, uint32_t color_count, c
   for (uint32_t i = 0; i < color_count; ++i) {
     if ((c.targets[i] = colors[i].view)) {
       any = &colors[i].view->target;
+      NoteTarget(colors[i].view->image);
     }
   }
   uint32_t off[DK_MAX_RENDER_TARGETS];
