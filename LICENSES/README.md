@@ -48,3 +48,5 @@ The source of rexglue-lite is rexglue-SDK 0.15.0 (github.com/rexglue/rexglue-sdk
 (the patch, the build file and the small `main.cpp`); `tools/web/build-rexglue-lite.sh` builds it. Clang and lld are
 LLVM 21.1.4 built from YoWASP's recipe (github.com/YoWASP/clang, ISC) by `tools/web/build-clang.sh`.
 
+The page's fonts are in `site/fonts/` with their licenses: Chewy (Apache-2.0), Nunito and IBM Plex Mono (SIL Open Font
+License 1.1).

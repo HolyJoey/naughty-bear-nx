@@ -5,12 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Naughty Bear for the Switch: builder</title>
 <meta name="description" content="Make the Switch version of Naughty Bear from your own Xbox 360 copy, in your browser. Nothing is uploaded.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chewy&family=Nunito:wght@400;600;800&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* The builder site, in the look of the game's menus: stitched felt patches on a sky of paper, drawn without its art.
    The build runs in this page (app.mjs, build.mjs): nothing is uploaded. */
+/* The fonts come with the page (latin part only), so opening it contacts no one else. Licenses in fonts/. */
+@font-face { font-family: Chewy; font-weight: 400; font-display: swap; src: url(fonts/chewy.woff2) format("woff2"); }
+@font-face { font-family: Nunito; font-weight: 200 1000; font-display: swap; src: url(fonts/nunito.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url(fonts/plexmono-400.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; font-display: swap; src: url(fonts/plexmono-500.woff2) format("woff2"); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; min-height: 100vh; transition: background .3s; }
@@ -23,7 +25,7 @@ h1 { margin: 0; line-height: .95; }
 .step { position: relative; }
 .step h2 { margin: 0 0 8px; }
 .step p { margin: 0 0 12px; max-width: 60ch; }
-.step.locked { opacity: .55; }
+.step.locked { opacity: .55; pointer-events: none; user-select: none; }
 .drop { display: grid; place-items: center; text-align: center; padding: 26px 16px; cursor: pointer; }
 .drop small { display: block; margin-top: 6px; opacity: .8; }
 .found { display: flex; gap: 12px; align-items: center; }

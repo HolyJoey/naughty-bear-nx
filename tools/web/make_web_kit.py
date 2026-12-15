@@ -57,6 +57,7 @@ def main():
     shutil.rmtree(OUT, ignore_errors=True)
     (OUT / "assets").mkdir(parents=True)
     shutil.copytree(ROOT / "LICENSES", OUT / "LICENSES")
+    shutil.copytree(ROOT / "site/fonts", OUT / "fonts")
     for f in (ROOT / "site").iterdir():
         if f.is_file() and f.suffix in (".html", ".mjs", ".js", ".css", ".svg"):
             shutil.copy2(f, OUT / f.name)
