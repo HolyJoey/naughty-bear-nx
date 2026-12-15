@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Naughty Bear NX Builder: mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chewy&family=Nunito:wght@400;600;800&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&family=Bangers&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Three looks for the same page, all drawn without the game's art: switch with the bar at the top.
+   felt:  the game's menus, stitched felt patches on a sky of paper
+   story: the narrator's bedtime story, a cream page with yellow subtitles
+   night: Naughty mode, a dark wood at night with the game's orange score meter */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100vh; transition: background .3s; }
+.mockbar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center;
+  padding: 8px 14px; background: #111; color: #ddd; font: 13px "IBM Plex Mono", monospace; }
+.mockbar b { color: #fff; font-weight: 500; }
+.mockbar button { font: inherit; color: #ddd; background: #222; border: 1px solid #444; padding: 3px 9px; border-radius: 4px; cursor: pointer; }
+.mockbar button[aria-pressed="true"] { background: #f5d24a; color: #111; border-color: #f5d24a; }
+.mockbar .group { display: flex; gap: 6px; align-items: center; }
+
+.wrap { max-width: 780px; margin: 0 auto; padding: 36px 18px 70px; position: relative; }
+header { margin-bottom: 26px; }
+h1 { margin: 0; line-height: .95; }
+.lede { margin: 12px 0 0; max-width: 58ch; }
+.facts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; font-size: 13.5px; }
+.steps { display: grid; gap: 22px; }
+.step { position: relative; }
+.step h2 { margin: 0 0 8px; }
+.step p { margin: 0 0 12px; max-width: 60ch; }
+.step.locked { opacity: .55; }
+.drop { display: grid; place-items: center; text-align: center; padding: 26px 16px; cursor: pointer; }
+.drop small { display: block; margin-top: 6px; opacity: .8; }
+.found { display: flex; gap: 12px; align-items: center; }
+.found .tick { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; font-weight: 800; }
+.btn { font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+.tasks { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 7px; }
+.tasks li { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; }
+.tasks .state { width: 16px; height: 16px; border-radius: 50%; }
+.bar { height: 14px; position: relative; overflow: hidden; margin: 4px 0 8px; }
+.bar i { position: absolute; inset: 0 auto 0 0; width: 46%; }
+.note { font-size: 13.5px; }
+.howto { margin: 0; padding-left: 1.2em; }
+.howto li { margin-bottom: 4px; }
+footer { margin-top: 40px; font-size: 13px; line-height: 1.6; }
+footer a { color: inherit; }
+
+/* ---------------- felt ---------------- */
+.felt { --sky: #bfe3f6; --paper: #e8f5fc; --ink: #2d5b7a; --red: #e05a5a; --yellow: #f6d35b; --green: #9bd36b; --blue: #8fd0ef;
+  background: radial-gradient(circle at 20% 10%, #fff 0, transparent 40%), repeating-linear-gradient(115deg, rgba(255,255,255,.25) 0 14px, transparent 14px 40px), var(--sky);
+  color: var(--ink); font: 16px/1.55 Nunito, system-ui, sans-serif; }
+.felt h1 { font: 400 clamp(46px, 9vw, 78px) Chewy, cursive; color: #5a3a22; letter-spacing: .01em; text-shadow: 0 3px 0 #fff; }
+.felt h1 span { display: block; font-size: .46em; color: #e3a92b; text-shadow: 0 2px 0 #7a5212; letter-spacing: .06em; }
+.felt .facts span { background: #fff; border-radius: 99px; padding: 2px 10px; }
+.felt .patch { border-radius: 26px; padding: 20px 22px 22px; position: relative; box-shadow: 0 6px 0 rgba(0,0,0,.08); }
+.felt .patch::before { content: ""; position: absolute; inset: 7px; border: 2.5px dashed rgba(255,255,255,.85); border-radius: 20px; pointer-events: none; }
+.felt .step:nth-child(1) .patch { background: var(--blue); }
+.felt .step:nth-child(2) .patch { background: #f39a8f; }
+.felt .step:nth-child(3) .patch { background: #c3e59a; }
+.felt .step h2 { font: 400 32px Chewy, cursive; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.18); }
+.felt .step .no { position: absolute; top: -14px; left: -10px; width: 46px; height: 46px; display: grid; place-items: center;
+  background: var(--yellow); color: #7a5212; font: 400 26px Chewy, cursive; clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
+.felt .drop { background: rgba(255,255,255,.7); border-radius: 18px; border: 3px dashed #fff; font-weight: 800; }
+.felt .found .tick { background: var(--green); color: #fff; }
+.felt .btn { background: var(--yellow); color: #5a3a22; border: 0; padding: 10px 22px; border-radius: 99px; font: 400 22px Chewy, cursive; box-shadow: 0 4px 0 #c79a26; }
+.felt .bar { background: rgba(255,255,255,.6); border-radius: 99px; }
+.felt .bar i { background: repeating-linear-gradient(90deg, #fff 0 10px, transparent 10px 16px) center/100% 2px no-repeat, var(--red); border-radius: 99px; }
+.felt .tasks .state { background: rgba(255,255,255,.7); }
+.felt .tasks .ok { background: var(--green); }
+.felt .tasks .now { background: var(--yellow); box-shadow: 0 0 0 4px rgba(246,211,91,.4); }
+.felt footer { color: #3f6f8f; }
+.felt .stars { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.felt .stars i { position: absolute; width: 38px; height: 38px; background: var(--yellow);
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); opacity: .9; }
+
+/* ---------------- story ---------------- */
+.story { --page: #f7efdc; --ink: #3b2a1e; --sub: #f2c230; --rule: #d9c7a3;
+  background: #e9dcc0; color: var(--ink); font: 17px/1.6 Fraunces, Georgia, serif; }
+.story .wrap { background: var(--page); box-shadow: 0 0 0 1px var(--rule), 0 20px 50px rgba(60,40,20,.18); margin-top: 28px; padding: 44px 46px 60px; }
+.story h1 { font: 700 clamp(40px, 7vw, 62px) Fraunces, serif; letter-spacing: -.01em; }
+.story h1 span { display: block; font: italic 500 .42em Fraunces, serif; color: #8a6a3c; margin-top: 6px; }
+.story .lede::first-letter { font-size: 2.4em; float: left; line-height: .9; margin: 4px 8px 0 0; font-weight: 700; color: #8a6a3c; }
+.story .facts { font-family: "IBM Plex Mono", monospace; font-size: 12.5px; color: #8a6a3c; }
+.story .steps { gap: 0; }
+.story .step { border-top: 1px solid var(--rule); padding: 22px 0 6px 64px; }
+.story .step .no { position: absolute; left: 0; top: 18px; font: italic 500 44px Fraunces, serif; color: #b89a6a; }
+.story .step h2 { font: 700 24px Fraunces, serif; }
+.story .subtitle { display: inline-block; font: italic 600 18px Nunito, sans-serif; color: var(--sub); text-shadow: 1px 1px 0 #6b4c12, -1px 1px 0 #6b4c12, 1px -1px 0 #6b4c12, -1px -1px 0 #6b4c12; margin: 0 0 10px; }
+.story .drop { border: 1.5px dashed #b89a6a; background: rgba(255,255,255,.4); font-style: italic; }
+.story .found .tick { background: #3b2a1e; color: var(--page); }
+.story .btn { background: var(--ink); color: var(--page); border: 0; padding: 10px 20px; font: 600 16px Nunito, sans-serif; letter-spacing: .02em; }
+.story .bar { background: #eadfc6; border: 1px solid var(--rule); height: 10px; }
+.story .bar i { background: #8a6a3c; }
+.story .tasks { font-size: 15px; }
+.story .tasks .state { border: 1.5px solid #b89a6a; }
+.story .tasks .ok { background: #8a6a3c; border-color: #8a6a3c; }
+.story .tasks .now { background: var(--sub); border-color: #6b4c12; }
+.story footer { border-top: 1px solid var(--rule); padding-top: 14px; color: #8a6a3c; font-size: 13.5px; }
+
+/* ---------------- night ---------------- */
+.night { --bg: #0f1418; --wood: #1a2228; --line: #2b363e; --fg: #e9e4d8; --muted: #a9b2b0; --orange: #ff8a1f; --red: #d8322b; --gold: #f2b33d;
+  color: var(--fg); font: 15.5px/1.6 Nunito, system-ui, sans-serif;
+  background: radial-gradient(ellipse 60% 40% at 50% 0%, #22343f 0, transparent 70%),
+    linear-gradient(transparent 70%, #0a0e11 100%), var(--bg); }
+.night::after { content: ""; position: fixed; inset: auto 0 0 0; height: 160px; pointer-events: none; z-index: 0; opacity: .9;
+  background: linear-gradient(to top, #070a0c 30%, transparent),
+    conic-gradient(from 160deg at 10% 100%, transparent 0 40deg, #070a0c 40deg 50deg, transparent 50deg),
+    conic-gradient(from 165deg at 30% 100%, transparent 0 30deg, #070a0c 30deg 42deg, transparent 42deg),
+    conic-gradient(from 160deg at 72% 100%, transparent 0 36deg, #070a0c 36deg 48deg, transparent 48deg),
+    conic-gradient(from 168deg at 90% 100%, transparent 0 28deg, #070a0c 28deg 38deg, transparent 38deg); }
+.night .wrap { z-index: 1; }
+.night h1 { font: 400 clamp(52px, 10vw, 92px) Bangers, cursive; letter-spacing: .03em; color: var(--fg); }
+.night h1 span { display: block; font-size: .5em; color: var(--orange); }
+.night .lede { color: var(--muted); }
+.night .facts { color: var(--muted); font-family: "IBM Plex Mono", monospace; font-size: 12.5px; }
+.night .facts b { color: var(--fg); font-weight: 500; }
+.night .meter { display: flex; align-items: center; gap: 10px; margin: 18px 0 6px; font: 400 22px Bangers, cursive; letter-spacing: .06em; color: var(--orange); }
+.night .meter .x { background: var(--red); color: #fff; padding: 0 10px; transform: skewX(-12deg); }
+.night .meter .seg { display: flex; gap: 4px; }
+.night .meter .seg i { width: 28px; height: 12px; background: #3a2416; transform: skewX(-20deg); }
+.night .meter .seg i.on { background: var(--orange); box-shadow: 0 0 10px rgba(255,138,31,.6); }
+.night .step { background: var(--wood); border: 1px solid var(--line); padding: 18px 20px 20px 74px; }
+.night .step .no { position: absolute; left: 18px; top: 14px; font: 400 44px Bangers, cursive; color: #4a3a2a; }
+.night .step.active .no, .night .step.finished .no { color: var(--orange); }
+.night .step h2 { font: 400 30px Bangers, cursive; letter-spacing: .05em; }
+.night .drop { border: 2px dashed #3f4c55; color: var(--muted); }
+.night .found .tick { background: var(--orange); color: #111; }
+.night .btn { background: var(--orange); color: #111; border: 0; padding: 9px 20px; font: 400 22px Bangers, cursive; letter-spacing: .06em; transform: skewX(-8deg); }
+.night .bar { background: #2a1c12; transform: skewX(-14deg); }
+.night .bar i { background: linear-gradient(90deg, var(--red), var(--orange)); box-shadow: 0 0 12px rgba(255,138,31,.5); }
+.night .tasks .state { background: #2b363e; }
+.night .tasks .ok { background: var(--orange); }
+.night .tasks .now { background: var(--gold); box-shadow: 0 0 0 4px rgba(242,179,61,.25); }
+.night .note { color: var(--muted); }
+.night footer { color: var(--muted); }
+.night code, .felt code, .story code { font-family: "IBM Plex Mono", monospace; font-size: .9em; }
+</style>
+</head>
+<body class="felt">
+<div class="mockbar" role="toolbar" aria-label="Mockup controls">
+  <b>Mockup</b>
+  <span class="group" aria-label="Look">Look:
+    <button data-theme="felt" aria-pressed="true">Felt</button>
+    <button data-theme="story" aria-pressed="false">Bedtime story</button>
+    <button data-theme="night" aria-pressed="false">Naughty night</button>
+  </span>
+  <span class="group" aria-label="State">State:
+    <button data-state="0" aria-pressed="true">Start</button>
+    <button data-state="1" aria-pressed="false">Copy picked</button>
+    <button data-state="2" aria-pressed="false">Building</button>
+    <button data-state="3" aria-pressed="false">Done</button>
+  </span>
+</div>
+
+<div class="stars" aria-hidden="true" data-only="felt">
+  <i style="left:4%;top:120px;transform:rotate(-12deg)"></i>
+  <i style="right:6%;top:200px;width:54px;height:54px;transform:rotate(14deg)"></i>
+  <i style="left:7%;top:62%;width:28px;height:28px"></i>
+  <i style="right:9%;top:78%;transform:rotate(-20deg)"></i>
+</div>
+
+<main class="wrap">
+  <header>
+    <h1>Naughty Bear <span>for the Nintendo Switch</span></h1>
+    <p class="lede">Make the Switch version of Naughty Bear from your own copy of the Xbox 360 game, right here in your
+      browser. Your copy never leaves your computer: nothing is uploaded.</p>
+    <div class="facts"><span><b>Needs</b> your Naughty Bear (Xbox 360) disc image or download</span><span><b>Takes</b> about 10 to 30 minutes</span><span><b>Gives</b> one zip for your SD card</span></div>
+    <div class="meter" data-only="night" aria-hidden="true"><span class="x">x1</span> Naughtiness <span class="seg"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span></div>
+  </header>
+
+  <section class="steps">
+    <article class="step active" id="s1">
+      <div class="patch">
+        <span class="no">1</span>
+        <h2>Your copy of the game</h2>
+        <p class="subtitle" data-only="story">Oh look, somebody brought their own copy!</p>
+        <p>Pick your Naughty Bear disc image (<code>.iso</code>), its Games on Demand download, or a folder with
+          <code>default.xex</code> in it. Gold Edition and the first release both work.</p>
+        <div class="drop" data-when="0" role="button" tabindex="0">Drop your copy here, or click to pick it<small>It stays on this computer</small></div>
+        <div class="found" data-when="1 2 3"><span class="tick" aria-hidden="true">✓</span><div><b>Naughty Bear Gold Edition</b><br><span class="note">Naughty Bear.iso, 6.8 GB · the copy the port is made for</span></div></div>
+      </div>
+    </article>
+
+    <article class="step locked" id="s2">
+      <div class="patch">
+        <span class="no">2</span>
+        <h2>Build it for the Switch</h2>
+        <p class="subtitle" data-only="story">Now, what could Naughty Bear be up to?</p>
+        <p data-when="0 1">Your browser turns the game's Xbox 360 code into code for the Switch and puts it together with
+          the port. It takes a while: keep this tab open, the computer can do other things meanwhile.</p>
+        <p data-when="1"><button class="btn">Start building</button></p>
+        <div data-when="2">
+          <ul class="tasks">
+            <li><span class="state ok"></span>Unpacking the game<span class="note">done</span></li>
+            <li><span class="state ok"></span>Recompiling 70,756 functions<span class="note">done, 41 s</span></li>
+            <li><span class="state now"></span>Compiling for the Switch<span class="note">104 of 226</span></li>
+            <li><span class="state"></span>Linking and packing</li>
+          </ul>
+          <div class="bar" role="progressbar" aria-valuenow="46" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+          <p class="note">About 9 minutes left. Keep this tab open.</p>
+        </div>
+        <div data-when="3" class="found"><span class="tick" aria-hidden="true">✓</span><div><b>Built in 17 minutes</b><br><span class="note">Port version 0.1.0</span></div></div>
+      </div>
+    </article>
+
+    <article class="step locked" id="s3">
+      <div class="patch">
+        <span class="no">3</span>
+        <h2>Put it on your SD card</h2>
+        <p class="subtitle" data-only="story">Off to the Switch he goes.</p>
+        <p data-when="0 1 2">When the build is done, you get one zip for your SD card.</p>
+        <div data-when="3">
+          <p><a class="btn" href="#">Download naughty-bear-switch.zip</a> <span class="note">1.0 GB</span></p>
+          <ol class="howto">
+            <li>Unzip it and copy the <code>switch</code> folder to the root of your SD card.</li>
+            <li>On the Switch, hold <b>R</b> while you start any game, so the Homebrew Menu opens with the game's full memory.</li>
+            <li>Pick Naughty Bear. The first start takes a little longer.</li>
+          </ol>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <footer>
+    A fan port, not made or endorsed by the game's makers. Naughty Bear © 505 Games, made by Artificial Mind &amp; Movement.
+    The port is free software (MIT): <a href="#">source on GitHub</a>. You need your own copy of the game; this site
+    contains none of it.
+  </footer>
+</main>
+
+<script>
+// Only for the mockup: the look and the state shown
+const body = document.body;
+const showState = n => {
+  document.querySelectorAll('[data-when]').forEach(el => el.hidden = !el.dataset.when.split(' ').includes(String(n)));
+  ['s1', 's2', 's3'].forEach((id, i) => {
+    const step = document.getElementById(id);
+    const active = n === 0 ? i === 0 : n === 1 ? i <= 1 : n === 2 ? i === 1 : i === 2;
+    step.classList.toggle('active', active);
+    step.classList.toggle('finished', (n >= 1 && i === 0) || (n === 3 && i === 1));
+    step.classList.toggle('locked', !active && !step.classList.contains('finished'));
+  });
+};
+const showTheme = t => {
+  body.className = t;
+  document.querySelectorAll('[data-only]').forEach(el => el.hidden = el.dataset.only !== t);
+};
+document.querySelectorAll('[data-theme]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-theme]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  showTheme(b.dataset.theme);
+});
+document.querySelectorAll('[data-state]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-state]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  showState(Number(b.dataset.state));
+});
+const params = new URLSearchParams(location.search);
+const theme = params.get('look') || 'felt', state = Number(params.get('state') || 0);
+document.querySelector(`[data-theme="${theme}"]`)?.click();
+document.querySelector(`[data-state="${state}"]`)?.click();
+</script>
+</body>
+</html>
