@@ -279,7 +279,11 @@ def link(kit, info, lld, objects, build):
     cmd += ["--whole-archive"] + [str(lib / f) for f in info["whole"]] + ["--no-whole-archive"]
     cmd += ["--start-group"] + [str(lib / f) for f in info["rest"]] + ["--end-group"]
     cmd += [f if f.startswith("--") else str(lib / f) for f in info["end"]]
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    # Through a response file: on Windows the whole command would be longer than a command line may be
+    quote = lambda a: '"' + a.replace("\\", "/").replace('"', '\\"') + '"'
+    rsp = build / "link.rsp"
+    rsp.write_text("\n".join(quote(a) for a in cmd[1:]) + "\n")
+    result = subprocess.run([lld, "--rsp-quoting=posix", f"@{rsp}"], capture_output=True, text=True)
     if result.returncode:
         fail("linking failed:\n" + result.stderr[-3000:])
     return elf
