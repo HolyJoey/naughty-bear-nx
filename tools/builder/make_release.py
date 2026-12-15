@@ -4,7 +4,7 @@
 
 Result: work/dist/NaughtyBearNX-<version>.zip, with
   build_pack.sh, build_pack.bat   what the player runs
-  builder/                        build_pack.py, nro.py and the kit
+  builder/                        build_pack.py, nro.py, icon.py and the kit
   LICENSES/, README.txt
 """
 
@@ -30,8 +30,10 @@ This makes the Switch version from YOUR OWN copy of Naughty Bear (Xbox 360). No 
    first build downloads Clang (LLVM, about 1 GB) and the recompiler (rexglue, about 120 MB), once. It takes 5 to 30
    minutes, depending on the computer.
 2. Copy the "switch" folder that appears here to the root of your SD card.
-3. On the Switch, hold R while you start any game, so the Homebrew Menu opens with the game's full memory, and pick
-   Naughty Bear.
+3. On the Switch, start it in one of these ways (it needs a game's full memory):
+   - Hold R while you start any installed game: the Homebrew Menu opens instead, then pick Naughty Bear.
+   - Or start it from a forwarder (a HOME Menu icon that starts the NRO), made with a 39-bit address space.
+   Starting it from the Album doesn't work: the Album doesn't give it enough memory.
 
 The port is free software (MIT): https://github.com/HolyJoey/naughty-bear-nx
 LICENSES/ has the licenses of everything the program is built from.
@@ -48,7 +50,7 @@ def main():
     builder = out / "builder"
     builder.mkdir(parents=True)
     here = pathlib.Path(__file__).resolve().parent
-    for f in ("build_pack.py", "nro.py"):
+    for f in ("build_pack.py", "nro.py", "icon.py"):
         shutil.copy2(here / f, builder / f)
     for f in ("build_pack.sh", "build_pack.bat"):
         shutil.copy2(here / f, out / f)

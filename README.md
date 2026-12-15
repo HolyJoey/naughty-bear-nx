@@ -26,7 +26,7 @@ homebrew graphics API. It is not an emulator.
 - A Switch with Atmosphère.
 - Your own copy of **Naughty Bear: Gold Edition** for the Xbox 360.
 - The homebrew menu with full memory: hold **R** while starting a normal (39-bit) game. Opening it through the album
-  doesn't work, the game needs more memory than that gives. A forwarder is planned for the release.
+  doesn't work, the game needs more memory than that gives. A forwarder with a 39-bit address space works too.
 
 The release will have build scripts for Windows, macOS, Linux and Steam Deck, and later a website, that make the files
 for the SD card from your own copy. The scripts are being written (`tools/builder/`).

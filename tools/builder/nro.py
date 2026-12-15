@@ -1,7 +1,7 @@
 """The Switch's homebrew file format: an ELF made into an NRO, with its NACP (name, author, version).
 
 Written from the format as switchbrew documents it, so that building needs no devkitPro tools. Gives the same bytes as
-devkitPro's elf2nro and nacptool for what the port uses (no icon, no RomFS).
+devkitPro's elf2nro and nacptool for what the port uses (no RomFS).
 """
 
 import struct
@@ -30,8 +30,8 @@ def make_nacp(name, author, version):
     return bytes(nacp)
 
 
-def elf_to_nro(elf, nacp=None):
-    """elf: the bytes of the linked program. Returns the bytes of the NRO."""
+def elf_to_nro(elf, nacp=None, icon=b""):
+    """elf: the bytes of the linked program; icon: a 256x256 JPEG for the Homebrew Menu, or none. Returns the NRO."""
     if elf[:4] != b"\x7fELF" or struct.unpack_from("<H", elf, 0x12)[0] != 183:
         raise ValueError("not an AArch64 ELF")
     phoff, shoff = struct.unpack_from("<QQ", elf, 0x20)
@@ -67,8 +67,10 @@ def elf_to_nro(elf, nacp=None):
     if nacp is None:
         return bytes(out)
     out = out[:size].ljust(size, b"\0")
-    assets = b"ASET" + struct.pack("<I", 0) + struct.pack("<QQ", 0, 0) + struct.pack("<QQ", 0x38, len(nacp)) + struct.pack("<QQ", 0, 0)
-    return bytes(out) + assets + nacp
+    icon_at = 0x38 if icon else 0
+    assets = b"ASET" + struct.pack("<I", 0) + struct.pack("<QQ", icon_at, len(icon))
+    assets += struct.pack("<QQ", 0x38 + len(icon), len(nacp)) + struct.pack("<QQ", 0, 0)
+    return bytes(out) + assets + icon + nacp
 
 
 if __name__ == "__main__":

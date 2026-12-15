@@ -7,8 +7,8 @@ The result is a "switch" folder for the root of the SD card. Nothing is sent any
 computer.
 
 What it does: unpacks the game, recompiles its code (Xbox 360 PowerPC) into C++ with rexglue's recompiler,
-compiles that for the Switch with Clang, links it with the port's runtime from the kit, and puts the program next to
-the game's files. Clang (LLVM) is taken from this computer if it has the right version, or else downloaded once from
+compiles that for the Switch with Clang, links it with the port's runtime from the kit, gives it the game's own icon
+(from its dashboard art), and puts the program next to the game's files. Clang (LLVM) is taken from this computer if it has the right version, or else downloaded once from
 the LLVM project into the kit; the recompiler is downloaded once from rexglue's releases.
 """
 
@@ -29,6 +29,7 @@ import zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import icon  # noqa: E402
 import nro  # noqa: E402
 
 # Default.xex of the copies the port is made for
@@ -317,7 +318,14 @@ def main():
     folder = args.out.resolve() / "switch/naughty-bear"
     folder.mkdir(parents=True, exist_ok=True)
     nacp = nro.make_nacp(info["name"], info["author"], info["port_version"])
-    (folder / "naughty-bear.nro").write_bytes(nro.elf_to_nro(elf.read_bytes(), nacp))
+    picture = b""
+    nxeart = next((f for f in game.iterdir() if f.name.lower() == "nxeart"), None)
+    if nxeart:
+        try:
+            picture = icon.icon_from_nxeart(nxeart.read_bytes()) or b""
+        except (ValueError, IndexError, KeyError) as e:
+            say(f"Could not make the icon from the game's art ({e}); the Homebrew Menu shows its standard one.")
+    (folder / "naughty-bear.nro").write_bytes(nro.elf_to_nro(elf.read_bytes(), nacp, picture))
     if game.resolve() != (folder / "game").resolve():
         say("Copying the game's files...")
         # $SystemUpdate is an Xbox system update: the port has no use for it

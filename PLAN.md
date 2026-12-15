@@ -161,6 +161,13 @@ The plan this started from:
   through a 39-bit game works too. An album start or a title with a smaller address space can't run it: the guest
   memory needs 4.5 GB of addresses in one piece.
 - Three cores: the fourth belongs to the system. Only to be looked at again if measurements show the CPU is the limit.
+  How reBlue (Blue Dragon) gets the fourth: started from a 39-bit forwarder, it writes the forwarder's NPDM to
+  `atmosphere/contents/<forwarder id>/exefs/main.npdm` on its first start, with core 3 allowed; from the next start
+  it moves its sound and shader compiling threads there. Through title takeover it stays on three. So "start it once,
+  then again" with a forwarder. A candidate for us after the first speed measurements on the Switch.
+- Icon (2026-12-15): the builder takes the game's dashboard picture (`nxeslot.jpg` in `nxeart`, 420x320), crops it to
+  the whole logo and makes the 256x256 Homebrew Menu icon (`tools/builder/icon.py`, plain Python). The NRO with it
+  is byte for byte what elf2nro makes with the same icon. The website can do the same with a canvas.
 - NRO without the game's icon, README, MIT license, `LICENSES/` (done: every part in the program, with a table of what
   each does).
 
