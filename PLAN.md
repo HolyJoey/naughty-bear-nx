@@ -139,7 +139,10 @@ The plan this started from:
     shapes and two fonts built into the program (Chewy and Nunito ExtraBold Italic, latin only, `nx/src/fonts/`).
   - Next for the menu: a "Hide Xbox LIVE messages" toggle, on by default, for the "Not connected to Xbox LIVE" text in
     levels and menus and the sign-in popup. Planned by catching the game's lookup of those strings, not by faking a
-    sign-in (that would make the game try the leaderboards).
+    sign-in (that would make the game try the leaderboards). First look (2026-12-15): the texts are not plain in the game
+    files (the `.lu` packages are compressed); once loaded they are in memory as a UTF-16 big-endian string table, both
+    "Not connected to Xbox LIVE" and "You must be signed in to Xbox LIVE if you want your score to be saved to the
+    leaderboards." Next: find the function that loads that table or looks strings up in it, and the popup's trigger.
   - HOME and sleep: the system stops the whole process. The game's clock leaves that time out, so level timers don't
     run on meanwhile. The log says how much was left out.
 
