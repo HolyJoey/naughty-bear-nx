@@ -545,6 +545,33 @@ index 913c1b99..6c1948ad 100644
    /** Fragment and compute usages are never combined. */
    enum class EDRAMBufferUsage : u8 {
      /** Fragment reads while storing the host depth copy. */
+diff --git a/src/gpu/xenos/vulkan/shader.cpp b/src/gpu/xenos/vulkan/shader.cpp
+index 95c4a90f..a2ad78ce 100644
+--- a/src/gpu/xenos/vulkan/shader.cpp
++++ b/src/gpu/xenos/vulkan/shader.cpp
+@@ -9,6 +9,7 @@
+  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
+  */
+ 
++#include <cstdlib>
+ #include <cstdint>
+ 
+ #include <rex/assert.h>
+@@ -52,6 +53,14 @@ VkShaderModule VulkanShader::VulkanTranslation::GetOrCreateShaderModule() {
+     Invalidate();
+     return VK_NULL_HANDLE;
+   }
++  if (getenv("REX_SHADER_KEYS")) {
++    u64 key = 0xcbf29ce484222325;
++    for (size_t i = 0; i < GetTranslatedBinary().size() / 4; ++i) {
++      key = (key ^ reinterpret_cast<const u32*>(GetTranslatedBinary().data())[i]) * 0x100000001b3;
++    }
++    REXGPU_INFO("SHADER KEY: ucode {:016X} modification {:016X} is {:016x}", GetShader().GetUcodeDataHash(),
++                GetModification(), key);
++  }
+   return shader_module_;
+ }
+ 
 diff --git a/src/gpu/xenos/vulkan/shared_memory.cpp b/src/gpu/xenos/vulkan/shared_memory.cpp
 index 070c6a42..7470c781 100644
 --- a/src/gpu/xenos/vulkan/shared_memory.cpp

@@ -33,6 +33,8 @@ struct GlslShader {
 };
 
 /// Returns false with the reason in error.
-bool ToGlsl(const uint32_t* spirv, size_t words, const char* entry, GlslShader& out, std::string& error);
+/// vulkan: GLSL for Vulkan with the original sets and bindings, to try the conversion on a PC's GPU (tests/gpu/roundtrip.cpp).
+bool ToGlsl(const uint32_t* spirv, size_t words, const char* entry, GlslShader& out, std::string& error,
+            bool vulkan = false);
 
 }  // namespace dkvk

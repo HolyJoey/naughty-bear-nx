@@ -17,7 +17,7 @@
 namespace dkvk {
 
 /// Goes up when the conversion to GLSL or uam changes, so old files are left alone.
-inline constexpr uint32_t kCacheVersion = 3;
+inline constexpr uint32_t kCacheVersion = 4;
 
 /// Names a shader by its SPIR-V. tests/gpu/filter.cpp names saved shaders the same way.
 inline uint64_t ShaderKey(const uint32_t* code, size_t words) {

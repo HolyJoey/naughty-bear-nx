@@ -1,11 +1,15 @@
 // Stands in for libvulkan.so.1 on a PC: passes everything to the real one, but answers questions about the GPU the
 // way dkvk does on the Switch (dkvk/profile.h). With DKVK_DUMP=<folder> it also saves every shader for tests/gpu/shaders.sh.
+// With DKVK_ROUNDTRIP=<folder> every shader is passed through dkvk's GLSL (tests/gpu/roundtrip.cpp) and glslang first.
 #include "../../dkvk/profile.h"
 
 #include <dlfcn.h>
 
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <iterator>
+#include <vector>
 #include <mutex>
 #include <set>
 #include <string>
@@ -102,6 +106,37 @@ VkResult CreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo* info, co
         fclose(f);
       }
     }
+  }
+  static const char* roundtrip = getenv("DKVK_ROUNDTRIP");
+  if (roundtrip) {
+    uint64_t hash = 0xcbf29ce484222325;
+    for (size_t i = 0; i < info->codeSize / 4; ++i) {
+      hash = (hash ^ info->pCode[i]) * 0x100000001b3;
+    }
+    char name[64];
+    snprintf(name, sizeof(name), "/%016lx", hash);
+    const std::string base = roundtrip + std::string(name);
+    std::ifstream done(base + ".out.spv", std::ios::binary);
+    if (!done) {
+      if (FILE* f = fopen((base + ".spv").c_str(), "wb")) {
+        fwrite(info->pCode, 1, info->codeSize, f);
+        fclose(f);
+      }
+      const std::string tool = getenv("DKVK_ROUNDTRIP_TOOL");
+      const std::string command = tool + " " + base + ".spv " + base + ".glsl && glslangValidator -V --target-env vulkan1.1 -S " +
+                                  "$(grep -q gl_Position " + base + ".glsl && echo vert || (grep -q gl_GlobalInvocationID\\|local_size " +
+                                  base + ".glsl && echo comp || echo frag)) " + base + ".glsl -o " + base + ".out.spv > " + base + ".txt 2>&1";
+      if (system(command.c_str()) != 0) {
+        fprintf(stderr, "dkvk filter: roundtrip of %016lx failed (%s.txt), using the original\n", (unsigned long)hash, base.c_str());
+        return NEXT(vkCreateShaderModule)(d, info, a, out);
+      }
+      done.open(base + ".out.spv", std::ios::binary);
+    }
+    std::vector<char> bytes((std::istreambuf_iterator<char>(done)), {});
+    VkShaderModuleCreateInfo copy = *info;
+    copy.codeSize = bytes.size();
+    copy.pCode = reinterpret_cast<const uint32_t*>(bytes.data());
+    return NEXT(vkCreateShaderModule)(d, &copy, a, out);
   }
   return NEXT(vkCreateShaderModule)(d, info, a, out);
 }

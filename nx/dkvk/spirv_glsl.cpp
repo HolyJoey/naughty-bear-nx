@@ -150,7 +150,8 @@ class Compiler final : public CompilerGLSL {
 
 }  // namespace
 
-bool ToGlsl(const uint32_t* spirv, size_t words, const char* entry, GlslShader& out, std::string& error) try {
+bool ToGlsl(const uint32_t* spirv, size_t words, const char* entry, GlslShader& out, std::string& error,
+            bool vulkan) try {
   Compiler c(spirv, words);
   for (const auto& e : c.get_entry_points_and_stages()) {
     if (e.name == entry) {
@@ -161,12 +162,19 @@ bool ToGlsl(const uint32_t* spirv, size_t words, const char* entry, GlslShader& 
   CompilerGLSL::Options options;
   options.version = 460;
   options.es = false;
-  options.vulkan_semantics = false;
+  options.vulkan_semantics = vulkan;
   options.separate_shader_objects = true;
   options.emit_push_constant_as_uniform_buffer = true;
   options.emit_line_directives = false;
   c.set_common_options(options);
 
+  if (vulkan) {
+    out.source = c.compile();
+    if (c.get_execution_model() == spv::ExecutionModelFragment) {
+      out.source = ImplicitGradients(out.source);
+    }
+    return true;
+  }
   const auto active = c.get_active_interface_variables();
   const auto resources = c.get_shader_resources(active);
 

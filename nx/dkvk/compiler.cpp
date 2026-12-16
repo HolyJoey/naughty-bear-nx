@@ -36,6 +36,9 @@ bool Compile(Job& job) try {
     return false;
   }
   uamlib::set_mul_zero_wins(true);
+  // No dual issue: uam pairs instructions that Maxwell then runs wrongly (the bear's skinning shaders, which read
+  // bones from memory, threw some of its vertices across the screen in some frames; Godot lost colour channels)
+  uamlib::set_options(3, 0);
   job.out->dksh = uamlib::compile(StageOf(entry.execution_model), glsl.source.c_str());
   if (job.out->dksh.empty()) {
     *job.error = "uam failed";
