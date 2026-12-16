@@ -182,8 +182,15 @@ VKAPI_ATTR VkResult VKAPI_CALL BeginCommandBuffer(VkCommandBuffer handle, const 
   return VK_SUCCESS;
 }
 
+void WaitForCopies(CommandBuffer& c);
+
 VKAPI_ATTR VkResult VKAPI_CALL EndCommandBuffer(VkCommandBuffer handle) {
   CommandBuffer& c = *From<CommandBuffer>(handle);
+  // A fence signals when the 3D engine is done, not the copy engine: copies at the end would still be reading memory
+  // the runtime reuses once the fence says so (a bear's vertices, half of the next frame's)
+  if (c.copied) {
+    WaitForCopies(c);
+  }
   c.lists.push_back(dkCmdBufFinishList(c.cmd));
   return VK_SUCCESS;
 }
