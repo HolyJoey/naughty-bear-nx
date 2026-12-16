@@ -102,6 +102,11 @@ Same as the Buckshot and Fused 240 ports:
   FIFO, so a few frames filled its ring and the flush timed out while the GPU worked them off. Barriers that order
   copies now send only the host's wait for idle (SetReference, which DkBarrier_Full sends too) and keep the entry;
   full barriers stay before indirect draws. In the level a flush has at most 4 entries now (stand-in).
+- The GPU profile (dkvk/profile.cpp, on with a `profile` file next to the game) showed a level frame at about 460 ms
+  of GPU work, 300 ms of it copying the stencil when the EDRAM moved to a depth buffer: uam (Mesa's nvc0 back end)
+  can't export stencil, so rexglue did it in eight draws per copy, one a bit, each per sample. The new setting
+  gpu.xenos.transfer_stencil (off on the Switch) clears the stencil instead. On the PC with the Switch's features the
+  level went from 12 to 28 fps with no visible change (2026-12-16).
 - Episode Select runs at 16 to 21 fps on the Switch, the other menus at 30. dkvk logs every 10 s how long the runtime
   waited for the GPU per picture, to tell the GPU's share from the CPU's.
 - The button icons in the menus' hints (A, B) lack their right half on the Switch; the rest of the picture is placed

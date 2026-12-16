@@ -313,6 +313,79 @@ index 55bee643..c8a43839 100644
    StartNewBlockIfTerminated();
    spv::Id value_bits = builder_->createUnaryOp(spv::OpBitcast, type_uint, value);
    const u32 truncate_bits = 23 - mantissa_bits;
+diff --git a/src/gpu/xenos/vulkan/render_target_cache.cpp b/src/gpu/xenos/vulkan/render_target_cache.cpp
+index fd3eb32c..abbd9c91 100644
+--- a/src/gpu/xenos/vulkan/render_target_cache.cpp
++++ b/src/gpu/xenos/vulkan/render_target_cache.cpp
+@@ -160,6 +160,11 @@ const VulkanRenderTargetCache::TransferModeInfo
+         {TransferOutput::kDepth, TransferPipelineLayoutIndex::kDepthAndHostDepthBuffer},
+ };
+ 
++bool VulkanRenderTargetCache::StencilExport() const {
++  return command_processor_.GetVulkanDevice()->GetExtensions().ext_EXT_shader_stencil_export &&
++         command_processor_.GetXenosSettings().transfer_stencil.Get();
++}
++
+ VulkanRenderTargetCache::VulkanRenderTargetCache(const xenos::RegisterFile& register_file,
+                                                  const XenosSettings& settings,
+                                                  IPhysicalMemory& memory,
+@@ -2308,8 +2313,7 @@ VkShaderModule VulkanRenderTargetCache::GetTransferShader(TransferShaderKey key)
+   std::vector<spv::Id> main_interface;
+ 
+   bool shader_uses_stencil_reference_output =
+-      mode.output == TransferOutput::kDepth &&
+-      vulkan_device->GetExtensions().ext_EXT_shader_stencil_export;
++      mode.output == TransferOutput::kDepth && StencilExport();
+   bool dest_color_is_uint = false;
+   u32 dest_color_component_count = 0;
+   spv::Id type_fragment_data_component = spv::NoResult;
+@@ -4088,8 +4092,7 @@ VkPipeline const* VulkanRenderTargetCache::GetTransferPipelines(TransferPipeline
+             ? VK_COMPARE_OP_NOT_EQUAL
+             : VK_COMPARE_OP_ALWAYS;
+   }
+-  if ((mode.output == TransferOutput::kDepth &&
+-       vulkan_device->GetExtensions().ext_EXT_shader_stencil_export) ||
++  if ((mode.output == TransferOutput::kDepth && StencilExport()) ||
+       mode.output == TransferOutput::kStencilBit) {
+     depth_stencil_state.stencilTestEnable = VK_TRUE;
+     depth_stencil_state.front.failOp = VK_STENCIL_OP_KEEP;
+@@ -4475,8 +4478,10 @@ void VulkanRenderTargetCache::PerformTransfersAndResolveClears(
+       u32 dest_pitch_tiles = dest_rt_key.GetPitchTiles();
+       bool dest_is_64bpp = dest_rt_key.Is64bpp();
+ 
+-      bool need_stencil_bit_draws =
+-          dest_rt_key.is_depth && !vulkan_device->GetExtensions().ext_EXT_shader_stencil_export;
++      bool need_stencil_bit_draws = dest_rt_key.is_depth && !StencilExport();
++      // Without the stencil copy, the stencil of the rectangles is only cleared
++      const bool stencil_bit_draws_skipped =
++          !command_processor_.GetXenosSettings().transfer_stencil.Get();
+       current_transfer_invocations_.clear();
+       current_transfer_invocations_.reserve(current_transfers.size()
+                                             << static_cast<u32>(need_stencil_bit_draws));
+@@ -4546,6 +4551,9 @@ void VulkanRenderTargetCache::PerformTransfersAndResolveClears(
+                                                                     : TransferMode::kColorToColor;
+             }
+           }
++          if (j && stencil_bit_draws_skipped) {
++            continue;
++          }
+           current_transfer_invocations_.emplace_back(transfer, new_transfer_shader_key);
+           if (j) {
+             current_transfer_invocations_.back().transfer.host_depth_source = nullptr;
+diff --git a/src/gpu/xenos/vulkan/render_target_cache.h b/src/gpu/xenos/vulkan/render_target_cache.h
+index 913c1b99..6c1948ad 100644
+--- a/src/gpu/xenos/vulkan/render_target_cache.h
++++ b/src/gpu/xenos/vulkan/render_target_cache.h
+@@ -190,6 +190,9 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
+   void RequestPixelShaderInterlockBarrier() override;
+ 
+  private:
++  // Whether transfers to depth write the stencil from the shader (off without the stencil copy)
++  bool StencilExport() const;
++
+   /** Fragment and compute usages are never combined. */
+   enum class EDRAMBufferUsage : u8 {
+     /** Fragment reads while storing the host depth copy. */
 diff --git a/src/gpu/xenos/xenos_graphics_driver_base.cpp b/src/gpu/xenos/xenos_graphics_driver_base.cpp
 index 0a70a47c..8acdf1ea 100644
 --- a/src/gpu/xenos/xenos_graphics_driver_base.cpp
@@ -334,6 +407,30 @@ index 0a70a47c..8acdf1ea 100644
    {
      std::lock_guard lock(frame_mutex_);
      ++swap_count_;
+diff --git a/src/gpu/xenos/xenos_settings.h b/src/gpu/xenos/xenos_settings.h
+index 6296a1ac..1d57f2a3 100644
+--- a/src/gpu/xenos/xenos_settings.h
++++ b/src/gpu/xenos/xenos_settings.h
+@@ -12,6 +12,7 @@
+ 
+ #include <string>
+ 
++#include <rex/platform.h>
+ #include <rex/setting.h>
+ #include <rex/types.h>
+ 
+@@ -97,6 +98,11 @@ class XenosSettings : public SettingOwner {
+   REX_SETTING(bool, depth_float24_round, false, "Round float24 depth values");
+   REX_SETTING(bool, depth_float24_convert_in_pixel_shader, false,
+               "Convert float24 depth in pixel shader");
++  // On the Switch the copy took most of the GPU's time in a level (eight full draws per copy, as its shader compiler
++  // can't export stencil), and leaving it out changed nothing visible in Naughty Bear
++  REX_SETTING(bool, transfer_stencil, !REX_PLATFORM_SWITCH,
++              "Copy the stencil when the EDRAM moves to a depth buffer. Off, it is cleared: without stencil export "
++              "that copy takes eight draws (one a bit), which a slow GPU can't afford");
+   REX_SETTING(bool, depth_transfer_not_equal_test, true,
+               "Use the not equal test for depth transfer");
+   REX_SETTING(bool, gamma_render_target_as_unorm16, true,
 diff --git a/src/kernel/memory.cpp b/src/kernel/memory.cpp
 index 28eda194..959fc56d 100644
 --- a/src/kernel/memory.cpp
