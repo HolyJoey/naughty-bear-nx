@@ -1,0 +1,67 @@
+# The XDK Direct3D library in Default.xex
+
+Notes for phase 4b (our own renderer at the level of the game's Direct3D calls). Everything here was found in
+Naughty Bear's own code: by reading the recompiled functions and by counting calls in the first level on the PC
+(`NB_EXTRA_SOURCES` adds a counter file to the static build). Addresses are the game's; offsets are bytes into the
+D3D device (`D3DDevice`, at guest 0x4000C080 in a run) or into a D3D object.
+
+The library is linked into the game between about 0x82F20000 and 0x82F50000 (816 functions). Its layout of the
+device differs from other games' XDK versions (MCLA's has its render targets at 0x3098, ours at 0x3148), so this map
+is ours alone.
+
+## How it works
+
+The setters only write into the device and set a dirty bit; nothing reaches the GPU until a draw (or a clear,
+resolve, ...) flushes the dirty state into the command ring as PM4 packets. So at a draw the device holds the whole
+state: a copy of the GPU's constant registers and many other registers, plus pointers to the bound objects.
+
+- Dirty bits: 64-bit words at +16, +24, +32.
+- Command ring: write pointer at +48, end at +56 (sub_82F3BF20 makes room).
+- Many functions lock the object they replace with the current fence: +10908 (fence), +10912 (mask), +13732/+13736
+  (a list of pending objects, sub_82F35AB0 grows it).
+
+## Device
+
+| Offset | What | Written by |
+|---|---|---|
+| 0x0480 + 24·i | texture fetch constants (6 words each; vertex fetch constants in the same block) | SetTexture, SetStreamSource |
+| 0x0780 | vertex shader float constants, 256 × 16 bytes | sub_82F2E100 (SetVertexShaderConstantF) |
+| 0x1780 | pixel shader float constants, 256 × 16 bytes | sub_82F2E1D8 (SetPixelShaderConstantF) |
+| 0x2790 | bool constants, one bit each | sub_82F2E310 |
+| 0x2880 + 4·(reg − 0x2000) | render backend registers (0x2001 RB_COLOR_INFO, 0x2002 RB_DEPTH_INFO, 0x2003-5 RB_COLOR1-3_INFO) | SetRenderTarget, ... |
+| 0x2ED8 | set by sub_82F2E828 (likely the vertex declaration) | sub_82F2E828 |
+| 0x3144 | depth stencil surface | sub_82F29898 (SetDepthStencilSurface) |
+| 0x3148 + 4·i | render targets 0-3 | sub_82F2A030 (SetRenderTarget; sub_82F2A658 jumps there) |
+| 0x315C + 4·i | vertex buffers (streams) | sub_82F29778 (SetStreamSource: stream, buffer, offset, stride) |
+| 0x31B0 + 4·i | textures | sub_82F2C640 (SetTexture: stage, texture) |
+| 0x3218-0x3224 | viewport as floats; 0x3234-0x3240 the integer rectangle | sub_82F29630 (SetViewport) |
+| 0x3244 | vertex shader | sub_82F2E498 (SetVertexShader) |
+| 0x3248 | pixel shader | sub_82F2E658 (SetPixelShader) |
+| 0x3268-0x3274 | render targets as last flushed (compared by Clear) | |
+
+## Objects
+
+D3D resources start with the usual header (Common, ReferenceCount, Fence, ReadFence, Identifier, BaseFlush, 24
+bytes).
+
+- Texture: the GPU fetch constant (6 words) at +28.
+- Surface: RB_COLOR_INFO / RB_DEPTH_INFO word at +28.
+
+## Calls per frame (first level, PC, 13 fps)
+
+| Function | Per frame | Is |
+|---|---|---|
+| sub_82F38D78 | ~890 | DrawIndexedVertices (device, primitive type, ...) |
+| sub_82F383D0, sub_82F388E8 | ~160 each | DrawVertices |
+| sub_82F398F0 | ~23 | Resolve (flags, source rect, destination texture, point, level, slice, clear color, f1 = clear Z, ...) |
+| sub_82F2A030 | ~33 | SetRenderTarget |
+| sub_82F2C640 | ~960 | SetTexture |
+| sub_82F2E100 / 82F2E1D8 | ~3600 / ~4200 | shader constants |
+| sub_82F3B498 | ~57 | runs a list of command buffers (PM4 INDIRECT_BUFFER per buffer) |
+| sub_82F47608, sub_82F33AE8, ... | 1 | per frame (swap path) |
+
+Draw packets the library writes itself: DRAW_INDX in sub_82F37EF0, 82F383D0, 82F38988, 82F38D78, 82F26E28;
+DRAW_INDX_2 (vertices inline in the ring) in sub_82F22F78, 82F230D0, 82F2FD48, 82F344B0, 82F3CF28, 82F46D30.
+
+The game's own code writes a few packets too, about once a frame each (sub_82AFA460, sub_82AFF698, sub_827A84D8,
+sub_827A2B48, sub_82457410, sub_8245F3C8, sub_8310B8F0): these bypass the library and need handling one by one.

@@ -255,6 +255,10 @@ if (ON_PC)
         set_source_files_properties(${game_objects} PROPERTIES EXTERNAL_OBJECT ON GENERATED ON)
     endif ()
     add_executable(naughty-bear-static tests/static/main.cpp src/register.cpp src/hooks.cpp src/port_menu.cpp ${game_objects})
+    # Extra sources for tests on the PC, such as call counters made by a script (NB_EXTRA_SOURCES=a.cpp;b.cpp)
+    if(NB_EXTRA_SOURCES)
+        target_sources(naughty-bear-static PRIVATE ${NB_EXTRA_SOURCES})
+    endif()
     target_include_directories(naughty-bear-static PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${GAME_CODE})
     target_link_libraries(naughty-bear-static PRIVATE rex-flags -Wl,--whole-archive
         rexapp rexkernel rexxam rexxbdm rexfilesystem rexgpu rexgpu-xenos-base rexgpu-xenos-null rexgpu-xenos-vulkan rexxenos rexppc rexapu rexhid rexui
