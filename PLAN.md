@@ -99,8 +99,6 @@ Same as the Buckshot and Fused 240 ports:
   timeout the log names the step it stopped at and its shaders (dkvk/trail.cpp).
 - The button icons in the menus' hints (A, B) lack their right half on the Switch; the rest of the picture is placed
   as on the PC (screenshot of the main menu, 2026-12-16). Not found yet.
-- The Switch picture looks about 7% wider than the PC's in a photo of Episode Select (the button hints at the right
-  cut off). The capture folder now saves the screen every 10 s, to measure it.
 - Objects near the camera turning see-through in the forest: the plain PC build does the same, so it is the game's own
   camera fade (checked 2026-12-15). The dark smudges on the house floor and the black patch on its wall: the plain
   build has them too, in the same places (`work/tmp/house.sh`: the same camera turns in both builds). Not ours.
