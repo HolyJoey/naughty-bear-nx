@@ -1000,6 +1000,9 @@ VKAPI_ATTR VkResult VKAPI_CALL QueueSubmit(VkQueue, uint32_t count, const VkSubm
     fence->state.store(Fence::kSubmitted, std::memory_order_release);
   }
   dkQueueFlush(queue);
+  if (SafeOn()) {
+    dkQueueWaitIdle(queue);  // nothing the CPU writes next can meet the GPU still at work
+  }
   return dkQueueIsInErrorState(queue) ? VK_ERROR_DEVICE_LOST : VK_SUCCESS;
 }
 
