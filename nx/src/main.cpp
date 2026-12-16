@@ -71,6 +71,7 @@ int main(int argc, char** argv) {
         .capture_dir = FOLDER "/capture",
         .trail_file = FOLDER "/trail",
         .profile_file = FOLDER "/profile",
+        .safe_file = FOLDER "/safe-gpu",
     });
     return rex::app::detail::RunGuarded(
         [&] { return rex::app::detail::RunEntry(Entry, rex::CLIArgList::Parse(argc, argv)); });

@@ -683,6 +683,7 @@ __attribute__((constructor)) static void SetUp() {
   options.capture_dir = get("DKVK_CAPTURE");
   options.trail_file = get("DKVK_TRAIL");
   options.profile_file = get("DKVK_PROFILE");
+  options.safe_file = get("DKVK_SAFE");
   dkvk::Setup(options);
 }
 

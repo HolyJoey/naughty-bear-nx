@@ -22,6 +22,9 @@ struct Options {
   std::string trail_file;
   // If this file exists, the log lists every 5 s what took the most GPU time (dkvk/profile.cpp)
   std::string profile_file;
+  // If this file exists, the GPU finishes everything before each draw, dispatch and copy, waits for the copy engine
+  // and drops its caches: a test of whether a fault comes from the order of work (dkvk/trail.cpp). Slow.
+  std::string safe_file;
 };
 
 /// Before the runtime starts.

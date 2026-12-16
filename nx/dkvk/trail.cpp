@@ -42,6 +42,18 @@ bool TrailOn() {
   return g_on;
 }
 
+bool SafeOn() {
+  static const bool on = [] {
+    struct stat st;
+    const bool exists = !g_options.safe_file.empty() && stat(g_options.safe_file.c_str(), &st) == 0;
+    if (exists) {
+      Log("safe mode on: the GPU finishes everything before each step and drops its caches");
+    }
+    return exists;
+  }();
+  return on;
+}
+
 void TrailStep(DkCmdBuf cmd, const Pipeline* pipeline, const char* what, uint32_t a, uint32_t b) {
   if (ProfileOn()) {
     char label[96];

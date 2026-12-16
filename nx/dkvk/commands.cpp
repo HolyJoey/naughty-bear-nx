@@ -188,6 +188,19 @@ VKAPI_ATTR VkResult VKAPI_CALL BeginCommandBuffer(VkCommandBuffer handle, const 
 
 void WaitForCopies(CommandBuffer& c);
 
+// The host's SetReference (0x14) waits until every engine is idle
+constexpr uint32_t kHostWaitForIdle = 4u << 29 | 6u << 13 | 0x14;
+
+/// In the safe mode: everything before is finished, copies too, and the caches are dropped
+void SafeWait(CommandBuffer& c) {
+  if (c.copied) {
+    WaitForCopies(c);
+  }
+  dkCmdBufReplayCmds(c.cmd, &kHostWaitForIdle, 1);
+  dkCmdBufBarrier(c.cmd, DkBarrier_Primitives,
+                  DkInvalidateFlags_L2Cache | DkInvalidateFlags_Image | DkInvalidateFlags_Shader | DkInvalidateFlags_Descriptors);
+}
+
 VKAPI_ATTR VkResult VKAPI_CALL EndCommandBuffer(VkCommandBuffer handle) {
   CommandBuffer& c = *From<CommandBuffer>(handle);
   // A fence signals when the 3D engine is done, not the copy engine: copies at the end would still be reading memory
@@ -394,6 +407,9 @@ VKAPI_ATTR void VKAPI_CALL CmdDraw(VkCommandBuffer handle, uint32_t vertices, ui
                                    uint32_t first_instance) {
   CommandBuffer& c = *From<CommandBuffer>(handle);
   if (PrepareDraw(c, false)) {
+    if (SafeOn()) {
+      SafeWait(c);
+    }
     dkCmdBufDraw(c.cmd, c.pipeline->primitive, vertices, instances, first_vertex, first_instance);
     TrailStep(c.cmd, c.pipeline, "draw", vertices, instances);
   }
@@ -403,6 +419,9 @@ VKAPI_ATTR void VKAPI_CALL CmdDrawIndexed(VkCommandBuffer handle, uint32_t indic
                                           int32_t vertex_offset, uint32_t first_instance) {
   CommandBuffer& c = *From<CommandBuffer>(handle);
   if (PrepareDraw(c, true)) {
+    if (SafeOn()) {
+      SafeWait(c);
+    }
     dkCmdBufDrawIndexed(c.cmd, c.pipeline->primitive, indices, instances, first_index, vertex_offset, first_instance);
     TrailStep(c.cmd, c.pipeline, "indexed draw", indices, instances);
   }
@@ -421,6 +440,9 @@ VKAPI_ATTR void VKAPI_CALL CmdDispatch(VkCommandBuffer handle, uint32_t x, uint3
     c.bound_compute = p;
   }
   BindResources(c, *p, 1, changed);
+  if (SafeOn()) {
+    SafeWait(c);
+  }
   dkCmdBufDispatchCompute(c.cmd, x, y, z);
   TrailStep(c.cmd, p, "dispatch", x, y);
 }
@@ -592,6 +614,14 @@ VKAPI_ATTR void VKAPI_CALL CmdPipelineBarrier(VkCommandBuffer handle, VkPipeline
   } else {
     barrier = DkBarrier_Primitives;
   }
+  if (SafeOn()) {
+    if (barrier != DkBarrier_Full) {
+      barrier = DkBarrier_Primitives;
+    }
+    wait_for_all = true;
+    reads |= VK_ACCESS_SHADER_READ_BIT;
+    before |= VK_PIPELINE_STAGE_HOST_BIT;
+  }
   uint32_t invalidate = 0;
   if (reads & (VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_INPUT_ATTACHMENT_READ_BIT)) {
     invalidate |= DkInvalidateFlags_Image | DkInvalidateFlags_Shader;
@@ -607,8 +637,6 @@ VKAPI_ATTR void VKAPI_CALL CmdPipelineBarrier(VkCommandBuffer handle, VkPipeline
       WaitForCopies(c);
     }
     if (wait_for_all) {
-      // The host's SetReference (0x14) waits until every engine is idle
-      static constexpr uint32_t kHostWaitForIdle = 4u << 29 | 6u << 13 | 0x14;
       dkCmdBufReplayCmds(c.cmd, &kHostWaitForIdle, 1);
     }
     dkCmdBufBarrier(c.cmd, barrier, invalidate);
@@ -809,12 +837,18 @@ VKAPI_ATTR void VKAPI_CALL CmdCopyBuffer(VkCommandBuffer handle, VkBuffer from, 
         dkCmdBufPushData(c.cmd, From<Buffer>(to)->gpu + regions[i].dstOffset + done, bytes + done, part);
         done += part;
       }
+      if (SafeOn()) {
+        SafeWait(c);
+      }
       continue;
     }
     c.copied = true;
     dkCmdBufCopyBuffer(From<CommandBuffer>(handle)->cmd, From<Buffer>(from)->gpu + regions[i].srcOffset,
                        From<Buffer>(to)->gpu + regions[i].dstOffset, static_cast<uint32_t>(regions[i].size));
     TrailStep(From<CommandBuffer>(handle)->cmd, nullptr, "copy buffer", static_cast<uint32_t>(regions[i].size), 0);
+    if (SafeOn()) {
+      SafeWait(c);
+    }
   }
 }
 

@@ -300,6 +300,8 @@ extern std::atomic<uint64_t> g_submit_ns;  // in QueueSubmit, which waits when t
 // trail.cpp: finding the step the GPU stops at
 struct Pipeline;
 bool TrailOn();
+/// The safe mode (Options::safe_file) is on
+bool SafeOn();
 void TrailStep(DkCmdBuf cmd, const Pipeline* pipeline, const char* what, uint32_t a, uint32_t b);
 void TrailReport();
 
