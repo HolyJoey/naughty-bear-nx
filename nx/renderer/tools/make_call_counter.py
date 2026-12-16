@@ -15,7 +15,7 @@ import glob
 import os
 import re
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 # Functions a hook can't wrap (the recompiler gives them no __imp__ symbol).
 SKIP = {"82F26A18"}
 
@@ -41,7 +41,7 @@ def main():
     funcs = sorted((game_functions(lo, hi) | {x.upper() for x in a.addrs}) - SKIP)
     bytes_file = os.path.join(ROOT, "work/tmp/call_counter_bytes.txt")
     out = [
-        "// Made by nx/renderer/make_call_counter.py: counts calls of game functions",
+        "// Made by nx/renderer/tools/make_call_counter.py: counts calls of game functions",
         '#include "generated/default/naughtybear_init.h"',
         "#include <rex/ppc/hook.h>",
         "#include <algorithm>",

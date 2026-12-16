@@ -2,7 +2,7 @@
 
 Notes for phase 4b (our own renderer at the level of the game's Direct3D calls). Everything here was found in
 Naughty Bear's own code: by reading the recompiled functions and by counting calls in the first level on the PC
-(`NB_EXTRA_SOURCES` adds a counter file to the static build). Addresses are the game's; offsets are bytes into the
+(`NB_EXTRA_SOURCES` adds a hook file to the static build: `tools/make_call_counter.py`, `tools/frame_graph.cpp`). Addresses are the game's; offsets are bytes into the
 D3D device (`D3DDevice`, at guest 0x4000C080 in a run) or into a D3D object.
 
 The library is linked into the game between about 0x82F20000 and 0x82F50000 (816 functions). Its layout of the
@@ -30,8 +30,9 @@ state: a copy of the GPU's constant registers and many other registers, plus poi
 | 0x2790 | bool constants, one bit each | sub_82F2E310 |
 | 0x2880 + 4·(reg − 0x2000) | render backend registers (0x2001 RB_COLOR_INFO, 0x2002 RB_DEPTH_INFO, 0x2003-5 RB_COLOR1-3_INFO) | SetRenderTarget, ... |
 | 0x2ED8 | set by sub_82F2E828 (likely the vertex declaration) | sub_82F2E828 |
-| 0x3144 | depth stencil surface | sub_82F29898 (SetDepthStencilSurface) |
+| 0x3144 | index buffer (set and cleared around every indexed draw) | sub_82F29898 (SetIndices) |
 | 0x3148 + 4·i | render targets 0-3 | sub_82F2A030 (SetRenderTarget; sub_82F2A658 jumps there) |
+| 0x3158 | depth stencil surface | sub_82F2A380 (SetDepthStencilSurface) |
 | 0x315C + 4·i | vertex buffers (streams) | sub_82F29778 (SetStreamSource: stream, buffer, offset, stride) |
 | 0x31B0 + 4·i | textures | sub_82F2C640 (SetTexture: stage, texture) |
 | 0x3218-0x3224 | viewport as floats; 0x3234-0x3240 the integer rectangle | sub_82F29630 (SetViewport) |
@@ -44,8 +45,11 @@ state: a copy of the GPU's constant registers and many other registers, plus poi
 D3D resources start with the usual header (Common, ReferenceCount, Fence, ReadFence, Identifier, BaseFlush, 24
 bytes).
 
-- Texture: the GPU fetch constant (6 words) at +28.
-- Surface: RB_COLOR_INFO / RB_DEPTH_INFO word at +28.
+- Texture: the GPU fetch constant (6 words) at +28: word 0 bits 22-30 pitch / 32, bit 31 tiled; word 1 format (bits
+  0-5) and physical address (bits 12-31); word 2 width - 1 (bits 0-12) and height - 1 (bits 13-25).
+- Surface: RB_SURFACE_INFO (pitch in bits 0-13) at +24, RB_COLOR_INFO / RB_DEPTH_INFO (EDRAM base in bits 0-11) at
+  +28, size in EDRAM bytes at +44 (1360 x 736 x 4 for the 1280x720 targets).
+- Index buffer: address at +24, size at +28.
 
 ## Calls per frame (first level, PC, 13 fps)
 
@@ -55,6 +59,7 @@ bytes).
 | sub_82F383D0, sub_82F388E8 | ~160 each | DrawVertices |
 | sub_82F398F0 | ~23 | Resolve (flags, source rect, destination texture, point, level, slice, clear color, f1 = clear Z, ...) |
 | sub_82F2A030 | ~33 | SetRenderTarget |
+| sub_82F27078, sub_82F29C98 | ~1000 | part of every draw's setup (check the render targets against the last flushed) |
 | sub_82F2C640 | ~960 | SetTexture |
 | sub_82F2E100 / 82F2E1D8 | ~3600 / ~4200 | shader constants |
 | sub_82F3B498 | ~57 | runs a list of command buffers (PM4 INDIRECT_BUFFER per buffer) |
@@ -65,3 +70,20 @@ DRAW_INDX_2 (vertices inline in the ring) in sub_82F22F78, 82F230D0, 82F2FD48, 8
 
 The game's own code writes a few packets too, about once a frame each (sub_82AFA460, sub_82AFF698, sub_827A84D8,
 sub_827A2B48, sub_82457410, sub_8245F3C8, sub_8310B8F0): these bypass the library and need handling one by one.
+
+## One frame of the first level (frame 2500 on the PC)
+
+Logged with a frame graph hook file (render targets, depth, resolves, swap, draws through the three draw
+functions; full-screen passes draw through the DRAW_INDX_2 functions and don't show in the counts).
+
+1. Scene: RT0 1280x720 (EDRAM base 782, 8_8_8_8) and depth (base 0, 24_8): 843 draws. Resolve depth (flags 0x14) and
+   color to 1280x720 textures.
+2. A 640x360 target (base 216) with depth: resolves, 3 draws, two 160x96 resolves.
+3. Back on the scene targets: 54 draws, color resolved again.
+4. Blur chain on small targets (320x180, 352x200, 160x90): about 10 resolves.
+5. Composite into the back buffer (RT0 0x40007090, 1280x720), resolved twice to the front texture 0x400070D0.
+6. Depth resolve again, two 320x184 passes.
+7. UI: 308 draws on the back buffer, resolve to the front texture, swap (sub_82F33AE8).
+
+About 22 resolves and 12 render target changes a frame. For half-size 3D: steps 1-4 at half size, FSR where the
+composite (5) reads the scene, the UI (7) at 720p.
