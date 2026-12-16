@@ -116,6 +116,14 @@ Same as the Buckshot and Fused 240 ports:
 - Tried (2026-12-16): drawing every multisampled target with one sample (RB_SURFACE_INFO's msaa_samples cleared
   as it's written). The menus looked the same, but the level broke (red blocks): its 4x targets are read back
   in ways that need the samples. Not kept.
+- The level draws its scene in two tiles (predicated tiling): the same 865 draws run twice a frame. Drawing it once
+  is a candidate (prostreet-nx's `render_single_tile`), but the game shifts each tile its own way.
+- Barriers in a level frame (stand-in): about 85% are around rexglue's uploads of game memory (about 650 a frame:
+  shaders -> copy, copy -> shaders, copy -> copy). Uploads up to 64 KB from memory the CPU sees now go into the
+  command list (dkCmdBufPushData, written by the 3D engine in order): no copy engine, no host wait for idle, and
+  none between two of them. Larger copies (about 90 a frame, 31 MB) still use the copy engine.
+- Texture samples with the coordinate's own gradients are plain biased samples now (2866 of them were explicit,
+  384 are left): no change in the level's frame rate on the Switch.
 - Episode Select runs at 16 to 21 fps on the Switch, the other menus at 30. dkvk logs every 10 s how long the runtime
   waited for the GPU per picture, to tell the GPU's share from the CPU's.
 - The button icons in the menus' hints (A, B) lack their right half on the Switch; the rest of the picture is placed

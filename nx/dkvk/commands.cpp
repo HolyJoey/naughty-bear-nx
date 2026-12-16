@@ -2,6 +2,10 @@
 #include "objects.h"
 
 #include <chrono>
+#include <cstdlib>
+#include <cstdio>
+#include <array>
+#include <map>
 #include "profile.h"
 
 #include <algorithm>
@@ -571,12 +575,17 @@ VKAPI_ATTR void VKAPI_CALL CmdPipelineBarrier(VkCommandBuffer handle, VkPipeline
     barrier = DkBarrier_None;
   } else if (after & VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT) {
     barrier = DkBarrier_Full;  // the host reads the parameters from memory: it mustn't fetch ahead
+  } else if (!c.copied && !((before | after) & VK_PIPELINE_STAGE_HOST_BIT) && before == VK_PIPELINE_STAGE_TRANSFER_BIT &&
+             after == VK_PIPELINE_STAGE_TRANSFER_BIT) {
+    // Between copies the 3D engine wrote itself (see CmdCopyBuffer): it writes them in order
+    barrier = DkBarrier_None;
   } else if ((before | after) & kOther) {
     // Copies run on deko3d's copy engine. Its full barrier also starts an entry of the GPU's command FIFO with
     // prefetch off, and with those a level load timed out on the Switch (every run that used them); the host's wait
-    // for idle (what the full barrier sends, without the entry) did not.
+    // for idle (what the full barrier sends, without the entry) did not. Copies the 3D engine wrote need only its
+    // own wait.
     barrier = DkBarrier_Primitives;
-    wait_for_all = true;
+    wait_for_all = c.copied || ((before | after) & VK_PIPELINE_STAGE_HOST_BIT);
   } else if (!(before & ~(kTargets | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT)) &&
              !(after & ~(kTargets | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT))) {
     barrier = DkBarrier_Fragments;  // in the order of the pixels
@@ -786,8 +795,23 @@ VKAPI_ATTR void VKAPI_CALL CmdClearColorImage(VkCommandBuffer handle, VkImage im
 // --- copies ---
 
 VKAPI_ATTR void VKAPI_CALL CmdCopyBuffer(VkCommandBuffer handle, VkBuffer from, VkBuffer to, uint32_t count, const VkBufferCopy* regions) {
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  const Buffer& source = *From<Buffer>(from);
   for (uint32_t i = 0; i < count; ++i) {
-    From<CommandBuffer>(handle)->copied = true;
+    // Small copies from memory the CPU sees (the runtime's uploads of game memory, about 650 a frame in a level) go
+    // in the command list and the 3D engine writes them, in order with the draws: no copy engine to wait for
+    constexpr VkDeviceSize kInline = 64 << 10;
+    if (source.memory && source.memory->cpu && regions[i].size <= kInline && !(regions[i].size & 3) &&
+        !((From<Buffer>(to)->gpu + regions[i].dstOffset) & 3)) {
+      const uint8_t* bytes = source.memory->cpu + source.offset + regions[i].srcOffset;
+      for (VkDeviceSize done = 0; done < regions[i].size;) {
+        const uint32_t part = static_cast<uint32_t>(std::min<VkDeviceSize>(regions[i].size - done, 0x7FFC));
+        dkCmdBufPushData(c.cmd, From<Buffer>(to)->gpu + regions[i].dstOffset + done, bytes + done, part);
+        done += part;
+      }
+      continue;
+    }
+    c.copied = true;
     dkCmdBufCopyBuffer(From<CommandBuffer>(handle)->cmd, From<Buffer>(from)->gpu + regions[i].srcOffset,
                        From<Buffer>(to)->gpu + regions[i].dstOffset, static_cast<uint32_t>(regions[i].size));
     TrailStep(From<CommandBuffer>(handle)->cmd, nullptr, "copy buffer", static_cast<uint32_t>(regions[i].size), 0);

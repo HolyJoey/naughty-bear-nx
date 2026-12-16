@@ -76,6 +76,7 @@ std::mutex g_mutex;
 std::map<uint64_t, uint32_t> g_blocks;  // address, size
 std::map<std::string, uint64_t> g_calls;
 std::atomic<uint64_t> g_draws, g_dispatches, g_presents, g_copies, g_copied, g_barriers, g_passes;
+std::atomic<uint64_t> g_pushes{0}, g_pushed{0};  // data written by the 3D engine (dkCmdBufPushData)
 
 __attribute__((format(printf, 1, 2))) void Bad(const char* format, ...) {
   static std::mutex mutex;
@@ -207,9 +208,9 @@ struct Summary {
         std::this_thread::sleep_for(std::chrono::seconds(10));
         const uint64_t frames = g_presents, n = std::max<uint64_t>(frames - last, 1);
         const auto each = [n](std::atomic<uint64_t>& count) { return (unsigned long long)(count.exchange(0) / n); };
-        fprintf(stderr, "deko3d stand-in: %llu pictures, %.1f/s; each %llu draws, %llu dispatches, %llu targets, %llu barriers, %llu copies of %llu KB\n",
+        fprintf(stderr, "deko3d stand-in: %llu pictures, %.1f/s; each %llu draws, %llu dispatches, %llu targets, %llu barriers, %llu copies of %llu KB, %llu pushes of %llu KB\n",
                 (unsigned long long)frames, double(frames - last) / 10, each(g_draws), each(g_dispatches), each(g_passes), each(g_barriers),
-                each(g_copies), each(g_copied) >> 10);
+                each(g_copies), each(g_copied) >> 10, each(g_pushes), each(g_pushed) >> 10);
         last = frames;
       }
     }).detach();
@@ -478,6 +479,16 @@ void dkCmdBufDispatchCompute(DkCmdBuf c, uint32_t x, uint32_t y, uint32_t z) {
   ++g_dispatches;
   if (!c->compute) Bad("dispatch without a shader");
   if (!x || !y || !z) Bad("dispatch of %ux%ux%u", x, y, z);
+}
+
+void dkCmdBufPushData(DkCmdBuf c, DkGpuAddr to, const void* data, uint32_t size) {
+  Take(c, 7 + size / 4);
+  if (!size || size > 0x7FFC || size & 3 || to & 3 || !data || !InMemory(to, size)) {
+    Bad("push data to %llx, %u bytes", (unsigned long long)to, size);
+    return;
+  }
+  ++g_pushes;
+  g_pushed += size;
 }
 
 void dkCmdBufCopyBuffer(DkCmdBuf c, DkGpuAddr from, DkGpuAddr to, uint32_t size) {
