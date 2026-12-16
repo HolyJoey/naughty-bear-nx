@@ -74,6 +74,7 @@ int main(int argc, char** argv) {
         .trail_file = FOLDER "/trail",
         .profile_file = FOLDER "/profile",
         .safe_file = FOLDER "/safe-gpu",
+        .quarter_file = FOLDER "/quarter-test",
     });
     return rex::app::detail::RunGuarded(
         [&] { return rex::app::detail::RunEntry(Entry, rex::CLIArgList::Parse(argc, argv)); });

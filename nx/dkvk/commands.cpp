@@ -498,7 +498,8 @@ VKAPI_ATTR void VKAPI_CALL CmdSetViewport(VkCommandBuffer handle, uint32_t first
   CommandBuffer& c = *From<CommandBuffer>(handle);
   for (uint32_t i = 0; i < count; ++i) {
     const VkViewport& v = viewports[i];
-    const DkViewport viewport{v.x, v.y, v.width, v.height, v.minDepth, v.maxDepth};
+    const float k = QuarterOn() ? 0.5f : 1.0f;
+    const DkViewport viewport{v.x * k, v.y * k, v.width * k, v.height * k, v.minDepth, v.maxDepth};
     dkCmdBufSetViewports(c.cmd, first + i, &viewport, 1);
   }
 }
@@ -515,6 +516,9 @@ VKAPI_ATTR void VKAPI_CALL CmdSetScissor(VkCommandBuffer handle, uint32_t, uint3
   CommandBuffer& c = *From<CommandBuffer>(handle);
   if (count) {
     c.scissor = ToScissor(scissors[0]);
+    if (QuarterOn()) {
+      c.scissor = {c.scissor.x / 2, c.scissor.y / 2, (c.scissor.width + 1) / 2, (c.scissor.height + 1) / 2};
+    }
     dkCmdBufSetScissors(c.cmd, 0, &c.scissor, 1);
   }
 }

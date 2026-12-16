@@ -302,6 +302,7 @@ struct Pipeline;
 bool TrailOn();
 /// The safe mode (Options::safe_file) is on
 bool SafeOn();
+bool QuarterOn();
 void TrailStep(DkCmdBuf cmd, const Pipeline* pipeline, const char* what, uint32_t a, uint32_t b);
 void TrailReport();
 

@@ -26,6 +26,9 @@ struct Options {
   // and drops its caches, and each submit waits until the GPU is idle: a test of whether a fault comes from the order
   // of work or from the CPU writing what the GPU still reads (dkvk/trail.cpp). Slow.
   std::string safe_file;
+  // A test: draws go to the top left quarter of their targets, to measure how much of the GPU's time depends on the
+  // number of pixels. The picture is wrong.
+  std::string quarter_file;
 };
 
 /// Before the runtime starts.

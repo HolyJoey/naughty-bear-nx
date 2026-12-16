@@ -54,6 +54,18 @@ bool SafeOn() {
   return on;
 }
 
+bool QuarterOn() {
+  static const bool on = [] {
+    struct stat st;
+    const bool exists = !g_options.quarter_file.empty() && stat(g_options.quarter_file.c_str(), &st) == 0;
+    if (exists) {
+      Log("quarter test on: draws go to the top left quarter of their targets");
+    }
+    return exists;
+  }();
+  return on;
+}
+
 void TrailStep(DkCmdBuf cmd, const Pipeline* pipeline, const char* what, uint32_t a, uint32_t b) {
   if (ProfileOn()) {
     char label[96];
