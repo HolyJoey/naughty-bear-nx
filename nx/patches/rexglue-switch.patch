@@ -314,7 +314,7 @@ index 55bee643..c8a43839 100644
    spv::Id value_bits = builder_->createUnaryOp(spv::OpBitcast, type_uint, value);
    const u32 truncate_bits = 23 - mantissa_bits;
 diff --git a/src/gpu/xenos/shared_memory.cpp b/src/gpu/xenos/shared_memory.cpp
-index 480c0c6c..ba863e71 100644
+index 480c0c6c..a0d12d1b 100644
 --- a/src/gpu/xenos/shared_memory.cpp
 +++ b/src/gpu/xenos/shared_memory.cpp
 @@ -9,6 +9,7 @@
@@ -325,78 +325,85 @@ index 480c0c6c..ba863e71 100644
  #include <algorithm>
  #include <atomic>
  #include <cstring>
-@@ -387,6 +388,37 @@ void SharedMemory::UnlinkWatchRange(WatchRange* range) {
+@@ -387,6 +388,38 @@ void SharedMemory::UnlinkWatchRange(WatchRange* range) {
    watch_range_first_free_ = range;
  }
  
-+namespace {
-+// A test: with REX_UPLOAD_EVERY_DRAW set, memory the CPU wrote is uploaded again at every use, as if each use came
-+// after a write that went unnoticed. What the GPU wrote stays.
-+bool UploadEveryDraw() {
-+  static const bool on = std::getenv("REX_UPLOAD_EVERY_DRAW") != nullptr;
-+  return on;
-+}
-+}  // namespace
-+
-+void SharedMemory::ForgetCPUWritten(u32 start, u32 length) {
-+  // Only small ranges (constants, bone tables): all of them were too much for the Switch's memory
-+  if (!length || start >= kBufferSize || length > (16u << 10)) {
-+    return;
-+  }
-+  length = std::min(length, kBufferSize - start);
-+  const u32 page_first = start >> page_size_log2_;
-+  const u32 page_last = (start + length - 1) >> page_size_log2_;
++u32 SharedMemory::CompareWithCopy(const u8* copy) {
 +  auto lock = AcquireLock();
-+  for (u32 i = page_first >> 6; i <= page_last >> 6; ++i) {
-+    u64 bits = UINT64_MAX;
-+    if (i == page_first >> 6) {
-+      bits &= ~((static_cast<u64>(1) << (page_first & 63)) - 1);
++  const u32 page_size = u32(1) << page_size_log2_;
++  u32 checked = 0, differ = 0;
++  for (u32 block = 0; block < num_system_page_flags_; ++block) {
++    u64 bits = system_page_flags_valid_[block] & ~system_page_flags_valid_and_gpu_written_[block];
++    while (bits) {
++      const u32 page = block * 64 + rex::tzcnt(bits);
++      bits &= bits - 1;
++      const u32 address = page << page_size_log2_;
++      auto guest = physical_memory_.GetReadOnlyPhysicalSpan(PhysicalRange{address, page_size});
++      if (!guest) {
++        continue;
++      }
++      ++checked;
++      const u8* g = reinterpret_cast<const u8*>(guest->data());
++      if (std::memcmp(g, copy + address, page_size) != 0) {
++        if (differ < 12) {
++          u32 first = 0;
++          while (g[first] == copy[address + first]) ++first;
++          u32 count = 0;
++          for (u32 i = 0; i < page_size; ++i) count += g[i] != copy[address + i];
++          REXGPU_WARN("GPU copy check: page {:08X} differs from byte {:X}, {} bytes", address, first, count);
++        }
++        ++differ;
++      }
 +    }
-+    if (i == page_last >> 6 && (page_last & 63) != 63) {
-+      bits &= (static_cast<u64>(1) << ((page_last & 63) + 1)) - 1;
-+    }
-+    bits &= ~system_page_flags_valid_and_gpu_written_[i];
-+    StoreBits(system_page_flags_valid_[i], system_page_flags_valid_[i] & ~bits);
 +  }
++  REXGPU_WARN("GPU copy check: {} of {} valid pages the CPU wrote differ", differ, checked);
++  return differ;
 +}
 +
  bool SharedMemory::RequestRanges(const std::pair<u32, u32>* ranges, size_t count) {
    if (ranges == nullptr || !count) {
      return true;
-@@ -409,6 +441,11 @@ bool SharedMemory::RequestRanges(const std::pair<u32, u32>* ranges, size_t count
-   }
- 
-   REX_PROFILE_SCOPE("gpu");
-+  if (UploadEveryDraw()) {
-+    for (size_t i = 0; i < count; ++i) {
-+      ForgetCPUWritten(ranges[i].first, ranges[i].second);
-+    }
-+  }
- 
-   // Allocate every range, valid or not: a resolve can make pages valid without allocating them.
-   bool all_valid = true;
-@@ -558,6 +595,9 @@ bool SharedMemory::RequestRange(u32 start, u32 length) {
-   if (!AllocateHostGPUMemory(start, length)) {
-     return false;
-   }
-+  if (UploadEveryDraw()) {
-+    ForgetCPUWritten(start, length);
-+  }
-   if (AreAllPagesValidUnlocked(start, length)) {
-     return true;
-   }
 diff --git a/src/gpu/xenos/shared_memory.h b/src/gpu/xenos/shared_memory.h
-index dd153091..3125649b 100644
+index dd153091..ccdf3496 100644
 --- a/src/gpu/xenos/shared_memory.h
 +++ b/src/gpu/xenos/shared_memory.h
-@@ -166,6 +166,7 @@ class REX_GPU_XENOS_API SharedMemory : public rex::NonCopyable, public IPhysical
-    * @param written_by_gpu True when the range holds GPU written data.
+@@ -167,6 +167,18 @@ class REX_GPU_XENOS_API SharedMemory : public rex::NonCopyable, public IPhysical
     */
    void MarkRangeValid(u32 start, u32 length, bool written_by_gpu);
-+  void ForgetCPUWritten(u32 start, u32 length);
  
++ public:
++  /**
++   * A test: compares the GPU's copy of every page that the CPU wrote and that counts as valid with guest memory
++   * (the GPU must be idle). Logs the first differences.
++   *
++   * @param copy The GPU's copy of all of the buffer, mapped.
++   * @return The pages that differ.
++   */
++  u32 CompareWithCopy(const u8* copy);
++
++ protected:
++
    /**
     * Uploads a range of host pages, only when the sparse host GPU memory allocation succeeded. The
+    * ranges are page granular and sorted by address.
+diff --git a/src/gpu/xenos/vulkan/command_processor.cpp b/src/gpu/xenos/vulkan/command_processor.cpp
+index 65ec4346..5a56bb07 100644
+--- a/src/gpu/xenos/vulkan/command_processor.cpp
++++ b/src/gpu/xenos/vulkan/command_processor.cpp
+@@ -5274,6 +5274,12 @@ bool VulkanCommandProcessor::EndSubmission(bool is_swap) {
+   }
+ 
+   if (is_closing_frame) {
++    if (shared_memory_ && std::getenv("REX_CHECK_COPY")) {  // a test, see SharedMemory::CompareWithCopy
++      static u32 frames;
++      if (++frames % 150 == 0 && AwaitAllQueueOperationsCompletion()) {
++        shared_memory_->CheckCopy();
++      }
++    }
+     if (GetXenosSettings().clear_memory_page_state.Get() && shared_memory_) {
+       shared_memory_->SetSystemPageFlagsValidWithGPUDataWritten();
+     }
 diff --git a/src/gpu/xenos/vulkan/render_target_cache.cpp b/src/gpu/xenos/vulkan/render_target_cache.cpp
 index fd3eb32c..abbd9c91 100644
 --- a/src/gpu/xenos/vulkan/render_target_cache.cpp
@@ -470,6 +477,45 @@ index 913c1b99..6c1948ad 100644
    /** Fragment and compute usages are never combined. */
    enum class EDRAMBufferUsage : u8 {
      /** Fragment reads while storing the host depth copy. */
+diff --git a/src/gpu/xenos/vulkan/shared_memory.cpp b/src/gpu/xenos/vulkan/shared_memory.cpp
+index 070c6a42..7470c781 100644
+--- a/src/gpu/xenos/vulkan/shared_memory.cpp
++++ b/src/gpu/xenos/vulkan/shared_memory.cpp
+@@ -254,6 +254,21 @@ bool VulkanSharedMemory::AllocateSparseHostGPUMemoryRange(u32 offset_allocations
+   return true;
+ }
+ 
++void VulkanSharedMemory::CheckCopy() {
++  if (buffer_memory_.size() != 1) {
++    return;
++  }
++  const gpu::vulkan::VulkanDevice* const vulkan_device = command_processor_.GetVulkanDevice();
++  const gpu::vulkan::VulkanDevice::Functions& dfn = vulkan_device->GetFunctions();
++  void* mapping = nullptr;
++  if (dfn.vkMapMemory(vulkan_device->GetDevice(), buffer_memory_[0], 0, VK_WHOLE_SIZE, 0, &mapping) != VK_SUCCESS) {
++    REXGPU_WARN("GPU copy check: the buffer can't be mapped");
++    return;
++  }
++  CompareWithCopy(static_cast<const u8*>(mapping));
++  dfn.vkUnmapMemory(vulkan_device->GetDevice(), buffer_memory_[0]);
++}
++
+ bool VulkanSharedMemory::UploadRanges(const std::vector<std::pair<u32, u32>>& upload_page_ranges) {
+   REX_PROFILE_SCOPE("gpu");
+   if (upload_page_ranges.empty()) {
+diff --git a/src/gpu/xenos/vulkan/shared_memory.h b/src/gpu/xenos/vulkan/shared_memory.h
+index e3040bfa..781f43b1 100644
+--- a/src/gpu/xenos/vulkan/shared_memory.h
++++ b/src/gpu/xenos/vulkan/shared_memory.h
+@@ -31,6 +31,8 @@ class VulkanSharedMemory : public SharedMemory {
+   ~VulkanSharedMemory() override;
+ 
+   bool Initialize();
++  /** A test, see SharedMemory::CompareWithCopy. */
++  void CheckCopy();
+   void Shutdown(bool from_destructor = false);
+ 
+   void CompletedSubmissionUpdated();
 diff --git a/src/gpu/xenos/xenos_graphics_driver_base.cpp b/src/gpu/xenos/xenos_graphics_driver_base.cpp
 index 0a70a47c..8acdf1ea 100644
 --- a/src/gpu/xenos/xenos_graphics_driver_base.cpp
@@ -516,7 +562,7 @@ index 6296a1ac..1d57f2a3 100644
                "Use the not equal test for depth transfer");
    REX_SETTING(bool, gamma_render_target_as_unorm16, true,
 diff --git a/src/kernel/memory.cpp b/src/kernel/memory.cpp
-index 28eda194..959fc56d 100644
+index 28eda194..1ac28cc8 100644
 --- a/src/kernel/memory.cpp
 +++ b/src/kernel/memory.cpp
 @@ -49,6 +49,12 @@
@@ -563,6 +609,36 @@ index 28eda194..959fc56d 100644
    // The heap decides the host access. A page it allows has stale host protection.
    if (heap->ReapplyHostPageAccess(host_address, is_write)) {
      g_recovered_protect_count.fetch_add(1, std::memory_order_relaxed);
+@@ -2244,11 +2265,10 @@ void PhysicalHeap::EnableAccessCallbacks(u32 physical_address, u32 length,
+       DeferText(rex::log::Level::kError, std::move(text));
+       continue;
+     }
+-    // A host page larger than a guest page takes the access of every guest page in it.
+-    rex::memory::PageAccess current_page_access =
+-        page_size_ < system_page_size_
+-            ? GetHostPageGuestAccess(i)
+-            : ToPageAccess(page_table_[guest_page_number].current_protect);
++    // The access the host page has: a host page larger than a guest page takes the access of every
++    // guest page in it, and a physical page the title has not committed in this view stays writable
++    // (GetHostPageGuestAccess). A title writing such a page must be noticed too.
++    rex::memory::PageAccess current_page_access = GetHostPageGuestAccess(i);
+     bool protect_system_page = false;
+     if (enable_invalidation_notifications) {
+       if (current_page_access == rex::memory::PageAccess::kReadWrite) {
+@@ -2370,12 +2390,7 @@ void PhysicalHeap::UnwatchSystemPagesLocked(u32 system_page_first, u32 system_pa
+       bool unprotect_page = (system_page_flags_[i >> 6].notify_on_invalidation &
+                              (static_cast<u64>(1) << (i & 63))) != 0;
+       if (unprotect_page) {
+-        u32 guest_page_number =
+-            rex::SatSub(i * system_page_size_, GetHostAddressOffset()) >> page_size_shift_;
+-        const rex::memory::PageAccess guest_access =
+-            page_size_ < system_page_size_
+-                ? GetHostPageGuestAccess(i)
+-                : ToPageAccess(page_table_[guest_page_number].current_protect);
++        const rex::memory::PageAccess guest_access = GetHostPageGuestAccess(i);
+         if (guest_access != rex::memory::PageAccess::kReadWrite) {
+           unprotect_page = false;
+         }
 diff --git a/src/xam/socket_object.cpp b/src/xam/socket_object.cpp
 index 8d653922..7550ad9f 100644
 --- a/src/xam/socket_object.cpp

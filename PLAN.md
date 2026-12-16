@@ -116,6 +116,14 @@ Same as the Buckshot and Fused 240 ports:
 - Tried (2026-12-16): drawing every multisampled target with one sample (RB_SURFACE_INFO's msaa_samples cleared
   as it's written). The menus looked the same, but the level broke (red blocks): its 4x targets are read back
   in ways that need the samples. Not kept.
+- The bear burst into spikes now and then on the Switch (2026-12-16): the GPU had old data of memory the game wrote.
+  With `check-copy` next to the game, every 150 pictures the GPU's copy of every page the CPU wrote and that counts
+  as valid is compared with memory (dkvk's memory can be read; on the PC over dkvk and the deko3d stand-in, which now
+  writes inline uploads too). In the level 6 pages differed each time: memory the game freed and used again. The
+  runtime watched a page only in the views where the title had it committed, but a physical page stays writable in
+  every view (released aliases stay accessible), and the game wrote it through its 0xC0000000 view. A page is now
+  watched by the access its host page really has. The PC's stand-in for the kernel's svcMapProcessMemory copied the
+  shown pages' permission (mremap does); the kernel maps them writable, and so does the stand-in now.
 - The level draws its scene in two tiles (predicated tiling): the same 865 draws run twice a frame. Drawing it once
   is a candidate (prostreet-nx's `render_single_tile`), but the game shifts each tile its own way.
 - Barriers in a level frame (stand-in): about 85% are around rexglue's uploads of game memory (about 650 a frame:

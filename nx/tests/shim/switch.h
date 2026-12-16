@@ -106,10 +106,12 @@ inline void* virtmemFindCodeMemory(size_t size, size_t) {
     munmap(p, size);
     return p;
 }
-// mremap with an old size of 0 shows the same shared pages a second time
+// mremap with an old size of 0 shows the same shared pages a second time. The kernel maps them writable, whatever
+// the permission of the pages it shows (mremap would copy it).
 inline Result svcMapProcessMemory(void* to, Handle, u64 from, u64 size) {
     if (!CanMapProcess(from, size)) return 0xd401;
-    return mremap((void*)from, 0, size, MREMAP_MAYMOVE | MREMAP_FIXED, to) == to ? 0 : 1;
+    if (mremap((void*)from, 0, size, MREMAP_MAYMOVE | MREMAP_FIXED, to) != to) return 1;
+    return mprotect(to, size, PROT_READ | PROT_WRITE) ? 1 : 0;
 }
 inline Result svcUnmapProcessMemory(void* at, Handle, u64, u64 size) { return munmap(at, size) ? 1 : 0; }
 struct VirtmemReservation { int unused; };

@@ -489,6 +489,15 @@ void dkCmdBufPushData(DkCmdBuf c, DkGpuAddr to, const void* data, uint32_t size)
   }
   ++g_pushes;
   g_pushed += size;
+  // Written when the list runs, like the 3D engine does
+  auto bytes = std::make_shared<std::vector<uint8_t>>(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
+  c->list->push_back([=] {
+    if (InMemory(to, size)) {
+      memcpy(reinterpret_cast<void*>(to), bytes->data(), size);
+    } else {
+      Bad("push data after its memory went");
+    }
+  });
 }
 
 void dkCmdBufCopyBuffer(DkCmdBuf c, DkGpuAddr from, DkGpuAddr to, uint32_t size) {
