@@ -3,6 +3,8 @@
 // written says where, and the steps around it are logged with their shaders (work/gpu/glsl/<key>.glsl). Slow.
 #include "objects.h"
 
+#include <cstdio>
+
 #include <sys/stat.h>
 
 #include <array>
@@ -41,6 +43,19 @@ bool TrailOn() {
 }
 
 void TrailStep(DkCmdBuf cmd, const Pipeline* pipeline, const char* what, uint32_t a, uint32_t b) {
+  if (ProfileOn()) {
+    char label[96];
+    if (pipeline && pipeline->compute) {
+      snprintf(label, sizeof(label), "%s %016llx", what, static_cast<unsigned long long>(pipeline->stages[DkStage_Compute].key));
+    } else if (pipeline) {
+      snprintf(label, sizeof(label), "%s %016llx %016llx", what, static_cast<unsigned long long>(pipeline->stages[DkStage_Vertex].key),
+               static_cast<unsigned long long>(pipeline->stages[DkStage_Fragment].key));
+    } else {
+      snprintf(label, sizeof(label), "%s", what);
+    }
+    dkCmdBufBarrier(cmd, DkBarrier_Primitives, 0);
+    ProfileMark(cmd, label);
+  }
   if (!TrailOn()) {
     return;
   }

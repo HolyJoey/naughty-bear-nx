@@ -68,6 +68,7 @@ int main(int argc, char** argv) {
         .take_screen = nx::GiveScreen,
         .capture_dir = FOLDER "/capture",
         .trail_file = FOLDER "/trail",
+        .profile_file = FOLDER "/profile",
     });
     return rex::app::detail::RunGuarded(
         [&] { return rex::app::detail::RunEntry(Entry, rex::CLIArgList::Parse(argc, argv)); });

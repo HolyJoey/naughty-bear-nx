@@ -20,6 +20,8 @@ struct Options {
   std::string capture_dir;
   // If this file exists, the GPU finishes every draw before the next, to log where it stops (dkvk/trail.cpp)
   std::string trail_file;
+  // If this file exists, the log lists every 5 s what took the most GPU time (dkvk/profile.cpp)
+  std::string profile_file;
 };
 
 /// Before the runtime starts.

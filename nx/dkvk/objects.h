@@ -10,6 +10,7 @@
 #include <deko3d.h>
 
 #include <array>
+#include <string>
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -300,6 +301,11 @@ struct Pipeline;
 bool TrailOn();
 void TrailStep(DkCmdBuf cmd, const Pipeline* pipeline, const char* what, uint32_t a, uint32_t b);
 void TrailReport();
+
+// profile.cpp: where the GPU's time goes
+bool ProfileOn();
+void ProfileMark(DkCmdBuf cmd, const std::string& label);
+void ProfilePicture();  // at each present: waits for the GPU and adds up the picture's times
 void DestroyMemory(Memory& memory);
 VkResult InitImage(Image& image);
 

@@ -549,6 +549,7 @@ VKAPI_ATTR void VKAPI_CALL CmdPipelineBarrier(VkCommandBuffer handle, VkPipeline
       dkCmdBufReplayCmds(c.cmd, &kHostWaitForIdle, 1);
     }
     dkCmdBufBarrier(c.cmd, barrier, invalidate);
+    ProfileMark(c.cmd, wait_for_all ? "barrier after copies" : "barrier");
     if (barrier == DkBarrier_Full) {
       CountEntry(c);
     }
@@ -733,6 +734,7 @@ VKAPI_ATTR void VKAPI_CALL CmdCopyBuffer(VkCommandBuffer handle, VkBuffer from, 
   for (uint32_t i = 0; i < count; ++i) {
     dkCmdBufCopyBuffer(From<CommandBuffer>(handle)->cmd, From<Buffer>(from)->gpu + regions[i].srcOffset,
                        From<Buffer>(to)->gpu + regions[i].dstOffset, static_cast<uint32_t>(regions[i].size));
+    TrailStep(From<CommandBuffer>(handle)->cmd, nullptr, "copy buffer", static_cast<uint32_t>(regions[i].size), 0);
   }
 }
 
@@ -776,6 +778,7 @@ VKAPI_ATTR void VKAPI_CALL CmdCopyImageToBuffer(VkCommandBuffer handle, VkImage 
     DkCopyBuf copy;
     ToCopy(*From<Image>(from), *From<Buffer>(to), regions[i], view, rect, copy);
     dkCmdBufCopyImageToBuffer(From<CommandBuffer>(handle)->cmd, &view, &rect, &copy, 0);
+    TrailStep(From<CommandBuffer>(handle)->cmd, nullptr, "copy from image", rect.width, rect.height);
   }
 }
 

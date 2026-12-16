@@ -454,6 +454,7 @@ namespace {
 VKAPI_ATTR VkResult VKAPI_CALL QueuePresentKHR(VkQueue, const VkPresentInfoKHR* info) {
   std::lock_guard lock(g_device.queue_mutex);
   {
+    ProfilePicture();
     // Every 300 pictures: how much of each the runtime spent waiting for the GPU
     static uint64_t presents = 0, waited = 0;
     if (++presents % 300 == 0) {

@@ -649,6 +649,7 @@ __attribute__((constructor)) static void SetUp() {
   dkvk::Options options{get("DKVK_SHADERS"), get("DKVK_NEW_SHADERS")};
   options.capture_dir = get("DKVK_CAPTURE");
   options.trail_file = get("DKVK_TRAIL");
+  options.profile_file = get("DKVK_PROFILE");
   dkvk::Setup(options);
 }
 
