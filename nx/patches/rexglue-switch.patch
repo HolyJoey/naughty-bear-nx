@@ -155,6 +155,23 @@ index c0e14089..991947fe 100644
 +#endif
 +
  #include <vulkan/vulkan.h>
+diff --git a/src/gpu/xenos/host/vulkan/functions/device_1_0.inc b/src/gpu/xenos/host/vulkan/functions/device_1_0.inc
+index f9a7ef1a..1e25a5f9 100644
+--- a/src/gpu/xenos/host/vulkan/functions/device_1_0.inc
++++ b/src/gpu/xenos/host/vulkan/functions/device_1_0.inc
+@@ -19,10 +19,12 @@ REX_VK_FUNCTION(vkCmdBindDescriptorSets)
+ REX_VK_FUNCTION(vkCmdBindIndexBuffer)
+ REX_VK_FUNCTION(vkCmdBindPipeline)
+ REX_VK_FUNCTION(vkCmdBindVertexBuffers)
++REX_VK_FUNCTION(vkCmdBlitImage)
+ REX_VK_FUNCTION(vkCmdClearAttachments)
+ REX_VK_FUNCTION(vkCmdClearColorImage)
+ REX_VK_FUNCTION(vkCmdCopyBuffer)
+ REX_VK_FUNCTION(vkCmdCopyBufferToImage)
++REX_VK_FUNCTION(vkCmdCopyImage)
+ REX_VK_FUNCTION(vkCmdCopyImageToBuffer)
+ REX_VK_FUNCTION(vkCmdCopyQueryPoolResults)
+ REX_VK_FUNCTION(vkCmdDispatch)
 diff --git a/src/gpu/xenos/host/vulkan/functions/instance_nn_vi_surface.inc b/src/gpu/xenos/host/vulkan/functions/instance_nn_vi_surface.inc
 new file mode 100644
 index 00000000..54abd4d7
@@ -395,6 +412,41 @@ index 55bee643..c8a43839 100644
    StartNewBlockIfTerminated();
    spv::Id value_bits = builder_->createUnaryOp(spv::OpBitcast, type_uint, value);
    const u32 truncate_bits = 23 - mantissa_bits;
+diff --git a/src/gpu/xenos/pipeline/texture/cache.cpp b/src/gpu/xenos/pipeline/texture/cache.cpp
+index 8f921483..cd64f96b 100644
+--- a/src/gpu/xenos/pipeline/texture/cache.cpp
++++ b/src/gpu/xenos/pipeline/texture/cache.cpp
+@@ -248,7 +248,8 @@ bool TextureCache::CommitPreparedTextureLoad(const PendingTextureLoad& pending_l
+     }
+   }
+ 
+-  if (!LoadHostTextureDataFromResidentMemory(texture, pending_load.load_base,
++  if (!LoadHostTextureDataFromHostResolve(texture, pending_load.load_base, pending_load.load_mips) &&
++      !LoadHostTextureDataFromResidentMemory(texture, pending_load.load_base,
+                                              pending_load.load_mips)) {
+     return false;
+   }
+diff --git a/src/gpu/xenos/pipeline/texture/cache.h b/src/gpu/xenos/pipeline/texture/cache.h
+index 0e68e2df..7304f9d7 100644
+--- a/src/gpu/xenos/pipeline/texture/cache.h
++++ b/src/gpu/xenos/pipeline/texture/cache.h
+@@ -438,6 +438,16 @@ class REX_GPU_XENOS_API TextureCache : public rex::NonCopyable {
+   virtual bool LoadHostTextureDataFromResidentMemory(Texture& texture, bool load_base,
+                                                      bool load_mips) = 0;
+ 
++  /**
++   * Loads the texture from a host copy of a resolve instead of from memory (xenos.host_resolve_copy).
++   *
++   * @return True when the texture was loaded, false to load it from memory.
++   */
++  virtual bool LoadHostTextureDataFromHostResolve(Texture& texture, bool load_base,
++                                                  bool load_mips) {
++    return false;
++  }
++
+   /**
+    * Converts a texture fetch constant to a texture key, normalizing and validating the values or
+    * producing an invalid key, and gets the signedness after the guest swizzle.
 diff --git a/src/gpu/xenos/shared_memory.cpp b/src/gpu/xenos/shared_memory.cpp
 index 480c0c6c..a0d12d1b 100644
 --- a/src/gpu/xenos/shared_memory.cpp
@@ -625,8 +677,116 @@ index 65ec4346..ec99cb13 100644
      if (GetXenosSettings().clear_memory_page_state.Get() && shared_memory_) {
        shared_memory_->SetSystemPageFlagsValidWithGPUDataWritten();
      }
+diff --git a/src/gpu/xenos/vulkan/deferred_command_buffer.cpp b/src/gpu/xenos/vulkan/deferred_command_buffer.cpp
+index 6b4b4726..c3c788e8 100644
+--- a/src/gpu/xenos/vulkan/deferred_command_buffer.cpp
++++ b/src/gpu/xenos/vulkan/deferred_command_buffer.cpp
+@@ -153,6 +153,25 @@ void DeferredCommandBuffer::Execute(VkCommandBuffer command_buffer) {
+                 rex::RoundUpPow2(sizeof(ArgsVkCopyBufferToImage), alignof(VkBufferImageCopy))));
+       } break;
+ 
++      case Command::kVkBlitImage: {
++        auto& args = *reinterpret_cast<const ArgsVkBlitImage*>(stream);
++        dfn.vkCmdBlitImage(command_buffer, args.src_image, args.src_image_layout, args.dst_image,
++                           args.dst_image_layout, args.region_count,
++                           reinterpret_cast<const VkImageBlit*>(
++                               reinterpret_cast<const u8*>(stream) +
++                               rex::RoundUpPow2(sizeof(ArgsVkBlitImage), alignof(VkImageBlit))),
++                           args.filter);
++      } break;
++
++      case Command::kVkCopyImage: {
++        auto& args = *reinterpret_cast<const ArgsVkCopyImage*>(stream);
++        dfn.vkCmdCopyImage(command_buffer, args.src_image, args.src_image_layout, args.dst_image,
++                           args.dst_image_layout, args.region_count,
++                           reinterpret_cast<const VkImageCopy*>(
++                               reinterpret_cast<const u8*>(stream) +
++                               rex::RoundUpPow2(sizeof(ArgsVkCopyImage), alignof(VkImageCopy))));
++      } break;
++
+       case Command::kVkCopyQueryPoolResults: {
+         auto& args = *reinterpret_cast<const ArgsVkCopyQueryPoolResults*>(stream);
+         dfn.vkCmdCopyQueryPoolResults(command_buffer, args.query_pool, args.first_query,
+diff --git a/src/gpu/xenos/vulkan/deferred_command_buffer.h b/src/gpu/xenos/vulkan/deferred_command_buffer.h
+index 23552ca6..9a88d080 100644
+--- a/src/gpu/xenos/vulkan/deferred_command_buffer.h
++++ b/src/gpu/xenos/vulkan/deferred_command_buffer.h
+@@ -214,6 +214,36 @@ class DeferredCommandBuffer {
+         regions, sizeof(VkBufferImageCopy) * region_count);
+   }
+ 
++  void CmdVkBlitImage(VkImage src_image, VkImageLayout src_image_layout, VkImage dst_image,
++                      VkImageLayout dst_image_layout, u32 region_count, const VkImageBlit* regions,
++                      VkFilter filter) {
++    const size_t header_size = rex::RoundUpPow2(sizeof(ArgsVkBlitImage), alignof(VkImageBlit));
++    u8* args_ptr = reinterpret_cast<u8*>(
++        WriteCommand(Command::kVkBlitImage, header_size + sizeof(VkImageBlit) * region_count));
++    auto& args = *reinterpret_cast<ArgsVkBlitImage*>(args_ptr);
++    args.src_image = src_image;
++    args.src_image_layout = src_image_layout;
++    args.dst_image = dst_image;
++    args.dst_image_layout = dst_image_layout;
++    args.region_count = region_count;
++    args.filter = filter;
++    std::memcpy(args_ptr + header_size, regions, sizeof(VkImageBlit) * region_count);
++  }
++
++  void CmdVkCopyImage(VkImage src_image, VkImageLayout src_image_layout, VkImage dst_image,
++                      VkImageLayout dst_image_layout, u32 region_count, const VkImageCopy* regions) {
++    const size_t header_size = rex::RoundUpPow2(sizeof(ArgsVkCopyImage), alignof(VkImageCopy));
++    u8* args_ptr = reinterpret_cast<u8*>(
++        WriteCommand(Command::kVkCopyImage, header_size + sizeof(VkImageCopy) * region_count));
++    auto& args = *reinterpret_cast<ArgsVkCopyImage*>(args_ptr);
++    args.src_image = src_image;
++    args.src_image_layout = src_image_layout;
++    args.dst_image = dst_image;
++    args.dst_image_layout = dst_image_layout;
++    args.region_count = region_count;
++    std::memcpy(args_ptr + header_size, regions, sizeof(VkImageCopy) * region_count);
++  }
++
+   void CmdVkCopyQueryPoolResults(VkQueryPool query_pool, u32 first_query, u32 query_count,
+                                  VkBuffer dst_buffer, VkDeviceSize dst_offset, VkDeviceSize stride,
+                                  VkQueryResultFlags flags) {
+@@ -365,6 +395,8 @@ class DeferredCommandBuffer {
+     kVkClearColorImage,
+     kVkCopyBuffer,
+     kVkCopyBufferToImage,
++    kVkCopyImage,
++    kVkBlitImage,
+     kVkCopyQueryPoolResults,
+     kVkDispatch,
+     kVkDraw,
+@@ -471,6 +503,27 @@ class DeferredCommandBuffer {
+     static_assert(alignof(VkBufferCopy) <= alignof(uintmax_t));
+   };
+ 
++  struct ArgsVkBlitImage {
++    VkImage src_image;
++    VkImageLayout src_image_layout;
++    VkImage dst_image;
++    VkImageLayout dst_image_layout;
++    u32 region_count;
++    VkFilter filter;
++    // Followed by aligned VkImageBlit[].
++    static_assert(alignof(VkImageBlit) <= alignof(uintmax_t));
++  };
++
++  struct ArgsVkCopyImage {
++    VkImage src_image;
++    VkImageLayout src_image_layout;
++    VkImage dst_image;
++    VkImageLayout dst_image_layout;
++    u32 region_count;
++    // Followed by aligned VkImageCopy[].
++    static_assert(alignof(VkImageCopy) <= alignof(uintmax_t));
++  };
++
+   struct ArgsVkCopyBufferToImage {
+     VkBuffer src_buffer;
+     VkImage dst_image;
 diff --git a/src/gpu/xenos/vulkan/render_target_cache.cpp b/src/gpu/xenos/vulkan/render_target_cache.cpp
-index fd3eb32c..16c72c8e 100644
+index fd3eb32c..c3632969 100644
 --- a/src/gpu/xenos/vulkan/render_target_cache.cpp
 +++ b/src/gpu/xenos/vulkan/render_target_cache.cpp
 @@ -160,6 +160,11 @@ const VulkanRenderTargetCache::TransferModeInfo
@@ -641,7 +801,45 @@ index fd3eb32c..16c72c8e 100644
  VulkanRenderTargetCache::VulkanRenderTargetCache(const xenos::RegisterFile& register_file,
                                                   const XenosSettings& settings,
                                                   IPhysicalMemory& memory,
-@@ -1393,6 +1398,8 @@ bool VulkanRenderTargetCache::Update(bool is_rasterization_done,
+@@ -1103,8 +1108,13 @@ bool VulkanRenderTargetCache::Resolve(IPhysicalMemory& memory, VulkanSharedMemor
+     if (copy_shader != draw_state::ResolveCopyShaderIndex::kUnknown) {
+       const draw_state::ResolveCopyShaderTraits& copy_shader_info =
+           draw_state::kResolveCopyShaderInfo[static_cast<size_t>(copy_shader)];
++      bool host_copy_only = false;
++      if (GetPath() == Path::kHostRenderTargets &&
++          command_processor_.GetXenosSettings().host_resolve_copy.Get()) {
++        host_copy_only = TryHostResolveCopy(resolve_info, draw_resolution_scaled, texture_cache);
++      }
+       bool direct_resolved = false;
+-      if (GetPath() == Path::kHostRenderTargets) {
++      if (!host_copy_only && GetPath() == Path::kHostRenderTargets) {
+         if (command_processor_.GetXenosSettings().direct_host_resolve.Get()) {
+           direct_resolved = TryDirectResolve(resolve_info, copy_shader, draw_resolution_scaled);
+           if (direct_resolved) {
+@@ -1126,6 +1136,14 @@ bool VulkanRenderTargetCache::Resolve(IPhysicalMemory& memory, VulkanSharedMemor
+         }
+       }
+ 
++      if (host_copy_only) {
++        // The texture cache loads the destination's textures from the host copy.
++        texture_cache.MarkRangeAsResolved(resolve_info.copy_dest_extent_start,
++                                          resolve_info.copy_dest_extent_length);
++        written_address_out = resolve_info.copy_dest_extent_start;
++        written_length_out = resolve_info.copy_dest_extent_length;
++        copied = true;
++      } else {
+       u32 copy_dest_range_unscaled = resolve_info.copy_dest_extent_start -
+                                      resolve_info.copy_dest_base +
+                                      resolve_info.copy_dest_extent_length;
+@@ -1229,6 +1247,7 @@ bool VulkanRenderTargetCache::Resolve(IPhysicalMemory& memory, VulkanSharedMemor
+           copied = true;
+         }
+       }
++      }
+     }
+   } else {
+     copied = true;
+@@ -1393,6 +1412,8 @@ bool VulkanRenderTargetCache::Update(bool is_rasterization_done,
                    std::begin(last_update_framebuffer_attachments_));
        last_update_framebuffer_ = framebuffer;
  
@@ -650,7 +848,7 @@ index fd3eb32c..16c72c8e 100644
        for (u32 i = 0; i < 1 + xenos::kMaxColorRenderTargets; ++i) {
          RenderTarget* rt = depth_and_color_render_targets[i];
          if (!rt) {
-@@ -1404,6 +1411,18 @@ bool VulkanRenderTargetCache::Update(bool is_rasterization_done,
+@@ -1404,6 +1425,18 @@ bool VulkanRenderTargetCache::Update(bool is_rasterization_done,
          VkImageLayout rt_new_layout;
          VulkanRenderTarget::GetDrawUsage(i == 0, &rt_dst_stage_mask, &rt_dst_access_mask,
                                           &rt_new_layout);
@@ -669,7 +867,7 @@ index fd3eb32c..16c72c8e 100644
          command_processor_.PushImageMemoryBarrier(
              vulkan_rt.GetImage(),
              gpu::vulkan::objects::BuildSubresourceRange(
-@@ -1758,7 +1777,35 @@ VulkanRenderTargetCache::VulkanRenderTarget::~VulkanRenderTarget() {
+@@ -1758,7 +1791,35 @@ VulkanRenderTargetCache::VulkanRenderTarget::~VulkanRenderTarget() {
    }
    dfn.vkDestroyImageView(device, view_depth_color_, nullptr);
    dfn.vkDestroyImage(device, image_, nullptr);
@@ -706,7 +904,15 @@ index fd3eb32c..16c72c8e 100644
  }
  
  u32 VulkanRenderTargetCache::GetMaxRenderTargetWidth() const {
-@@ -1823,10 +1870,64 @@ std::unique_ptr<RenderTargetCache::RenderTarget> VulkanRenderTargetCache::Create
+@@ -1818,15 +1879,72 @@ std::unique_ptr<RenderTargetCache::RenderTarget> VulkanRenderTargetCache::Create
+       image_create_info.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
+     }
+     image_create_info.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
++    if (command_processor_.GetXenosSettings().host_resolve_copy.Get()) {
++      image_create_info.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
++    }
+   }
+   if (image_create_info.format == VK_FORMAT_UNDEFINED) {
      REXGPU_FAIL(nullptr, "VulkanRenderTargetCache: Unknown {} render target format {}",
                  key.is_depth ? "depth" : "color", static_cast<u32>(key.resource_format));
    }
@@ -774,7 +980,7 @@ index fd3eb32c..16c72c8e 100644
            vulkan_device, image_create_info, gpu::vulkan::objects::MemoryPurpose::kDeviceLocal,
            image, memory, nullptr, &memory_size)) {
      REXGPU_FAIL(nullptr,
-@@ -2308,8 +2409,7 @@ VkShaderModule VulkanRenderTargetCache::GetTransferShader(TransferShaderKey key)
+@@ -2308,8 +2426,7 @@ VkShaderModule VulkanRenderTargetCache::GetTransferShader(TransferShaderKey key)
    std::vector<spv::Id> main_interface;
  
    bool shader_uses_stencil_reference_output =
@@ -784,7 +990,7 @@ index fd3eb32c..16c72c8e 100644
    bool dest_color_is_uint = false;
    u32 dest_color_component_count = 0;
    spv::Id type_fragment_data_component = spv::NoResult;
-@@ -4088,8 +4188,7 @@ VkPipeline const* VulkanRenderTargetCache::GetTransferPipelines(TransferPipeline
+@@ -4088,8 +4205,7 @@ VkPipeline const* VulkanRenderTargetCache::GetTransferPipelines(TransferPipeline
              ? VK_COMPARE_OP_NOT_EQUAL
              : VK_COMPARE_OP_ALWAYS;
    }
@@ -794,7 +1000,7 @@ index fd3eb32c..16c72c8e 100644
        mode.output == TransferOutput::kStencilBit) {
      depth_stencil_state.stencilTestEnable = VK_TRUE;
      depth_stencil_state.front.failOp = VK_STENCIL_OP_KEEP;
-@@ -4475,8 +4574,10 @@ void VulkanRenderTargetCache::PerformTransfersAndResolveClears(
+@@ -4475,8 +4591,10 @@ void VulkanRenderTargetCache::PerformTransfersAndResolveClears(
        u32 dest_pitch_tiles = dest_rt_key.GetPitchTiles();
        bool dest_is_64bpp = dest_rt_key.Is64bpp();
  
@@ -807,7 +1013,7 @@ index fd3eb32c..16c72c8e 100644
        current_transfer_invocations_.clear();
        current_transfer_invocations_.reserve(current_transfers.size()
                                              << static_cast<u32>(need_stencil_bit_draws));
-@@ -4546,6 +4647,9 @@ void VulkanRenderTargetCache::PerformTransfersAndResolveClears(
+@@ -4546,6 +4664,9 @@ void VulkanRenderTargetCache::PerformTransfersAndResolveClears(
                                                                      : TransferMode::kColorToColor;
              }
            }
@@ -817,8 +1023,119 @@ index fd3eb32c..16c72c8e 100644
            current_transfer_invocations_.emplace_back(transfer, new_transfer_shader_key);
            if (j) {
              current_transfer_invocations_.back().transfer.host_depth_source = nullptr;
+@@ -5528,6 +5649,110 @@ VkPipeline VulkanRenderTargetCache::GetDirectResolvePipeline(DirectResolvePipeli
+   return pipeline;
+ }
+ 
++bool VulkanRenderTargetCache::TryHostResolveCopy(const draw_state::ResolveRequest& resolve_info,
++                                                 bool draw_resolution_scaled,
++                                                 VulkanTextureCache& texture_cache) {
++  const u32 extent_start = resolve_info.copy_dest_extent_start;
++  const u32 extent_length = resolve_info.copy_dest_extent_length;
++  static int why_count = 0;
++  auto why = [&](int reason) {
++    if (getenv("REX_LOG_HOST_RESOLVE") && why_count < 300) {
++      ++why_count;
++      REXGPU_INFO("Host resolve copy: not taken, reason {}, depth {} msaa {} 64bpp {} exp {} swap {} array {} number {} endian {} dest format {} rt format {} offsets {},{} rects {}",
++                  reason, resolve_info.IsCopyingDepth(), u32(resolve_info.color_edram_info.msaa_samples),
++                  u32(resolve_info.color_edram_info.format_is_64bpp), i32(resolve_info.copy_dest_info.copy_dest_exp_bias),
++                  u32(resolve_info.copy_dest_info.copy_dest_swap), u32(resolve_info.copy_dest_info.copy_dest_array),
++                  u32(resolve_info.copy_dest_info.copy_dest_number), u32(resolve_info.copy_dest_info.copy_dest_endian),
++                  u32(resolve_info.copy_dest_info.copy_dest_format), u32(resolve_info.color_edram_info.format),
++                  u32(resolve_info.copy_dest_coordinate_info.offset_x_div_8), u32(resolve_info.copy_dest_coordinate_info.offset_y_div_8),
++                  dump_rectangles_.size());
++    }
++  };
++  int reason = 0;
++  auto old_way = [&]() {
++    why(reason);
++    texture_cache.DropHostResolve(extent_start, extent_length);
++    return false;
++  };
++  if (draw_resolution_scaled || resolve_info.IsCopyingDepth()) {
++    { reason = 1; return old_way(); }
++  }
++  const draw_state::ResolveEDRAMLayout edram_info = resolve_info.color_edram_info;
++  const xenos::reg::RB_COPY_DEST_INFO dest_info = resolve_info.copy_dest_info;
++  if (edram_info.msaa_samples != xenos::MSAASamples::k1X || edram_info.format_is_64bpp ||
++      dest_info.copy_dest_exp_bias || dest_info.copy_dest_array ||
++      static_cast<u32>(dest_info.copy_dest_number) != 0 ||
++      static_cast<u32>(dest_info.copy_dest_endian) > 3 ||
++      resolve_info.copy_dest_coordinate_info.offset_x_div_8 ||
++      resolve_info.copy_dest_coordinate_info.offset_y_div_8) {
++    { reason = 2; return old_way(); }
++  }
++  // The destination must hold the render target's data as it is.
++  const auto rt_format = static_cast<xenos::ColorRenderTargetFormat>(edram_info.format);
++  if (rt_format != xenos::ColorRenderTargetFormat::k_8_8_8_8 ||
++      dest_info.copy_dest_format != xenos::ColorFormat::k_8_8_8_8) {
++    { reason = 3; return old_way(); }
++  }
++  u32 dump_base, dump_row_length_used, dump_rows, dump_pitch;
++  resolve_info.GetCopyEDRAMTileSpan(dump_base, dump_row_length_used, dump_rows, dump_pitch);
++  GetResolveCopyRectanglesToDump(dump_base, dump_row_length_used, dump_rows, dump_pitch,
++                                 dump_rectangles_);
++  if (dump_rectangles_.size() != 1 || !dump_rectangles_[0].render_target) {
++    { reason = 4; return old_way(); }
++  }
++  auto& rt = *static_cast<VulkanRenderTarget*>(dump_rectangles_[0].render_target);
++  const RenderTargetKey rt_key = rt.GetKey();
++  if (rt_key.is_depth || rt_key.msaa_samples != xenos::MSAASamples::k1X ||
++      rt_key.GetColorFormat() != rt_format || rt_key.GetPitchTiles() != edram_info.pitch_tiles ||
++      !edram_info.pitch_tiles) {
++    { reason = 5; return old_way(); }
++  }
++  const u32 delta = (edram_info.base_tiles + xenos::kEDRAMTileCount - rt_key.base_tiles) &
++                    (xenos::kEDRAMTileCount - 1);
++  const u32 x = (delta % edram_info.pitch_tiles) * xenos::kEDRAMTileWidthSamples +
++                resolve_info.coordinate_info.edram_offset_x_div_8 * 8;
++  const u32 y = (delta / edram_info.pitch_tiles) * xenos::kEDRAMTileHeightSamples +
++                resolve_info.coordinate_info.edram_offset_y_div_8 * 8;
++  const u32 width = resolve_info.coordinate_info.width_div_8 * 8;
++  const u32 height = resolve_info.height_div_8 * 8;
++  if (!width || !height || x + width > rt_key.GetWidth() ||
++      y + height > GetRenderTargetHeight(rt_key.pitch_tiles_at_32bpp, rt_key.msaa_samples)) {
++    { reason = 6; return old_way(); }
++  }
++  const VkFormat format = GetColorVulkanFormat(rt_format);
++  if (format != VK_FORMAT_R8G8B8A8_UNORM) {
++    { reason = 7; return old_way(); }
++  }
++  // With swap, memory gets red and blue exchanged: the kept image is BGRA, and the blit into it
++  // converts, so its bytes are memory's
++  const VkFormat kept_format =
++      dest_info.copy_dest_swap ? VK_FORMAT_B8G8R8A8_UNORM : VK_FORMAT_R8G8B8A8_UNORM;
++  const VulkanTextureCache::HostResolveTarget target = texture_cache.BeginHostResolve(
++      resolve_info.copy_dest_base & 0x1FFFFFFF, extent_start, extent_length, kept_format, format,
++      static_cast<xenos::TextureFormat>(static_cast<u32>(dest_info.copy_dest_format)),
++      static_cast<xenos::Endian>(static_cast<u32>(dest_info.copy_dest_endian)), width, height);
++  if (target.image == VK_NULL_HANDLE) {
++    return false;
++  }
++  command_processor_.PushImageMemoryBarrier(
++      rt.GetImage(), gpu::vulkan::objects::BuildSubresourceRange(VK_IMAGE_ASPECT_COLOR_BIT),
++      rt.GetCurrentStageMask(), VK_PIPELINE_STAGE_TRANSFER_BIT, rt.GetCurrentAccessMask(),
++      VK_ACCESS_TRANSFER_READ_BIT, rt.GetCurrentLayout(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
++  rt.SetUsage(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT,
++              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
++  command_processor_.SubmitBarriers(true);
++  VkImageBlit region = {};
++  region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
++  region.srcOffsets[0] = {static_cast<int32_t>(x), static_cast<int32_t>(y), 0};
++  region.srcOffsets[1] = {static_cast<int32_t>(x + width), static_cast<int32_t>(y + height), 1};
++  region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
++  region.dstOffsets[1] = {static_cast<int32_t>(width), static_cast<int32_t>(height), 1};
++  command_processor_.GetDeferredCommandBuffer().CmdVkBlitImage(
++      rt.GetImage(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target.image,
++      VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region, VK_FILTER_NEAREST);
++  return !target.write_memory;
++}
++
+ bool VulkanRenderTargetCache::TryDirectResolve(const draw_state::ResolveRequest& resolve_info,
+                                                draw_state::ResolveCopyShaderIndex copy_shader,
+                                                bool draw_resolution_scaled) {
 diff --git a/src/gpu/xenos/vulkan/render_target_cache.h b/src/gpu/xenos/vulkan/render_target_cache.h
-index 913c1b99..c62c82b1 100644
+index 913c1b99..6f8d223d 100644
 --- a/src/gpu/xenos/vulkan/render_target_cache.h
 +++ b/src/gpu/xenos/vulkan/render_target_cache.h
 @@ -180,6 +180,16 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
@@ -856,6 +1173,21 @@ index 913c1b99..c62c82b1 100644
  
      VkImageView GetViewDepthColor() const { return view_depth_color_; }
      VkImageView GetViewDepthStencil() const { return view_depth_stencil_; }
+@@ -793,6 +807,14 @@ class VulkanRenderTargetCache final : public RenderTargetCache {
+    */
+   VkPipeline GetDumpPipeline(DumpPipelineKey key);
+   VkPipeline GetDirectResolvePipeline(DirectResolvePipelineKey key);
++  /**
++   * Copies a plain resolve (1x color, the destination's format the render target's) from the host
++   * render target into the texture cache's image for its destination (xenos.host_resolve_copy).
++   *
++   * @return True when memory doesn't need writing.
++   */
++  bool TryHostResolveCopy(const draw_state::ResolveRequest& resolve_info,
++                          bool draw_resolution_scaled, VulkanTextureCache& texture_cache);
+   bool TryDirectResolve(const draw_state::ResolveRequest& resolve_info,
+                         draw_state::ResolveCopyShaderIndex copy_shader,
+                         bool draw_resolution_scaled);
 diff --git a/src/gpu/xenos/vulkan/shader.cpp b/src/gpu/xenos/vulkan/shader.cpp
 index 95c4a90f..a2ad78ce 100644
 --- a/src/gpu/xenos/vulkan/shader.cpp
@@ -922,6 +1254,339 @@ index e3040bfa..781f43b1 100644
    void Shutdown(bool from_destructor = false);
  
    void CompletedSubmissionUpdated();
+diff --git a/src/gpu/xenos/vulkan/texture_cache.cpp b/src/gpu/xenos/vulkan/texture_cache.cpp
+index 11fe627e..39ddad32 100644
+--- a/src/gpu/xenos/vulkan/texture_cache.cpp
++++ b/src/gpu/xenos/vulkan/texture_cache.cpp
+@@ -435,6 +435,7 @@ VulkanTextureCache::~VulkanTextureCache() {
+     dfn.vkDestroyPipelineLayout(device, load_pipeline_layout_, nullptr);
+   }
+ 
++  DestroyHostResolves();
+   // Destroy all textures before VMA, which allocated their memory.
+   DestroyAllTextures(true);
+ 
+@@ -3139,3 +3140,233 @@ xenos::ClampMode VulkanTextureCache::NormalizeClampMode(xenos::ClampMode clamp_m
+ }
+ 
+ }  // namespace rex::gpu::vulkan
++
++// Host copies of resolves (xenos.host_resolve_copy)
++
++namespace rex::gpu::vulkan {
++
++void VulkanTextureCache::HostResolveWatchThunk(void* context, u32 address_first, u32 address_last,
++                                               bool invalidated_by_gpu) {
++  if (invalidated_by_gpu) {
++    // Resolves invalidate their own range; the host copy stays the latest data.
++    return;
++  }
++  auto& cache = *static_cast<VulkanTextureCache*>(context);
++  std::lock_guard<std::mutex> lock(cache.host_resolve_mutex_);
++  for (auto& [dest, resolve] : cache.host_resolves_) {
++    if (resolve.extent_start <= address_last &&
++        address_first < resolve.extent_start + resolve.extent_length) {
++      resolve.valid = false;
++    }
++  }
++}
++
++VulkanTextureCache::HostResolveTarget VulkanTextureCache::BeginHostResolve(
++    u32 dest_base, u32 extent_start, u32 extent_length, VkFormat format, VkFormat texture_format,
++    xenos::TextureFormat dest_format, xenos::Endian dest_endian, u32 width, u32 height) {
++  HostResolveTarget target;
++  const gpu::vulkan::VulkanDevice* const vulkan_device = command_processor_.GetVulkanDevice();
++  if (!host_resolve_watch_) {
++    host_resolve_watch_ = GetSharedMemory().RegisterGlobalWatch(HostResolveWatchThunk, this);
++  }
++  std::lock_guard<std::mutex> lock(host_resolve_mutex_);
++  const u64 completed = command_processor_.GetCompletedSubmission();
++  for (size_t i = 0; i < host_resolve_trash_.size();) {
++    if (host_resolve_trash_[i].first <= completed) {
++      vmaDestroyImage(vma_allocator_, host_resolve_trash_[i].second.first,
++                      host_resolve_trash_[i].second.second);
++      host_resolve_trash_[i] = host_resolve_trash_.back();
++      host_resolve_trash_.pop_back();
++    } else {
++      ++i;
++    }
++  }
++  if (host_resolve_copies_ && !(host_resolve_copies_ % 2000)) {
++    REXGPU_INFO("Host resolve copy: {} copies, {} without memory, {} texture loads from them",
++                host_resolve_copies_, host_resolve_memory_skipped_, host_resolve_loads_);
++  }
++  // Older destinations overlapping this one are now outdated in both memory and image.
++  for (auto it = host_resolves_.begin(); it != host_resolves_.end(); ++it) {
++    HostResolve& other = it->second;
++    if (it->first != dest_base && other.extent_start < extent_start + extent_length &&
++        extent_start < other.extent_start + other.extent_length) {
++      if (other.valid && !other.memory_current) {
++        // Its memory was never written: textures there would read old data.
++        other.untrusted = true;
++      }
++      other.valid = false;
++    }
++  }
++  HostResolve& resolve = host_resolves_[dest_base];
++  if (resolve.untrusted) {
++    resolve.valid = false;
++    return target;
++  }
++  resolve.texture_format = texture_format;
++  if (resolve.image == VK_NULL_HANDLE || resolve.format != format || resolve.width != width ||
++      resolve.height != height || resolve.dest_format != dest_format ||
++      resolve.dest_endian != dest_endian) {
++    if (resolve.image != VK_NULL_HANDLE) {
++      host_resolve_trash_.push_back({command_processor_.GetCurrentSubmission(),
++                                     {resolve.image, resolve.allocation}});
++      resolve.image = VK_NULL_HANDLE;
++    }
++    VkImageCreateInfo image_create_info = {};
++    image_create_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
++    image_create_info.imageType = VK_IMAGE_TYPE_2D;
++    image_create_info.format = format;
++    image_create_info.extent = {width, height, 1};
++    image_create_info.mipLevels = 1;
++    image_create_info.arrayLayers = 1;
++    image_create_info.samples = VK_SAMPLE_COUNT_1_BIT;
++    image_create_info.tiling = VK_IMAGE_TILING_OPTIMAL;
++    image_create_info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
++    image_create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
++    image_create_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
++    VmaAllocationCreateInfo allocation_create_info = {};
++    allocation_create_info.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
++    if (vmaCreateImage(vma_allocator_, &image_create_info, &allocation_create_info, &resolve.image,
++                       &resolve.allocation, nullptr) != VK_SUCCESS) {
++      resolve.image = VK_NULL_HANDLE;
++      resolve.valid = false;
++      return target;
++    }
++    resolve.format = format;
++    resolve.dest_format = dest_format;
++    resolve.dest_endian = dest_endian;
++    resolve.width = width;
++    resolve.height = height;
++    resolve.stage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
++    resolve.access = 0;
++    resolve.layout = VK_IMAGE_LAYOUT_UNDEFINED;
++    resolve.matches = 0;
++  }
++  (void)vulkan_device;
++  resolve.extent_start = extent_start;
++  resolve.extent_length = extent_length;
++  command_processor_.PushImageMemoryBarrier(
++      resolve.image, gpu::vulkan::objects::BuildSubresourceRange(), resolve.stage,
++      VK_PIPELINE_STAGE_TRANSFER_BIT, resolve.access, VK_ACCESS_TRANSFER_WRITE_BIT,
++      // The whole image is written.
++      VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
++  resolve.stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
++  resolve.access = VK_ACCESS_TRANSFER_WRITE_BIT;
++  resolve.layout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
++  resolve.valid = true;
++  resolve.memory_current = resolve.matches < kHostResolveTrustLoads;
++  if (!resolve.memory_current) {
++    ++host_resolve_memory_skipped_;
++  }
++  ++host_resolve_copies_;
++  target.image = resolve.image;
++  target.write_memory = resolve.memory_current;
++  return target;
++}
++
++void VulkanTextureCache::DropHostResolve(u32 extent_start, u32 extent_length) {
++  std::lock_guard<std::mutex> lock(host_resolve_mutex_);
++  for (auto& [dest, resolve] : host_resolves_) {
++    if (resolve.extent_start < extent_start + extent_length &&
++        extent_start < resolve.extent_start + resolve.extent_length) {
++      if (resolve.valid && !resolve.memory_current) {
++        resolve.untrusted = true;
++      }
++      resolve.valid = false;
++    }
++  }
++}
++
++bool VulkanTextureCache::LoadHostTextureDataFromHostResolve(Texture& texture, bool load_base,
++                                                            bool load_mips) {
++  if (host_resolves_.empty()) {
++    return false;
++  }
++  const TextureKey key = texture.GetKey();
++  const u32 base = key.base_page << 12;
++  const u32 end = base + texture.GetGuestBaseSize();
++  std::lock_guard<std::mutex> lock(host_resolve_mutex_);
++  for (auto& [dest, resolve] : host_resolves_) {
++    if (!resolve.valid || resolve.extent_start >= end ||
++        base >= resolve.extent_start + resolve.extent_length) {
++      continue;
++    }
++    const HostFormatPair& host_format_pair = GetHostFormatPair(key);
++    VkFormat format = key.signed_separate ? host_format_pair.format_signed.format
++                                          : host_format_pair.format_unsigned.format;
++    const bool compatible =
++        dest == base && load_base && !load_mips && !key.scaled_resolve &&
++        key.dimension == xenos::DataDimension::k2DOrStacked && key.mip_max_level == 0 &&
++        key.depth_or_array_size_minus_1 == 0 && key.format == resolve.dest_format &&
++        key.endianness == resolve.dest_endian && format == resolve.texture_format &&
++        key.GetWidth() <= resolve.width && key.GetHeight() <= resolve.height;
++    if (!compatible) {
++      if (!resolve.untrusted) {
++        REXGPU_INFO(
++            "Host resolve copy: texture {:08X} {}x{} format {} endian {} mips {} at the resolve to "
++            "{:08X} {}x{} format {}: used the old way from now on{}",
++            base, key.GetWidth(), key.GetHeight(), u32(key.format), u32(key.endianness),
++            u32(key.mip_max_level), dest, resolve.width, resolve.height, u32(resolve.dest_format),
++            resolve.memory_current ? "" : " (its memory is outdated this time)");
++      }
++      resolve.untrusted = true;
++      return false;
++    }
++    if (resolve.memory_current) {
++      // Memory has the same data: count the match, load as usual.
++      ++resolve.matches;
++      return false;
++    }
++    VulkanTexture& vulkan_texture = static_cast<VulkanTexture&>(texture);
++    DeferredCommandBuffer& command_buffer = command_processor_.GetDeferredCommandBuffer();
++    command_processor_.PushImageMemoryBarrier(
++        resolve.image, gpu::vulkan::objects::BuildSubresourceRange(), resolve.stage,
++        VK_PIPELINE_STAGE_TRANSFER_BIT, resolve.access, VK_ACCESS_TRANSFER_READ_BIT, resolve.layout,
++        VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
++    resolve.stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
++    resolve.access = VK_ACCESS_TRANSFER_READ_BIT;
++    resolve.layout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
++    vulkan_texture.MarkAsUsed();
++    VulkanTexture::Usage old_usage =
++        vulkan_texture.SetUsage(VulkanTexture::Usage::kTransferDestination);
++    VkPipelineStageFlags src_stage_mask, dst_stage_mask;
++    VkAccessFlags src_access_mask, dst_access_mask;
++    VkImageLayout old_layout, new_layout;
++    GetTextureUsageMasks(old_usage, src_stage_mask, src_access_mask, old_layout);
++    GetTextureUsageMasks(VulkanTexture::Usage::kTransferDestination, dst_stage_mask,
++                         dst_access_mask, new_layout);
++    command_processor_.PushImageMemoryBarrier(
++        vulkan_texture.GetImage(), gpu::vulkan::objects::BuildSubresourceRange(),
++        src_stage_mask ? src_stage_mask : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, dst_stage_mask,
++        src_access_mask, dst_access_mask, VK_IMAGE_LAYOUT_UNDEFINED, new_layout);
++    command_processor_.SubmitBarriers(true);
++    VkImageCopy region = {};
++    region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
++    region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
++    region.extent = {key.GetWidth(), key.GetHeight(), 1};
++    command_buffer.CmdVkCopyImage(resolve.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
++                                  vulkan_texture.GetImage(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
++                                  1, &region);
++    ++host_resolve_loads_;
++    return true;
++  }
++  return false;
++}
++
++void VulkanTextureCache::DestroyHostResolves() {
++  if (host_resolve_watch_) {
++    GetSharedMemory().UnregisterGlobalWatch(host_resolve_watch_);
++    host_resolve_watch_ = nullptr;
++  }
++  for (auto& [dest, resolve] : host_resolves_) {
++    if (resolve.image != VK_NULL_HANDLE) {
++      vmaDestroyImage(vma_allocator_, resolve.image, resolve.allocation);
++    }
++  }
++  host_resolves_.clear();
++  for (auto& trash : host_resolve_trash_) {
++    vmaDestroyImage(vma_allocator_, trash.second.first, trash.second.second);
++  }
++  host_resolve_trash_.clear();
++}
++
++}  // namespace rex::gpu::vulkan
+diff --git a/src/gpu/xenos/vulkan/texture_cache.h b/src/gpu/xenos/vulkan/texture_cache.h
+index e8d6e213..4fb30db9 100644
+--- a/src/gpu/xenos/vulkan/texture_cache.h
++++ b/src/gpu/xenos/vulkan/texture_cache.h
+@@ -12,7 +12,9 @@
+ #pragma once
+ 
+ #include <array>
++#include <map>
+ #include <memory>
++#include <mutex>
+ #include <unordered_map>
+ #include <utility>
+ #include <vector>
+@@ -169,7 +171,72 @@ class VulkanTextureCache final : public TextureCache {
+ 
+   void UpdateHostTextureBindings(u32 fetch_constant_mask) override;
+ 
++  bool LoadHostTextureDataFromHostResolve(Texture& texture, bool load_base,
++                                          bool load_mips) override;
++
++ public:
++  /**
++   * Host copies of resolves (xenos.host_resolve_copy): the render target cache copies a resolve's
++   * source into an image kept for its destination, and textures of the same address, size and
++   * format load from it instead of from memory.
++   */
++  struct HostResolveTarget {
++    /** Where to copy the resolve to, in the transfer destination layout, or null to not copy. */
++    VkImage image = VK_NULL_HANDLE;
++    /** Whether the resolve must also write memory as usual. */
++    bool write_memory = true;
++  };
++  /**
++   * @param format The kept image's format, which has the memory's channel order.
++   * @param texture_format The host format of textures loaded from it.
++   * @param dest_format The texture format matching the destination's color format.
++   * @param dest_endian The destination's endianness, as a texture's.
++   */
++  HostResolveTarget BeginHostResolve(u32 dest_base, u32 extent_start, u32 extent_length,
++                                     VkFormat format, VkFormat texture_format,
++                                     xenos::TextureFormat dest_format,
++                                     xenos::Endian dest_endian, u32 width, u32 height);
++  /** Forgets the host copy of a destination that a resolve is about to write the old way. */
++  void DropHostResolve(u32 extent_start, u32 extent_length);
++
+  private:
++  struct HostResolve {
++    u32 extent_start = 0;
++    u32 extent_length = 0;
++    VkImage image = VK_NULL_HANDLE;
++    VmaAllocation allocation = VK_NULL_HANDLE;
++    VkFormat format = VK_FORMAT_UNDEFINED;
++    VkFormat texture_format = VK_FORMAT_UNDEFINED;
++    xenos::TextureFormat dest_format = xenos::TextureFormat::k_8_8_8_8;
++    xenos::Endian dest_endian = xenos::Endian::kNone;
++    u32 width = 0;
++    u32 height = 0;
++    VkPipelineStageFlags stage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
++    VkAccessFlags access = 0;
++    VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
++    /** Loads seen to match while memory was also written; memory is skipped from kTrustLoads. */
++    u32 matches = 0;
++    /** A texture used the memory differently: always resolve the old way. */
++    bool untrusted = false;
++    /** The image holds the latest resolve, which the CPU hasn't overwritten since. */
++    bool valid = false;
++    /** The latest resolve also wrote memory. */
++    bool memory_current = true;
++  };
++  static constexpr u32 kHostResolveTrustLoads = 3;
++  static void HostResolveWatchThunk(void* context, u32 address_first, u32 address_last,
++                                    bool invalidated_by_gpu);
++  void DestroyHostResolves();
++
++  std::map<u32, HostResolve> host_resolves_;
++  /** Taken by the CPU's memory watch too. */
++  std::mutex host_resolve_mutex_;
++  SharedMemory::GlobalWatchHandle host_resolve_watch_ = nullptr;
++  std::vector<std::pair<u64, std::pair<VkImage, VmaAllocation>>> host_resolve_trash_;
++  u64 host_resolve_copies_ = 0;
++  u64 host_resolve_loads_ = 0;
++  u64 host_resolve_memory_skipped_ = 0;
++
+   enum LoadDescriptorSetIndex : u8 {
+     kLoadDescriptorSetIndexDestination,
+     kLoadDescriptorSetIndexSource,
 diff --git a/src/gpu/xenos/xenos_graphics_driver_base.cpp b/src/gpu/xenos/xenos_graphics_driver_base.cpp
 index 0a70a47c..8acdf1ea 100644
 --- a/src/gpu/xenos/xenos_graphics_driver_base.cpp
@@ -944,7 +1609,7 @@ index 0a70a47c..8acdf1ea 100644
      std::lock_guard lock(frame_mutex_);
      ++swap_count_;
 diff --git a/src/gpu/xenos/xenos_settings.h b/src/gpu/xenos/xenos_settings.h
-index 6296a1ac..57925750 100644
+index 6296a1ac..dda2ae87 100644
 --- a/src/gpu/xenos/xenos_settings.h
 +++ b/src/gpu/xenos/xenos_settings.h
 @@ -12,6 +12,7 @@
@@ -955,7 +1620,7 @@ index 6296a1ac..57925750 100644
  #include <rex/setting.h>
  #include <rex/types.h>
  
-@@ -97,6 +98,17 @@ class XenosSettings : public SettingOwner {
+@@ -97,6 +98,23 @@ class XenosSettings : public SettingOwner {
    REX_SETTING(bool, depth_float24_round, false, "Round float24 depth values");
    REX_SETTING(bool, depth_float24_convert_in_pixel_shader, false,
                "Convert float24 depth in pixel shader");
@@ -970,6 +1635,12 @@ index 6296a1ac..57925750 100644
 +              "Let a 1x and a 4x MSAA render target at the same EDRAM place share memory, so moving between them needs "
 +              "no copy. Only for GPUs that store 4x MSAA images as 1x images of twice the size, with sample s at "
 +              "(s & 1, s >> 1) of its 2x2 pixels, and don't compress them (dkvk on the Switch)");
++  // A resolve normally dumps the render target into the EDRAM buffer, writes the texture in guest memory in the
++  // Xbox's tiled layout, and the texture cache reads it back and untiles it: three passes for one copy
++  REX_SETTING(bool, host_resolve_copy, false,
++              "Copy resolves from the host render target into an image kept for the destination, and load textures "
++              "of the same size and format from it instead of from memory. A destination is first resolved both "
++              "ways, and only skips memory once its textures were seen to match (Vulkan, 1x color, same format)");
    REX_SETTING(bool, depth_transfer_not_equal_test, true,
                "Use the not equal test for depth transfer");
    REX_SETTING(bool, gamma_render_target_as_unorm16, true,

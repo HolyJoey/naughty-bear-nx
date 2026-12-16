@@ -953,6 +953,80 @@ VKAPI_ATTR void VKAPI_CALL CmdCopyImageToBuffer(VkCommandBuffer handle, VkImage 
   }
 }
 
+VKAPI_ATTR void VKAPI_CALL CmdCopyImage(VkCommandBuffer handle, VkImage from, VkImageLayout, VkImage to, VkImageLayout, uint32_t count,
+                                        const VkImageCopy* regions) {
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  c.transfer_drawn = true;
+  CopyEngineWaits(c);
+  const Image& source = *From<Image>(from);
+  const Image& dest = *From<Image>(to);
+  for (uint32_t i = 0; i < count; ++i) {
+    const VkImageCopy& r = regions[i];
+    DkImageView source_view, dest_view;
+    dkImageViewDefaults(&source_view, &source.image);
+    dkImageViewDefaults(&dest_view, &dest.image);
+    source_view.mipLevelOffset = static_cast<uint8_t>(r.srcSubresource.mipLevel);
+    source_view.mipLevelCount = 1;
+    dest_view.mipLevelOffset = static_cast<uint8_t>(r.dstSubresource.mipLevel);
+    dest_view.mipLevelCount = 1;
+    // deko3d takes the source's layer from the view (it counts the source rectangle's z from 0)
+    const bool source_3d = source.type == VK_IMAGE_TYPE_3D, dest_3d = dest.type == VK_IMAGE_TYPE_3D;
+    const uint32_t depth = source_3d ? r.extent.depth : r.srcSubresource.layerCount;
+    if (!source_3d && r.srcSubresource.baseArrayLayer) {
+      source_view.layerOffset = static_cast<uint16_t>(r.srcSubresource.baseArrayLayer);
+    }
+    DkImageRect source_rect = {static_cast<uint32_t>(r.srcOffset.x), static_cast<uint32_t>(r.srcOffset.y), 0,
+                               r.extent.width, r.extent.height, depth};
+    DkImageRect dest_rect = {static_cast<uint32_t>(r.dstOffset.x), static_cast<uint32_t>(r.dstOffset.y),
+                             dest_3d ? static_cast<uint32_t>(r.dstOffset.z) : r.dstSubresource.baseArrayLayer,
+                             r.extent.width, r.extent.height, depth};
+    c.copied = true;
+    dkCmdBufCopyImage(c.cmd, &source_view, &source_rect, &dest_view, &dest_rect, 0);
+    TrailStep(c.cmd, nullptr, "copy image", r.extent.width, r.extent.height);
+    if (SafeOn()) {
+      SafeWait(c);
+    }
+  }
+}
+
+VKAPI_ATTR void VKAPI_CALL CmdBlitImage(VkCommandBuffer handle, VkImage from, VkImageLayout, VkImage to, VkImageLayout, uint32_t count,
+                                        const VkImageBlit* regions, VkFilter filter) {
+  // The 2D engine, which converts between formats (such as RGBA to BGRA) and scales
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  c.transfer_drawn = true;
+  const Image& source = *From<Image>(from);
+  const Image& dest = *From<Image>(to);
+  for (uint32_t i = 0; i < count; ++i) {
+    const VkImageBlit& r = regions[i];
+    DkImageView source_view, dest_view;
+    dkImageViewDefaults(&source_view, &source.image);
+    dkImageViewDefaults(&dest_view, &dest.image);
+    source_view.mipLevelOffset = static_cast<uint8_t>(r.srcSubresource.mipLevel);
+    source_view.mipLevelCount = 1;
+    dest_view.mipLevelOffset = static_cast<uint8_t>(r.dstSubresource.mipLevel);
+    dest_view.mipLevelCount = 1;
+    auto rect = [](const VkOffset3D* o, uint32_t layer) {
+      const int32_t x0 = std::min(o[0].x, o[1].x), y0 = std::min(o[0].y, o[1].y);
+      return DkImageRect{static_cast<uint32_t>(x0), static_cast<uint32_t>(y0), layer,
+                         static_cast<uint32_t>(std::abs(o[1].x - o[0].x)), static_cast<uint32_t>(std::abs(o[1].y - o[0].y)), 1};
+    };
+    DkImageRect source_rect = rect(r.srcOffsets, r.srcSubresource.baseArrayLayer);
+    DkImageRect dest_rect = rect(r.dstOffsets, r.dstSubresource.baseArrayLayer);
+    uint32_t flags = filter == VK_FILTER_LINEAR ? DkBlitFlag_FilterLinear : DkBlitFlag_FilterNearest;
+    if ((r.srcOffsets[1].x < r.srcOffsets[0].x) != (r.dstOffsets[1].x < r.dstOffsets[0].x)) {
+      flags |= DkBlitFlag_FlipX;
+    }
+    if ((r.srcOffsets[1].y < r.srcOffsets[0].y) != (r.dstOffsets[1].y < r.dstOffsets[0].y)) {
+      flags |= DkBlitFlag_FlipY;
+    }
+    dkCmdBufBlitImage(c.cmd, &source_view, &source_rect, &dest_view, &dest_rect, flags, 0);
+    TrailStep(c.cmd, nullptr, "blit image", dest_rect.width, dest_rect.height);
+    if (SafeOn()) {
+      SafeWait(c);
+    }
+  }
+}
+
 // --- queries ---
 
 VKAPI_ATTR VkResult VKAPI_CALL CreateQueryPool(VkDevice, const VkQueryPoolCreateInfo* info, const VkAllocationCallbacks*, VkQueryPool* out) {
@@ -1106,6 +1180,8 @@ const std::vector<Entry> kCommandFunctions = {
     DKVK_ENTRY(CmdClearColorImage),
     DKVK_ENTRY(CmdCopyBuffer),
     DKVK_ENTRY(CmdCopyBufferToImage),
+    DKVK_ENTRY(CmdCopyImage),
+    DKVK_ENTRY(CmdBlitImage),
     DKVK_ENTRY(CmdCopyImageToBuffer),
     DKVK_ENTRY(CreateQueryPool),
     DKVK_ENTRY(DestroyQueryPool),
