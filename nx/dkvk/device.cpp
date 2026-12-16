@@ -9,6 +9,10 @@
 #include <thread>
 #include <unordered_map>
 
+#ifdef __SWITCH__
+#include <switch.h>
+#endif
+
 namespace dkvk {
 
 Device g_device;
@@ -28,6 +32,24 @@ void Log(const char* format, ...) {
     fprintf(stderr, "dkvk: %s\n", text);
   }
 }
+
+#ifdef __SWITCH__
+// deko3d says only "kickoff failed" when the GPU service refuses a flush; this logs its error code. Linked with
+// --wrap=nvGpuChannelKickoff (CMakeLists.txt).
+extern "C" Result __real_nvGpuChannelKickoff(NvGpuChannel* channel);
+extern "C" Result __wrap_nvGpuChannelKickoff(NvGpuChannel* channel) {
+  const uint32_t entries = channel->num_entries;
+  const Result result = __real_nvGpuChannelKickoff(channel);
+  if (R_FAILED(result)) {
+    static std::atomic<int> count{0};
+    if (++count <= 20) {
+      Log("GPU flush of %u entries refused: 0x%x (module %u, description %u)", entries, result, R_MODULE(result),
+          R_DESCRIPTION(result));
+    }
+  }
+  return result;
+}
+#endif
 
 namespace {
 
