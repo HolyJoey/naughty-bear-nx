@@ -526,17 +526,17 @@ VKAPI_ATTR void VKAPI_CALL CmdPipelineBarrier(VkCommandBuffer handle, VkPipeline
   constexpr VkPipelineStageFlags kOther = VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_HOST_BIT;  // not the 3D engine
   CommandBuffer& c = *From<CommandBuffer>(handle);
   DkBarrier barrier;
+  bool wait_for_all = false;
   if (!(before & ~VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT)) {
     barrier = DkBarrier_None;
   } else if (after & VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT) {
     barrier = DkBarrier_Full;  // the host reads the parameters from memory: it mustn't fetch ahead
   } else if ((before | after) & kOther) {
-    // Copies run on deko3d's copy engine, and only a full barrier waits for them. It also starts an entry of the GPU's
-    // command FIFO (a level made so many that a flush timed out), so it's left out when nothing was copied since the
-    // last one. (The host's wait for idle alone, without the entry, let draws read what wasn't copied yet.)
-    // Before a copy, a full barrier too when draws or dispatches wrote what it reads.
-    const bool into_copy = (after & VK_PIPELINE_STAGE_TRANSFER_BIT) && (before & ~(VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_HOST_BIT));
-    barrier = c.copied || into_copy || (before & VK_PIPELINE_STAGE_HOST_BIT) ? DkBarrier_Full : DkBarrier_Primitives;
+    // Copies run on deko3d's copy engine. Its full barrier also starts an entry of the GPU's command FIFO with
+    // prefetch off, and with those a level load timed out on the Switch (every run that used them); the host's wait
+    // for idle (what the full barrier sends, without the entry) did not.
+    barrier = DkBarrier_Primitives;
+    wait_for_all = true;
   } else if (!(before & ~(kTargets | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT)) &&
              !(after & ~(kTargets | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT))) {
     barrier = DkBarrier_Fragments;  // in the order of the pixels
@@ -554,6 +554,11 @@ VKAPI_ATTR void VKAPI_CALL CmdPipelineBarrier(VkCommandBuffer handle, VkPipeline
     invalidate |= DkInvalidateFlags_L2Cache;
   }
   if (barrier != DkBarrier_None || invalidate) {
+    if (wait_for_all) {
+      // The host's SetReference (0x14) waits until every engine is idle
+      static constexpr uint32_t kHostWaitForIdle = 4u << 29 | 6u << 13 | 0x14;
+      dkCmdBufReplayCmds(c.cmd, &kHostWaitForIdle, 1);
+    }
     dkCmdBufBarrier(c.cmd, barrier, invalidate);
     ProfileMark(c.cmd, barrier == DkBarrier_Full ? "full barrier" : "barrier");
     if (barrier == DkBarrier_Full) {
