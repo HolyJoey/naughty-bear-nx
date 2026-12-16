@@ -314,7 +314,7 @@ index 55bee643..c8a43839 100644
    spv::Id value_bits = builder_->createUnaryOp(spv::OpBitcast, type_uint, value);
    const u32 truncate_bits = 23 - mantissa_bits;
 diff --git a/src/gpu/xenos/shared_memory.cpp b/src/gpu/xenos/shared_memory.cpp
-index 480c0c6c..a0858539 100644
+index 480c0c6c..ba863e71 100644
 --- a/src/gpu/xenos/shared_memory.cpp
 +++ b/src/gpu/xenos/shared_memory.cpp
 @@ -9,6 +9,7 @@
@@ -325,7 +325,7 @@ index 480c0c6c..a0858539 100644
  #include <algorithm>
  #include <atomic>
  #include <cstring>
-@@ -387,6 +388,36 @@ void SharedMemory::UnlinkWatchRange(WatchRange* range) {
+@@ -387,6 +388,37 @@ void SharedMemory::UnlinkWatchRange(WatchRange* range) {
    watch_range_first_free_ = range;
  }
  
@@ -339,7 +339,8 @@ index 480c0c6c..a0858539 100644
 +}  // namespace
 +
 +void SharedMemory::ForgetCPUWritten(u32 start, u32 length) {
-+  if (!length || start >= kBufferSize) {
++  // Only small ranges (constants, bone tables): all of them were too much for the Switch's memory
++  if (!length || start >= kBufferSize || length > (16u << 10)) {
 +    return;
 +  }
 +  length = std::min(length, kBufferSize - start);
@@ -362,7 +363,7 @@ index 480c0c6c..a0858539 100644
  bool SharedMemory::RequestRanges(const std::pair<u32, u32>* ranges, size_t count) {
    if (ranges == nullptr || !count) {
      return true;
-@@ -409,6 +440,11 @@ bool SharedMemory::RequestRanges(const std::pair<u32, u32>* ranges, size_t count
+@@ -409,6 +441,11 @@ bool SharedMemory::RequestRanges(const std::pair<u32, u32>* ranges, size_t count
    }
  
    REX_PROFILE_SCOPE("gpu");
@@ -374,7 +375,7 @@ index 480c0c6c..a0858539 100644
  
    // Allocate every range, valid or not: a resolve can make pages valid without allocating them.
    bool all_valid = true;
-@@ -558,6 +594,9 @@ bool SharedMemory::RequestRange(u32 start, u32 length) {
+@@ -558,6 +595,9 @@ bool SharedMemory::RequestRange(u32 start, u32 length) {
    if (!AllocateHostGPUMemory(start, length)) {
      return false;
    }
