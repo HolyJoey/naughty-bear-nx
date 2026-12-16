@@ -16,6 +16,9 @@ struct CommandBuffer {
   // level, a frame has hundreds of texture uploads with two full barriers each.
   std::vector<DkCmdList> lists;
   uint32_t entries = 0;  // in the list being written
+  // A copy (on deko3d's copy engine) since the last full barrier: only a full barrier waits for it. True at the
+  // start, for copies of command buffers submitted before.
+  bool copied = true;
   std::vector<Chunk> chunks;  // for the commands
   size_t chunks_used = 0;
   std::vector<Chunk> data;  // for push constants
@@ -150,9 +153,14 @@ VKAPI_ATTR VkResult VKAPI_CALL BeginCommandBuffer(VkCommandBuffer handle, const 
   dkCmdBufClear(c.cmd);
   c.lists.clear();
   c.entries = 0;
+  c.copied = true;
   c.chunks_used = 0;
   c.data_used = 0;
   AddCommandMemory(&c, c.cmd, 0);
+  // Vulkan makes what the host wrote before a submit visible to it. The GPU's caches may still hold the old data of
+  // that memory (the constants of a draw, its vertices): without this, a bear was sometimes drawn with old bones.
+  dkCmdBufBarrier(c.cmd, DkBarrier_None,
+                  DkInvalidateFlags_L2Cache | DkInvalidateFlags_Image | DkInvalidateFlags_Shader | DkInvalidateFlags_Descriptors);
 
   c.pipeline = c.compute = c.bound_pipeline = c.bound_compute = nullptr;
   c.sets[0] = c.sets[1] = {};
@@ -516,17 +524,19 @@ VKAPI_ATTR void VKAPI_CALL CmdPipelineBarrier(VkCommandBuffer handle, VkPipeline
   constexpr VkPipelineStageFlags kTargets = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
                                             VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
   constexpr VkPipelineStageFlags kOther = VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_HOST_BIT;  // not the 3D engine
+  CommandBuffer& c = *From<CommandBuffer>(handle);
   DkBarrier barrier;
-  bool wait_for_all = false;
   if (!(before & ~VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT)) {
     barrier = DkBarrier_None;
   } else if (after & VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT) {
     barrier = DkBarrier_Full;  // the host reads the parameters from memory: it mustn't fetch ahead
   } else if ((before | after) & kOther) {
-    // Copies run on another engine: the host waits for all of them. deko3d's full barrier does that too, but also
-    // starts an entry of the GPU's command FIFO; a level load made more than its ring holds, and the flush timed out.
-    barrier = DkBarrier_Primitives;
-    wait_for_all = true;
+    // Copies run on deko3d's copy engine, and only a full barrier waits for them. It also starts an entry of the GPU's
+    // command FIFO (a level made so many that a flush timed out), so it's left out when nothing was copied since the
+    // last one. (The host's wait for idle alone, without the entry, let draws read what wasn't copied yet.)
+    // Before a copy, a full barrier too when draws or dispatches wrote what it reads.
+    const bool into_copy = (after & VK_PIPELINE_STAGE_TRANSFER_BIT) && (before & ~(VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_HOST_BIT));
+    barrier = c.copied || into_copy || (before & VK_PIPELINE_STAGE_HOST_BIT) ? DkBarrier_Full : DkBarrier_Primitives;
   } else if (!(before & ~(kTargets | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT)) &&
              !(after & ~(kTargets | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT))) {
     barrier = DkBarrier_Fragments;  // in the order of the pixels
@@ -544,15 +554,10 @@ VKAPI_ATTR void VKAPI_CALL CmdPipelineBarrier(VkCommandBuffer handle, VkPipeline
     invalidate |= DkInvalidateFlags_L2Cache;
   }
   if (barrier != DkBarrier_None || invalidate) {
-    CommandBuffer& c = *From<CommandBuffer>(handle);
-    if (wait_for_all) {
-      // The host's SetReference (0x14) waits until every engine is idle; what DkBarrier_Full sends, without the split
-      static constexpr uint32_t kHostWaitForIdle = 4u << 29 | 6u << 13 | 0x14;
-      dkCmdBufReplayCmds(c.cmd, &kHostWaitForIdle, 1);
-    }
     dkCmdBufBarrier(c.cmd, barrier, invalidate);
-    ProfileMark(c.cmd, wait_for_all ? "barrier after copies" : "barrier");
+    ProfileMark(c.cmd, barrier == DkBarrier_Full ? "full barrier" : "barrier");
     if (barrier == DkBarrier_Full) {
+      c.copied = false;
       CountEntry(c);
     }
   }
@@ -734,6 +739,7 @@ VKAPI_ATTR void VKAPI_CALL CmdClearColorImage(VkCommandBuffer handle, VkImage im
 
 VKAPI_ATTR void VKAPI_CALL CmdCopyBuffer(VkCommandBuffer handle, VkBuffer from, VkBuffer to, uint32_t count, const VkBufferCopy* regions) {
   for (uint32_t i = 0; i < count; ++i) {
+    From<CommandBuffer>(handle)->copied = true;
     dkCmdBufCopyBuffer(From<CommandBuffer>(handle)->cmd, From<Buffer>(from)->gpu + regions[i].srcOffset,
                        From<Buffer>(to)->gpu + regions[i].dstOffset, static_cast<uint32_t>(regions[i].size));
     TrailStep(From<CommandBuffer>(handle)->cmd, nullptr, "copy buffer", static_cast<uint32_t>(regions[i].size), 0);
@@ -767,6 +773,7 @@ VKAPI_ATTR void VKAPI_CALL CmdCopyBufferToImage(VkCommandBuffer handle, VkBuffer
     DkImageRect rect;
     DkCopyBuf copy;
     ToCopy(*From<Image>(to), *From<Buffer>(from), regions[i], view, rect, copy);
+    From<CommandBuffer>(handle)->copied = true;
     dkCmdBufCopyBufferToImage(From<CommandBuffer>(handle)->cmd, &copy, &view, &rect, 0);
     TrailStep(From<CommandBuffer>(handle)->cmd, nullptr, "copy to image", rect.width, rect.height);
   }
@@ -779,6 +786,7 @@ VKAPI_ATTR void VKAPI_CALL CmdCopyImageToBuffer(VkCommandBuffer handle, VkImage 
     DkImageRect rect;
     DkCopyBuf copy;
     ToCopy(*From<Image>(from), *From<Buffer>(to), regions[i], view, rect, copy);
+    From<CommandBuffer>(handle)->copied = true;
     dkCmdBufCopyImageToBuffer(From<CommandBuffer>(handle)->cmd, &view, &rect, &copy, 0);
     TrailStep(From<CommandBuffer>(handle)->cmd, nullptr, "copy from image", rect.width, rect.height);
   }
@@ -833,6 +841,7 @@ VKAPI_ATTR void VKAPI_CALL CmdCopyQueryPoolResults(VkCommandBuffer handle, VkQue
   const QueryPool& pool = *From<QueryPool>(pool_handle);
   dkCmdBufBarrier(cmd, DkBarrier_Full, 0);
   CountEntry(c);
+  c.copied = true;
   for (uint32_t i = 0; i < count; ++i) {
     dkCmdBufCopyBuffer(cmd, pool.memory.gpu + (first + i) * sizeof(Report) + ResultOffset(pool), From<Buffer>(to)->gpu + offset + i * stride,
                        flags & VK_QUERY_RESULT_64_BIT ? 8 : 4);

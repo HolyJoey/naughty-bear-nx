@@ -107,6 +107,12 @@ Same as the Buckshot and Fused 240 ports:
   can't export stencil, so rexglue did it in eight draws per copy, one a bit, each per sample. The new setting
   gpu.xenos.transfer_stencil (off on the Switch) clears the stencil instead. On the PC with the Switch's features the
   level went from 12 to 28 fps with no visible change (2026-12-16).
+- The host's wait for idle without the FIFO entry didn't wait for deko3d's copy engine. Now a full barrier comes
+  only where a copy happened since the last one, or before a copy of drawn data (at most 257 entries a flush, stand-in).
+- A skinned bear was sometimes drawn as long streaks: the GPU's L2 kept old copies of memory the host had written
+  (constants, vertices). Every command buffer now starts by invalidating the GPU's caches, as Vulkan's submit implies.
+- With the stencil copy gone a level frame is about 170 to 200 ms of GPU work (profile, 2026-12-16), spread over many
+  draws: full-screen passes of about 5 ms each, about 60 resolve dispatches of 1 ms, 2400 draws.
 - Episode Select runs at 16 to 21 fps on the Switch, the other menus at 30. dkvk logs every 10 s how long the runtime
   waited for the GPU per picture, to tell the GPU's share from the CPU's.
 - The button icons in the menus' hints (A, B) lack their right half on the Switch; the rest of the picture is placed
