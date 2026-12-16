@@ -59,6 +59,8 @@ int main(int argc, char** argv) {
     svcGetInfo(&cores, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0);
     std::fprintf(stderr, "Cores this process may use: %#llx%s\n", static_cast<unsigned long long>(cores),
                  cores & 8 ? " (the fourth too: the sound goes there)" : "");
+    // A test (see SharedMemory::ForgetCPUWritten): memory is uploaded to the GPU again at every use
+    if (std::filesystem::exists(FOLDER "/upload-every-draw", error)) setenv("REX_UPLOAD_EVERY_DRAW", "1", 1);
     nx::StartLoadingScreen();
     dkvk::Setup({
         .shader_file = FOLDER "/shaders.bin",

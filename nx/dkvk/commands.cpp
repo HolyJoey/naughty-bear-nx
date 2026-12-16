@@ -800,7 +800,7 @@ VKAPI_ATTR void VKAPI_CALL CmdCopyBuffer(VkCommandBuffer handle, VkBuffer from, 
   for (uint32_t i = 0; i < count; ++i) {
     // Small copies from memory the CPU sees (the runtime's uploads of game memory, about 650 a frame in a level) go
     // in the command list and the 3D engine writes them, in order with the draws: no copy engine to wait for
-    constexpr VkDeviceSize kInline = 1 << 20;
+    constexpr VkDeviceSize kInline = 64 << 10;
     if (source.memory && source.memory->cpu && regions[i].size <= kInline && !(regions[i].size & 3) &&
         !((From<Buffer>(to)->gpu + regions[i].dstOffset) & 3)) {
       const uint8_t* bytes = source.memory->cpu + source.offset + regions[i].srcOffset;

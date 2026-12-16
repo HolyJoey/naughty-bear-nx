@@ -313,6 +313,89 @@ index 55bee643..c8a43839 100644
    StartNewBlockIfTerminated();
    spv::Id value_bits = builder_->createUnaryOp(spv::OpBitcast, type_uint, value);
    const u32 truncate_bits = 23 - mantissa_bits;
+diff --git a/src/gpu/xenos/shared_memory.cpp b/src/gpu/xenos/shared_memory.cpp
+index 480c0c6c..a0858539 100644
+--- a/src/gpu/xenos/shared_memory.cpp
++++ b/src/gpu/xenos/shared_memory.cpp
+@@ -9,6 +9,7 @@
+  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
+  */
+ 
++#include <cstdlib>
+ #include <algorithm>
+ #include <atomic>
+ #include <cstring>
+@@ -387,6 +388,36 @@ void SharedMemory::UnlinkWatchRange(WatchRange* range) {
+   watch_range_first_free_ = range;
+ }
+ 
++namespace {
++// A test: with REX_UPLOAD_EVERY_DRAW set, memory the CPU wrote is uploaded again at every use, as if each use came
++// after a write that went unnoticed. What the GPU wrote stays.
++bool UploadEveryDraw() {
++  static const bool on = std::getenv("REX_UPLOAD_EVERY_DRAW") != nullptr;
++  return on;
++}
++}  // namespace
++
++void SharedMemory::ForgetCPUWritten(u32 start, u32 length) {
++  if (!length || start >= kBufferSize) {
++    return;
++  }
++  length = std::min(length, kBufferSize - start);
++  const u32 page_first = start >> page_size_log2_;
++  const u32 page_last = (start + length - 1) >> page_size_log2_;
++  auto lock = AcquireLock();
++  for (u32 i = page_first >> 6; i <= page_last >> 6; ++i) {
++    u64 bits = UINT64_MAX;
++    if (i == page_first >> 6) {
++      bits &= ~((static_cast<u64>(1) << (page_first & 63)) - 1);
++    }
++    if (i == page_last >> 6 && (page_last & 63) != 63) {
++      bits &= (static_cast<u64>(1) << ((page_last & 63) + 1)) - 1;
++    }
++    bits &= ~system_page_flags_valid_and_gpu_written_[i];
++    StoreBits(system_page_flags_valid_[i], system_page_flags_valid_[i] & ~bits);
++  }
++}
++
+ bool SharedMemory::RequestRanges(const std::pair<u32, u32>* ranges, size_t count) {
+   if (ranges == nullptr || !count) {
+     return true;
+@@ -409,6 +440,11 @@ bool SharedMemory::RequestRanges(const std::pair<u32, u32>* ranges, size_t count
+   }
+ 
+   REX_PROFILE_SCOPE("gpu");
++  if (UploadEveryDraw()) {
++    for (size_t i = 0; i < count; ++i) {
++      ForgetCPUWritten(ranges[i].first, ranges[i].second);
++    }
++  }
+ 
+   // Allocate every range, valid or not: a resolve can make pages valid without allocating them.
+   bool all_valid = true;
+@@ -558,6 +594,9 @@ bool SharedMemory::RequestRange(u32 start, u32 length) {
+   if (!AllocateHostGPUMemory(start, length)) {
+     return false;
+   }
++  if (UploadEveryDraw()) {
++    ForgetCPUWritten(start, length);
++  }
+   if (AreAllPagesValidUnlocked(start, length)) {
+     return true;
+   }
+diff --git a/src/gpu/xenos/shared_memory.h b/src/gpu/xenos/shared_memory.h
+index dd153091..3125649b 100644
+--- a/src/gpu/xenos/shared_memory.h
++++ b/src/gpu/xenos/shared_memory.h
+@@ -166,6 +166,7 @@ class REX_GPU_XENOS_API SharedMemory : public rex::NonCopyable, public IPhysical
+    * @param written_by_gpu True when the range holds GPU written data.
+    */
+   void MarkRangeValid(u32 start, u32 length, bool written_by_gpu);
++  void ForgetCPUWritten(u32 start, u32 length);
+ 
+   /**
+    * Uploads a range of host pages, only when the sparse host GPU memory allocation succeeded. The
 diff --git a/src/gpu/xenos/vulkan/render_target_cache.cpp b/src/gpu/xenos/vulkan/render_target_cache.cpp
 index fd3eb32c..abbd9c91 100644
 --- a/src/gpu/xenos/vulkan/render_target_cache.cpp
