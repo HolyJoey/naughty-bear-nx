@@ -88,6 +88,13 @@ Same as the Buckshot and Fused 240 ports:
   separate images; the GLSL conversion only gave slots to textures and samplers, so the ramp kept binding 0, the swap
   texture's slot. Texel buffers have their own slots now (shader file version 2). The stand-in draws nothing, so it
   could not see this one.
+- With that the title screen and the menus show on the Switch (2026-12-16). Starting Episode 1 then failed:
+  `dkQueueFlush: gpu channel kickoff failed`, right as the level made its render targets. A flush there had about 800
+  entries for the GPU's command FIFO (the ring holds 2048), mostly the two full barriers of each texture upload, and
+  more on the Switch, where the load is one long frame. dkvk cuts a command buffer into lists of up to 256 entries now
+  and flushes each; the stand-in counts the entries of each flush and complains past 1024.
+- The Switch picture looks about 7% wider than the PC's in a photo of Episode Select (the button hints at the right
+  cut off). The capture folder now saves the screen every 10 s, to measure it.
 - Objects near the camera turning see-through in the forest: the plain PC build does the same, so it is the game's own
   camera fade (checked 2026-12-15). The dark smudges on the house floor and the black patch on its wall: the plain
   build has them too, in the same places (`work/tmp/house.sh`: the same camera turns in both builds). Not ours.

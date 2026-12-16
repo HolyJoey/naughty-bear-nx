@@ -234,6 +234,12 @@ DkMemBlock dkMemBlockCreate(DkMemBlockMaker const* m) {
   if (m->flags & DkMemBlockFlags_ZeroFillInit) memset(b->data, 0, m->size);
   std::lock_guard lock(g_mutex);
   g_blocks[reinterpret_cast<uint64_t>(b->data)] = m->size;
+  static size_t most = 0;
+  if (g_blocks.size() > most && (most = g_blocks.size()) % 100 == 0) {
+    uint64_t bytes = 0;
+    for (const auto& [at, size] : g_blocks) bytes += size;
+    fprintf(stderr, "deko3d stand-in: %zu memory blocks, %llu MB\n", most, (unsigned long long)(bytes >> 20));
+  }
   return b;
 }
 void dkMemBlockDestroy(DkMemBlock b) {
@@ -266,7 +272,13 @@ DkResult dkFenceWait(DkFence* f, int64_t timeout) {
 
 DkCmdBuf dkCmdBufCreate(DkCmdBufMaker const* m) { return new dk::detail::CmdBuf{*m}; }
 void dkCmdBufDestroy(DkCmdBuf c) { delete c; }
+// About how many entries a flush gives the GPU's command FIFO: deko3d starts one for each piece of command memory, each
+// list and each full barrier. libnx queues up to 0x800 and the kernel's ring holds as many, so a flush near that fails.
+std::atomic<uint32_t> g_entries{0}, g_most_entries{0};
+void AddEntry(DkCmdBuf c) { c->list->push_back([] { ++g_entries; }); }
+
 void dkCmdBufAddMemory(DkCmdBuf c, DkMemBlock b, uint32_t offset, uint32_t size) {
+  AddEntry(c);
   if ((b->flags & DkMemBlockFlags_CpuAccessMask) != DkMemBlockFlags_CpuUncached) Bad("command memory has to be uncached");
   if (offset + size > b->size) Bad("command memory beyond its block");
   c->left = size;
@@ -278,6 +290,7 @@ void dkCmdBufClear(DkCmdBuf c) {
   c->stages = 0;
 }
 DkCmdList dkCmdBufFinishList(DkCmdBuf c) {
+  AddEntry(c);
   c->finished.push_back(std::exchange(c->list, std::make_unique<std::vector<std::function<void()>>>()));
   return reinterpret_cast<DkCmdList>(c->finished.back().get());
 }
@@ -297,6 +310,7 @@ void dkCmdBufBarrier(DkCmdBuf c, DkBarrier mode, uint32_t flags) {
   Take(c, 4);
   ++g_barriers;
   if (mode > DkBarrier_Full || flags >> 5) Bad("barrier %d %x", mode, flags);
+  if (mode == DkBarrier_Full) AddEntry(c);
 }
 
 void dkCmdBufBindShaders(DkCmdBuf c, uint32_t mask, DkShader const* const shaders[], uint32_t count) {
@@ -520,7 +534,13 @@ void dkQueueSubmitCommands(DkQueue q, DkCmdList list) {
   q->work.insert(q->work.end(), commands->begin(), commands->end());
 }
 void dkQueueFlush(DkQueue q) {
+  g_entries = 0;
   for (auto& work : std::exchange(q->work, {})) work();
+  if (g_entries > g_most_entries) {
+    g_most_entries = g_entries.load();
+    fprintf(stderr, "deko3d stand-in: most FIFO entries in one flush so far: %u\n", g_most_entries.load());
+    if (g_entries > 1024) Bad("about %u FIFO entries in one flush: the Switch refuses near 2048", g_entries.load());
+  }
 }
 void dkQueueWaitIdle(DkQueue q) { dkQueueFlush(q); }
 void dkQueuePresentImage(DkQueue q, DkSwapchain s, int slot) {

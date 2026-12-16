@@ -9,7 +9,11 @@ namespace dkvk {
 
 struct CommandBuffer {
   DkCmdBuf cmd = nullptr;
-  DkCmdList list = 0;
+  // The finished lists. A long buffer is cut into several: each entry of the GPU's command FIFO is a piece of command
+  // memory or a full barrier, and a flush of more entries than its ring holds (2048) fails on the Switch. Loading a
+  // level, a frame has hundreds of texture uploads with two full barriers each.
+  std::vector<DkCmdList> lists;
+  uint32_t entries = 0;  // in the list being written
   std::vector<Chunk> chunks;  // for the commands
   size_t chunks_used = 0;
   std::vector<Chunk> data;  // for push constants
@@ -65,8 +69,19 @@ struct CommandBuffer {
 
 namespace {
 
+constexpr uint32_t kEntriesPerList = 256;
+
+/// Counts an entry of the command FIFO, and starts a new list when this one has enough.
+void CountEntry(CommandBuffer& c) {
+  if (++c.entries >= kEntriesPerList) {
+    c.lists.push_back(dkCmdBufFinishList(c.cmd));
+    c.entries = 0;
+  }
+}
+
 void AddCommandMemory(void* user, DkCmdBuf cmd, size_t) {
   auto* c = static_cast<CommandBuffer*>(user);
+  ++c->entries;
   if (c->chunks_used == c->chunks.size()) {
     c->chunks.push_back(g_device.command_chunks.Take());
   }
@@ -131,7 +146,8 @@ VKAPI_ATTR VkResult VKAPI_CALL AllocateCommandBuffers(VkDevice, const VkCommandB
 VKAPI_ATTR VkResult VKAPI_CALL BeginCommandBuffer(VkCommandBuffer handle, const VkCommandBufferBeginInfo*) {
   CommandBuffer& c = *From<CommandBuffer>(handle);
   dkCmdBufClear(c.cmd);
-  c.list = 0;
+  c.lists.clear();
+  c.entries = 0;
   c.chunks_used = 0;
   c.data_used = 0;
   AddCommandMemory(&c, c.cmd, 0);
@@ -158,7 +174,7 @@ VKAPI_ATTR VkResult VKAPI_CALL BeginCommandBuffer(VkCommandBuffer handle, const 
 
 VKAPI_ATTR VkResult VKAPI_CALL EndCommandBuffer(VkCommandBuffer handle) {
   CommandBuffer& c = *From<CommandBuffer>(handle);
-  c.list = dkCmdBufFinishList(c.cmd);
+  c.lists.push_back(dkCmdBufFinishList(c.cmd));
   return VK_SUCCESS;
 }
 
@@ -517,7 +533,11 @@ VKAPI_ATTR void VKAPI_CALL CmdPipelineBarrier(VkCommandBuffer handle, VkPipeline
     invalidate |= DkInvalidateFlags_L2Cache;
   }
   if (barrier != DkBarrier_None || invalidate) {
-    dkCmdBufBarrier(From<CommandBuffer>(handle)->cmd, barrier, invalidate);
+    CommandBuffer& c = *From<CommandBuffer>(handle);
+    dkCmdBufBarrier(c.cmd, barrier, invalidate);
+    if (barrier == DkBarrier_Full) {
+      CountEntry(c);
+    }
   }
 }
 
@@ -788,9 +808,11 @@ size_t ResultOffset(const QueryPool& pool) {
 
 VKAPI_ATTR void VKAPI_CALL CmdCopyQueryPoolResults(VkCommandBuffer handle, VkQueryPool pool_handle, uint32_t first, uint32_t count,
                                                    VkBuffer to, VkDeviceSize offset, VkDeviceSize stride, VkQueryResultFlags flags) {
-  const DkCmdBuf cmd = From<CommandBuffer>(handle)->cmd;
+  CommandBuffer& c = *From<CommandBuffer>(handle);
+  const DkCmdBuf cmd = c.cmd;
   const QueryPool& pool = *From<QueryPool>(pool_handle);
   dkCmdBufBarrier(cmd, DkBarrier_Full, 0);
+  CountEntry(c);
   for (uint32_t i = 0; i < count; ++i) {
     dkCmdBufCopyBuffer(cmd, pool.memory.gpu + (first + i) * sizeof(Report) + ResultOffset(pool), From<Buffer>(to)->gpu + offset + i * stride,
                        flags & VK_QUERY_RESULT_64_BIT ? 8 : 4);
@@ -813,6 +835,7 @@ VKAPI_ATTR VkResult VKAPI_CALL GetQueryPoolResults(VkDevice, VkQueryPool pool_ha
 VKAPI_ATTR VkResult VKAPI_CALL QueueSubmit(VkQueue, uint32_t count, const VkSubmitInfo* submits, VkFence fence_handle) {
   std::lock_guard lock(g_device.queue_mutex);
   const DkQueue queue = g_device.queue;
+  bool submitted = false;
   for (uint32_t i = 0; i < count; ++i) {
     const VkSubmitInfo& s = submits[i];
     for (uint32_t j = 0; j < s.waitSemaphoreCount; ++j) {
@@ -822,7 +845,11 @@ VKAPI_ATTR VkResult VKAPI_CALL QueueSubmit(VkQueue, uint32_t count, const VkSubm
       }
     }
     for (uint32_t j = 0; j < s.commandBufferCount; ++j) {
-      if (const DkCmdList list = std::exchange(From<CommandBuffer>(s.pCommandBuffers[j])->list, 0)) {
+      // Each list but the last is flushed on its own, so no flush has too many entries
+      for (const DkCmdList list : std::exchange(From<CommandBuffer>(s.pCommandBuffers[j])->lists, {})) {
+        if (std::exchange(submitted, true)) {
+          dkQueueFlush(queue);
+        }
         dkQueueSubmitCommands(queue, list);
       }
     }

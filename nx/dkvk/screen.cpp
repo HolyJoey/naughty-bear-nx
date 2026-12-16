@@ -239,6 +239,7 @@ struct Capture {
 };
 Capture g_capture;
 constexpr uint64_t kCaptureAt[] = {300, 900, 1800};  // pictures since the first, about 10, 30 and 60 seconds in
+constexpr uint64_t kScreenEvery = 300, kScreens = 30;
 
 /// Copies an image into memory the CPU reads and writes it to a file. Multisampled, depth and compressed images are
 /// left out: only what a plain copy can read.
@@ -350,12 +351,16 @@ void CaptureAfterPresent(Image* shown) {
       SaveTexels(t, picture, n++);
     }
   }
+  struct stat st;
+  // What is on the screen every 10 seconds, the first 30 times: a short pause each
+  if (picture % kScreenEvery == 0 && picture / kScreenEvery <= kScreens && stat(g_options.capture_dir.c_str(), &st) == 0) {
+    dkQueueWaitIdle(g_device.queue);
+    Save(*shown, picture, 99);
+  }
+  // Everything a few pictures use, if the folder has one called "full": that takes minutes each
   for (uint64_t at : kCaptureAt) {
-    if (picture + 1 == at) {
-      struct stat st;
-      if (stat(g_options.capture_dir.c_str(), &st) == 0) {
-        g_capture.noting = true;
-      }
+    if (picture + 1 == at && stat((g_options.capture_dir + "/full").c_str(), &st) == 0) {
+      g_capture.noting = true;
     }
   }
 }
