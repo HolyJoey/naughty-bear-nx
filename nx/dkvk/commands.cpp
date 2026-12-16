@@ -512,6 +512,39 @@ VKAPI_ATTR void VKAPI_CALL CmdSetStencilReference(VkCommandBuffer handle, VkSten
 
 // --- barriers ---
 
+// Waits until every copy before is done: the copy engine writes a new number to memory after its earlier copies
+// (a 4-byte copy, non-pipelined, that releases a semaphore), and the host waits for that number before reading on. A
+// full barrier would also wait for them, but it starts an entry of the command FIFO, and with those a level load timed
+// out on the Switch; the host's wait for idle alone let draws read vertices still being copied (a bear in streaks).
+void WaitForCopies(CommandBuffer& c) {
+  static Memory fence;
+  static std::once_flag once;
+  std::call_once(once, [] { CreateMemory(DK_MEMBLOCK_ALIGNMENT, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuUncached, fence); });
+  if (!fence.gpu) {
+    return;
+  }
+  static std::atomic<uint32_t> next{1};
+  const uint32_t value = next++;
+  const uint64_t at = fence.gpu, scratch = fence.gpu + 16;
+  const auto hi = [](uint64_t a) { return static_cast<uint32_t>(a >> 32); };
+  const auto lo = [](uint64_t a) { return static_cast<uint32_t>(a); };
+  const auto increasing = [](uint32_t count, uint32_t subchannel, uint32_t method) {
+    return 1u << 29 | count << 16 | subchannel << 13 | method;
+  };
+  constexpr uint32_t kCopy = 4, kHost = 6;
+  // LaunchDma: non-pipelined, flush, release one word, pitch to pitch
+  constexpr uint32_t kLaunch = 2 | 1 << 2 | 1 << 3 | 1 << 7 | 1 << 8;
+  const uint32_t words[] = {
+      increasing(3, kCopy, 0x90), hi(at), lo(at), value,                     // SetSemaphoreA, B, Payload
+      increasing(4, kCopy, 0x100), hi(at), lo(at), hi(scratch), lo(scratch),  // OffsetIn, OffsetOut
+      increasing(1, kCopy, 0x106), 4,                                         // LineLengthIn
+      4u << 29 | kLaunch << 16 | kCopy << 13 | 0xC0,                          // LaunchDma
+      increasing(4, kHost, 0x4), hi(at), lo(at), value, 1,                    // the host acquires (equal)
+  };
+  dkCmdBufReplayCmds(c.cmd, words, sizeof(words) / sizeof(words[0]));
+  c.copied = false;
+}
+
 VKAPI_ATTR void VKAPI_CALL CmdPipelineBarrier(VkCommandBuffer handle, VkPipelineStageFlags before, VkPipelineStageFlags after,
                                               VkDependencyFlags, uint32_t memory_count, const VkMemoryBarrier* memories,
                                               uint32_t buffer_count, const VkBufferMemoryBarrier* buffers, uint32_t image_count,
@@ -554,6 +587,9 @@ VKAPI_ATTR void VKAPI_CALL CmdPipelineBarrier(VkCommandBuffer handle, VkPipeline
     invalidate |= DkInvalidateFlags_L2Cache;
   }
   if (barrier != DkBarrier_None || invalidate) {
+    if (wait_for_all && c.copied) {
+      WaitForCopies(c);
+    }
     if (wait_for_all) {
       // The host's SetReference (0x14) waits until every engine is idle
       static constexpr uint32_t kHostWaitForIdle = 4u << 29 | 6u << 13 | 0x14;
