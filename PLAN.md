@@ -113,6 +113,9 @@ Same as the Buckshot and Fused 240 ports:
   (constants, vertices). Every command buffer now starts by invalidating the GPU's caches, as Vulkan's submit implies.
 - With the stencil copy gone a level frame is about 170 to 200 ms of GPU work (profile, 2026-12-16), spread over many
   draws: full-screen passes of about 5 ms each, about 60 resolve dispatches of 1 ms, 2400 draws.
+- Tried (2026-12-16): drawing every multisampled target with one sample (RB_SURFACE_INFO's msaa_samples cleared
+  as it's written). The menus looked the same, but the level broke (red blocks): its 4x targets are read back
+  in ways that need the samples. Not kept.
 - Episode Select runs at 16 to 21 fps on the Switch, the other menus at 30. dkvk logs every 10 s how long the runtime
   waited for the GPU per picture, to tell the GPU's share from the CPU's.
 - The button icons in the menus' hints (A, B) lack their right half on the Switch; the rest of the picture is placed
