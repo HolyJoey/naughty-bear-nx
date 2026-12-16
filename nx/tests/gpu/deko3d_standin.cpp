@@ -533,6 +533,29 @@ void dkCmdBufCopyImageToBuffer(DkCmdBuf c, DkImageView const* v, DkImageRect con
   Take(c, 30);
   CheckCopy(b, v, r, "copy from image");
 }
+// The rectangle of an image to copy or blit, inside the view's mip
+void CheckRect(const DkImageView* v, const DkImageRect* r, const char* use) {
+  if (!CheckView(v, use)) return;
+  const auto& l = v->pImage->layout;
+  const uint32_t w = std::max(1u, l.w >> v->mipLevelOffset), h = std::max(1u, l.h >> v->mipLevelOffset);
+  const uint32_t d = l.type == DkImageType_3D ? std::max(1u, l.d >> v->mipLevelOffset) : l.d;
+  if (!r->width || !r->height || !r->depth) Bad("%s: empty", use);
+  if (r->x + r->width > w || r->y + r->height > h || r->z + r->depth > d) {
+    Bad("%s: %u,%u,%u + %ux%ux%u of %ux%ux%u (mip %u)", use, r->x, r->y, r->z, r->width, r->height, r->depth, w, h, d, v->mipLevelOffset);
+  }
+}
+void dkCmdBufCopyImage(DkCmdBuf c, DkImageView const* sv, DkImageRect const* sr, DkImageView const* dv, DkImageRect const* dr, uint32_t) {
+  Take(c, 30);
+  CheckRect(sv, sr, "copy image from");
+  CheckRect(dv, dr, "copy image to");
+  if (sr->width != dr->width || sr->height != dr->height || sr->depth != dr->depth) Bad("copy image: sizes differ");
+  if (sv->pImage->layout.bytes != dv->pImage->layout.bytes) Bad("copy image: %u and %u bytes a texel", sv->pImage->layout.bytes, dv->pImage->layout.bytes);
+}
+void dkCmdBufBlitImage(DkCmdBuf c, DkImageView const* sv, DkImageRect const* sr, DkImageView const* dv, DkImageRect const* dr, uint32_t, uint32_t) {
+  Take(c, 40);
+  CheckRect(sv, sr, "blit image from");
+  CheckRect(dv, dr, "blit image to");
+}
 void dkCmdBufReportValue(DkCmdBuf c, uint32_t value, DkGpuAddr a) {
   Take(c, 7);
   if (a & 15 || !InMemory(a, 16)) {

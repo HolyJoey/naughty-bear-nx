@@ -87,3 +87,15 @@ functions; full-screen passes draw through the DRAW_INDX_2 functions and don't s
 
 About 22 resolves and 12 render target changes a frame. For half-size 3D: steps 1-4 at half size, FSR where the
 composite (5) reads the scene, the UI (7) at 720p.
+
+## Step 2, first part: resolves without EDRAM (2026-12-16)
+
+`gpu.xenos.host_resolve_copy` (on for the Switch): a resolve of a 1x 8_8_8_8 color target blits the host render
+target's rectangle into an image kept for the destination address (BGRA when the resolve swaps red and blue, so
+its bytes are what memory would hold), and the texture cache copies a texture of the same address, size, format and
+endianness from that image instead of untiling memory. Before, each resolve was an EDRAM dump, a copy into tiled
+guest memory, and an untiling load. A destination resolves both ways until 3 texture loads matched; a texture that
+reads its memory any other way, or a CPU write there, sends it back to the old way. In the first level about 93% of
+the color resolves skip memory; the depth resolves (24_8) and resolves spanning two render targets still go the old
+way. Over the stand-in a level frame has 55 compute dispatches instead of 71, and 14 more render pass starts and 41
+more barriers (the blits). The picture on the PC's GPU matches.

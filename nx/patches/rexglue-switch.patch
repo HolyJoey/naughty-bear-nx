@@ -1609,7 +1609,7 @@ index 0a70a47c..8acdf1ea 100644
      std::lock_guard lock(frame_mutex_);
      ++swap_count_;
 diff --git a/src/gpu/xenos/xenos_settings.h b/src/gpu/xenos/xenos_settings.h
-index 6296a1ac..dda2ae87 100644
+index 6296a1ac..a9f47ec3 100644
 --- a/src/gpu/xenos/xenos_settings.h
 +++ b/src/gpu/xenos/xenos_settings.h
 @@ -12,6 +12,7 @@
@@ -1637,7 +1637,7 @@ index 6296a1ac..dda2ae87 100644
 +              "(s & 1, s >> 1) of its 2x2 pixels, and don't compress them (dkvk on the Switch)");
 +  // A resolve normally dumps the render target into the EDRAM buffer, writes the texture in guest memory in the
 +  // Xbox's tiled layout, and the texture cache reads it back and untiles it: three passes for one copy
-+  REX_SETTING(bool, host_resolve_copy, false,
++  REX_SETTING(bool, host_resolve_copy, REX_PLATFORM_SWITCH,
 +              "Copy resolves from the host render target into an image kept for the destination, and load textures "
 +              "of the same size and format from it instead of from memory. A destination is first resolved both "
 +              "ways, and only skips memory once its textures were seen to match (Vulkan, 1x color, same format)");
