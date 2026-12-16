@@ -1,5 +1,5 @@
 // The GPU profile: with the profile file there, the GPU writes the time after every draw, dispatch, copy and barrier,
-// and every 150 pictures the log lists what took the most of its time. Each picture waits for the GPU to finish, so
+// and every 30 pictures the log lists what took the most of its time. Each picture waits for the GPU to finish, so
 // the frame rate drops a little; the times are those of the GPU.
 #include "objects.h"
 
@@ -16,11 +16,11 @@ namespace dkvk {
 namespace {
 
 constexpr uint32_t kMarks = 1 << 15;  // a picture's
-constexpr uint32_t kEvery = 150;
+constexpr uint32_t kEvery = 30;  // in a level that is about 20 s
 
 struct Label {
   std::string name;
-  double ns = 0;
+  double ns = 0, longest = 0;
   uint64_t count = 0;
 };
 
@@ -71,13 +71,25 @@ void ProfilePicture() {
   dkQueueWaitIdle(g_device.queue);
   std::lock_guard lock(g_mutex);
   // The time from one mark to the next is the work between them, of the later mark's label
-  const auto* reports = reinterpret_cast<const volatile uint64_t*>(g_memory.cpu);
+  // Marks of command buffers the GPU has not run yet are still 0 (cleared after reading): those are left out
+  auto* reports = reinterpret_cast<volatile uint64_t*>(g_memory.cpu);
   for (size_t i = 1; i < g_marks.size(); ++i) {
     const uint64_t before = reports[(i - 1) * 2 + 1], after = reports[i * 2 + 1];
     Label& label = g_labels[g_marks[i]];
-    label.ns += after > before ? static_cast<double>(dkTimestampToNs(after - before)) : 0;
     label.count++;
+    if (!before || !after || after <= before) {
+      continue;
+    }
+    const double ns = static_cast<double>(dkTimestampToNs(after - before));
+    if (ns > 200e6) {
+      continue;
+    }
+    label.ns += ns;
+    if (ns > label.longest) {
+      label.longest = ns;
+    }
   }
+  for (size_t i = 0; i < g_marks.size() * 2; ++i) reports[i] = 0;
   g_marks.clear();
   if (++g_pictures % kEvery) {
     return;
@@ -89,10 +101,10 @@ void ProfilePicture() {
   std::sort(top.begin(), top.end(), [](const Label* a, const Label* b) { return a->ns > b->ns; });
   Log("GPU profile: %.1f ms of GPU work a picture (the last %u)", total / kEvery / 1e6, kEvery);
   for (size_t i = 0; i < top.size() && i < 16 && top[i]->ns > 0; ++i) {
-    Log("GPU profile: %6.2f ms, %5.1f times a picture: %s", top[i]->ns / kEvery / 1e6, static_cast<double>(top[i]->count) / kEvery,
-        top[i]->name.c_str());
+    Log("GPU profile: %6.2f ms, %5.1f times a picture, longest %.2f ms: %s", top[i]->ns / kEvery / 1e6,
+        static_cast<double>(top[i]->count) / kEvery, top[i]->longest / 1e6, top[i]->name.c_str());
   }
-  for (Label& l : g_labels) l.ns = 0, l.count = 0;
+  for (Label& l : g_labels) l.ns = 0, l.longest = 0, l.count = 0;
 }
 
 }  // namespace dkvk
