@@ -93,6 +93,12 @@ Same as the Buckshot and Fused 240 ports:
   entries for the GPU's command FIFO (the ring holds 2048), mostly the two full barriers of each texture upload, and
   more on the Switch, where the load is one long frame. dkvk cuts a command buffer into lists of up to 256 entries now
   and flushes each; the stand-in counts the entries of each flush and complains past 1024.
+- That did not fix it. The GPU service's own code for the refused flush (logged now): 0xd5c, Timeout. The GPU stops
+  at something in the level's first frames and the FIFO fills up behind it. With a file `trail` next to the NRO,
+  dkvk makes the GPU finish every draw, dispatch and texture copy before the next and write its number; on the
+  timeout the log names the step it stopped at and its shaders (dkvk/trail.cpp).
+- The button icons in the menus' hints (A, B) lack their right half on the Switch; the rest of the picture is placed
+  as on the PC (screenshot of the main menu, 2026-12-16). Not found yet.
 - The Switch picture looks about 7% wider than the PC's in a photo of Episode Select (the button hints at the right
   cut off). The capture folder now saves the screen every 10 s, to measure it.
 - Objects near the camera turning see-through in the forest: the plain PC build does the same, so it is the game's own

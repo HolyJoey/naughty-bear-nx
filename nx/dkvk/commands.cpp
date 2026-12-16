@@ -374,6 +374,7 @@ VKAPI_ATTR void VKAPI_CALL CmdDraw(VkCommandBuffer handle, uint32_t vertices, ui
   CommandBuffer& c = *From<CommandBuffer>(handle);
   if (PrepareDraw(c, false)) {
     dkCmdBufDraw(c.cmd, c.pipeline->primitive, vertices, instances, first_vertex, first_instance);
+    TrailStep(c.cmd, c.pipeline, "draw", vertices, instances);
   }
 }
 
@@ -382,6 +383,7 @@ VKAPI_ATTR void VKAPI_CALL CmdDrawIndexed(VkCommandBuffer handle, uint32_t indic
   CommandBuffer& c = *From<CommandBuffer>(handle);
   if (PrepareDraw(c, true)) {
     dkCmdBufDrawIndexed(c.cmd, c.pipeline->primitive, indices, instances, first_index, vertex_offset, first_instance);
+    TrailStep(c.cmd, c.pipeline, "indexed draw", indices, instances);
   }
 }
 
@@ -399,6 +401,7 @@ VKAPI_ATTR void VKAPI_CALL CmdDispatch(VkCommandBuffer handle, uint32_t x, uint3
   }
   BindResources(c, *p, 1, changed);
   dkCmdBufDispatchCompute(c.cmd, x, y, z);
+  TrailStep(c.cmd, p, "dispatch", x, y);
 }
 
 // --- binding ---
@@ -750,6 +753,7 @@ VKAPI_ATTR void VKAPI_CALL CmdCopyBufferToImage(VkCommandBuffer handle, VkBuffer
     DkCopyBuf copy;
     ToCopy(*From<Image>(to), *From<Buffer>(from), regions[i], view, rect, copy);
     dkCmdBufCopyBufferToImage(From<CommandBuffer>(handle)->cmd, &copy, &view, &rect, 0);
+    TrailStep(From<CommandBuffer>(handle)->cmd, nullptr, "copy to image", rect.width, rect.height);
   }
 }
 

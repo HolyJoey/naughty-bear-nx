@@ -18,6 +18,8 @@ struct Options {
   // "full" in it, also every image a few pictures draw into and read, to see where a picture goes wrong (minutes
   // each). Raw, named f<picture>_<n>_<width>x<height>_<VkFormat>.raw.
   std::string capture_dir;
+  // If this file exists, the GPU finishes every draw before the next, to log where it stops (dkvk/trail.cpp)
+  std::string trail_file;
 };
 
 /// Before the runtime starts.

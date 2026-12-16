@@ -148,6 +148,7 @@ bool AddStage(Pipeline& pipeline, const VkPipelineShaderStageCreateInfo& info, c
   Stage& stage = pipeline.stages[index];
   stage.present = true;
   stage.shader = loaded->shader;
+  stage.key = From<ShaderModule>(info.module)->key;
   stage.push_constant_slot = loaded->compiled->push_constant_slot;
   stage.push_constant_size = std::min(loaded->compiled->push_constant_size, kMaxPushConstants);
   for (const SlotUse& use : loaded->compiled->slots) {

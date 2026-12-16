@@ -500,6 +500,18 @@ void dkCmdBufCopyImageToBuffer(DkCmdBuf c, DkImageView const* v, DkImageRect con
   Take(c, 30);
   CheckCopy(b, v, r, "copy from image");
 }
+void dkCmdBufReportValue(DkCmdBuf c, uint32_t value, DkGpuAddr a) {
+  Take(c, 7);
+  if (a & 15 || !InMemory(a, 16)) {
+    Bad("report to %llx", (unsigned long long)a);
+    return;
+  }
+  c->list->push_back([=] {
+    const uint64_t time = std::chrono::steady_clock::now().time_since_epoch().count() * 384 / 625;
+    const uint64_t report[2] = {value, time};
+    memcpy(reinterpret_cast<void*>(a), report, sizeof(report));
+  });
+}
 void dkCmdBufReportCounter(DkCmdBuf c, DkCounter type, DkGpuAddr a) {
   Take(c, 6);
   if (a & 15 || !InMemory(a, 16)) {
@@ -636,6 +648,7 @@ __attribute__((constructor)) static void SetUp() {
   const auto get = [](const char* name) { const char* value = getenv(name); return std::string(value ? value : ""); };
   dkvk::Options options{get("DKVK_SHADERS"), get("DKVK_NEW_SHADERS")};
   options.capture_dir = get("DKVK_CAPTURE");
+  options.trail_file = get("DKVK_TRAIL");
   dkvk::Setup(options);
 }
 

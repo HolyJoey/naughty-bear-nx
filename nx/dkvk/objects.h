@@ -176,6 +176,7 @@ struct SlotSource {
 struct Stage {
   bool present = false;
   DkShader shader;
+  uint64_t key = 0;  // the shader module's
   std::vector<SlotSource> slots;
   uint32_t sets = 0;  // a bit for each descriptor set it uses
   uint8_t push_constant_slot = kNone;
@@ -290,6 +291,12 @@ void ForgetId(uint32_t id);
 void ForgetImage(Image* image);
 
 VkResult CreateMemory(uint32_t size, uint32_t flags, Memory& out);
+
+// trail.cpp: finding the step the GPU stops at
+struct Pipeline;
+bool TrailOn();
+void TrailStep(DkCmdBuf cmd, const Pipeline* pipeline, const char* what, uint32_t a, uint32_t b);
+void TrailReport();
 void DestroyMemory(Memory& memory);
 VkResult InitImage(Image& image);
 

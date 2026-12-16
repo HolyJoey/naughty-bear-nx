@@ -46,6 +46,7 @@ extern "C" Result __wrap_nvGpuChannelKickoff(NvGpuChannel* channel) {
       Log("GPU flush of %u entries refused: 0x%x (module %u, description %u)", entries, result, R_MODULE(result),
           R_DESCRIPTION(result));
     }
+    TrailReport();
   }
   return result;
 }
