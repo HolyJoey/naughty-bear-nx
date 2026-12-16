@@ -1,5 +1,7 @@
 // Command buffers, queries and the queue.
 #include "objects.h"
+
+#include <chrono>
 #include "profile.h"
 
 #include <algorithm>
@@ -851,6 +853,11 @@ VKAPI_ATTR VkResult VKAPI_CALL GetQueryPoolResults(VkDevice, VkQueryPool pool_ha
 // --- the queue ---
 
 VKAPI_ATTR VkResult VKAPI_CALL QueueSubmit(VkQueue, uint32_t count, const VkSubmitInfo* submits, VkFence fence_handle) {
+  const auto began = std::chrono::steady_clock::now();
+  struct Timed {
+    std::chrono::steady_clock::time_point began;
+    ~Timed() { g_submit_ns += static_cast<uint64_t>((std::chrono::steady_clock::now() - began).count()); }
+  } timed{began};
   std::lock_guard lock(g_device.queue_mutex);
   const DkQueue queue = g_device.queue;
   bool submitted = false;

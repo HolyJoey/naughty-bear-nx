@@ -456,11 +456,15 @@ VKAPI_ATTR VkResult VKAPI_CALL QueuePresentKHR(VkQueue, const VkPresentInfoKHR* 
   {
     ProfilePicture();
     // Every 300 pictures: how much of each the runtime spent waiting for the GPU
-    static uint64_t presents = 0, waited = 0;
-    if (++presents % 300 == 0) {
-      const uint64_t now = g_fence_wait_ns.load();
-      Log("the runtime waited %.1f ms a picture for the GPU (the last 300)", static_cast<double>(now - waited) / 300 / 1e6);
-      waited = now;
+    static uint64_t presents = 0, waited = 0, submitting = 0;
+    static auto last = std::chrono::steady_clock::now();
+    if (++presents % 60 == 0) {
+      const uint64_t now = g_fence_wait_ns.load(), submit = g_submit_ns.load();
+      const auto tick = std::chrono::steady_clock::now();
+      Log("a picture took %.1f ms; waiting for the GPU %.1f ms, submitting %.1f ms (the last 60)",
+          std::chrono::duration<double, std::milli>(tick - last).count() / 60, static_cast<double>(now - waited) / 60 / 1e6,
+          static_cast<double>(submit - submitting) / 60 / 1e6);
+      waited = now, submitting = submit, last = tick;
     }
   }
   for (uint32_t i = 0; i < info->swapchainCount; ++i) {

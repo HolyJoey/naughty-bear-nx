@@ -22,6 +22,7 @@
 #include <thread>
 #include <utility>
 #include <vector>
+#include <array>
 
 namespace dk::detail {
 struct Device {};
@@ -417,12 +418,24 @@ void dkCmdBufSetViewports(DkCmdBuf c, uint32_t first, DkViewport const v[], uint
   for (uint32_t i = 0; i < n; ++i) {
     if (!(v[i].width > 0) || !(v[i].height > 0) || v[i].x < 0 || v[i].y < 0) Bad("viewport %g,%g %gx%g", v[i].x, v[i].y, v[i].width, v[i].height);
   }
+  if (getenv("DKVK_LOG_VIEWPORTS")) {
+    static std::set<std::array<float, 4>> seen;
+    for (uint32_t i = 0; i < n; ++i)
+      if (seen.insert({v[i].x, v[i].y, v[i].width, v[i].height}).second)
+        fprintf(stderr, "deko3d stand-in: viewport %u: %g,%g %gx%g\n", first + i, v[i].x, v[i].y, v[i].width, v[i].height);
+  }
 }
 void dkCmdBufSetViewportSwizzles(DkCmdBuf c, uint32_t, DkViewportSwizzle const[], uint32_t n) { Take(c, 2 * n); }
 void dkCmdBufSetScissors(DkCmdBuf c, uint32_t, DkScissor const s[], uint32_t n) {
   Take(c, 4 * n);
   for (uint32_t i = 0; i < n; ++i) {
     if (s[i].x + s[i].width > 0xFFFF || s[i].y + s[i].height > 0xFFFF) Bad("scissor %u,%u %ux%u", s[i].x, s[i].y, s[i].width, s[i].height);
+  }
+  if (getenv("DKVK_LOG_VIEWPORTS")) {
+    static std::set<std::array<uint32_t, 4>> seen;
+    for (uint32_t i = 0; i < n; ++i)
+      if (seen.insert({s[i].x, s[i].y, s[i].width, s[i].height}).second)
+        fprintf(stderr, "deko3d stand-in: scissor %u,%u %ux%u\n", s[i].x, s[i].y, s[i].width, s[i].height);
   }
 }
 void dkCmdBufSetDepthBias(DkCmdBuf c, float, float, float) { Take(c, 6); }

@@ -16,6 +16,7 @@
 namespace dkvk {
 
 std::atomic<uint64_t> g_fence_wait_ns{0};
+std::atomic<uint64_t> g_submit_ns{0};
 
 Device g_device;
 Options g_options;
