@@ -187,6 +187,23 @@ The plan this started from:
     `naughty-bear-fast.nro`, next to the normal one, to compare. The counts come from running the game, so they are
     made on our side; whether the release may ship them (counts per function, no code) is still to decide.
 
+### Phase 4b: our own renderer at the level of the game's Direct3D calls (chosen 2026-12-16)
+- Why: at stock handheld clocks a level frame is 175 ms of GPU work (target 33). The runtime imitates the 360's GPU
+  (EDRAM, resolves, transfers, generic texture code in every shader), and the scene itself is 1700 draws at
+  1280x720, drawn once (no tiling). Other Switch ports that reach 30 fps (MCLA with the renut renderer) take the
+  game's Direct3D calls instead and draw the 3D at about half size with FSR. Making the game ask for a smaller
+  device isn't enough: it has 1280x720 in its own render code (about 13 places for 1280, 25 for 720).
+- Ours, written from the idea only (renut and MCLA are GPL-3.0; this port is MIT): hooks on the XDK Direct3D
+  functions built into Default.xex (draws, clears, resolve, shaders and vertex declarations, command buffers),
+  render targets and resolves as host images at any scale (half size, then FSR 1 to 720p, UI sharp), the runtime's
+  Xenos shader translator and dkvk underneath, no PM4 command processor and no EDRAM for the game's draws.
+- Steps: (1) find the XDK Direct3D functions in Default.xex and the device structure they keep their state in; (2)
+  a draw path on the PC (real GPU) that matches the current renderer's picture; (3) render targets, resolves and
+  textures without EDRAM; (4) half-size 3D and FSR; (5) the Switch.
+- Step 1 so far: Direct3D_CreateDevice is sub_82F26FA0 (called by sub_82B91250 with 1280x720); the library is around
+  0x82F20000-0x82F50000. Functions writing PM4 draw headers (DRAW_INDX_2): sub_82F22F78, sub_82F230D0, sub_82F2FD48,
+  sub_82F398F0, sub_82F3CF28; indirect buffers: sub_82F2E9B0, sub_82F36830, sub_82F3B498.
+
 ### Phase 5: port features
 - Settings file (`naughtybear.toml`), button layout, a small menu (fps lock, resolution, debug overlay).
 - Pause on HOME and sleep.
