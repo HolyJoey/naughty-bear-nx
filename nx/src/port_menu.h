@@ -1,4 +1,4 @@
-// The port's own menu: press both sticks in. It changes a few settings and saves them in naughtybear.toml.
+// The port's own menu: press − (the 360's Back). It changes a few settings and saves them in naughtybear.toml.
 #pragma once
 
 #include <cstdint>

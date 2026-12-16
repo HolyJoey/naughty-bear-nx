@@ -50,7 +50,7 @@ std::atomic<bool> g_hold{false}; // after closing, the game gets nothing until e
 std::atomic<uint16_t> g_buttons{0};
 uint16_t g_previous = 0; // of OnButtons
 
-constexpr uint16_t kOpen = kPadLeftThumb | kPadRightThumb;
+constexpr uint16_t kOpen = kPadBack;  // − on the Switch: the game has no use for the 360's Back
 
 void Post(void (*task)()) {
     if (g_ui) g_ui->PostTask([task] { task(); });
@@ -213,8 +213,7 @@ uint16_t ReadButtons() {
         {HidNpadButton_B, kPadA},
         {HidNpadButton_A, kPadB},
         {HidNpadButton_Plus, kPadStart},
-        {HidNpadButton_StickL, kPadLeftThumb},
-        {HidNpadButton_StickR, kPadRightThumb},
+        {HidNpadButton_Minus, kPadBack},
         {HidNpadButton_Up | HidNpadButton_StickLUp, kPadDPadUp},
         {HidNpadButton_Down | HidNpadButton_StickLDown, kPadDPadDown},
         {HidNpadButton_Left | HidNpadButton_StickLLeft, kPadDPadLeft},
