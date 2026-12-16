@@ -1,4 +1,6 @@
 // Command buffers, queries and the queue.
+#include <vector>
+#include <tuple>
 #include "objects.h"
 
 #include <chrono>
@@ -23,6 +25,8 @@ struct CommandBuffer {
   // A copy (on deko3d's copy engine) since the last full barrier: only a full barrier waits for it. True at the
   // start, for copies of command buffers submitted before.
   bool copied = true;
+  bool transfer_drawn = true;  // transfer work other than inline uploads since the GPU last ran dry
+  bool pushes_pending = false;  // inline uploads a copy on the copy engine must wait for
   std::vector<Chunk> chunks;  // for the commands
   size_t chunks_used = 0;
   std::vector<Chunk> data;  // for push constants
@@ -158,6 +162,8 @@ VKAPI_ATTR VkResult VKAPI_CALL BeginCommandBuffer(VkCommandBuffer handle, const 
   c.lists.clear();
   c.entries = 0;
   c.copied = true;
+  c.transfer_drawn = true;
+  c.pushes_pending = false;
   c.chunks_used = 0;
   c.data_used = 0;
   AddCommandMemory(&c, c.cmd, 0);
@@ -190,6 +196,13 @@ void WaitForCopies(CommandBuffer& c);
 
 // The host's SetReference (0x14) waits until every engine is idle
 constexpr uint32_t kHostWaitForIdle = 4u << 29 | 6u << 13 | 0x14;
+
+/// Before a copy on the copy engine: inline uploads after which no barrier waited must be done
+void CopyEngineWaits(CommandBuffer& c) {
+  if (std::exchange(c.pushes_pending, false)) {
+    dkCmdBufReplayCmds(c.cmd, &kHostWaitForIdle, 1);
+  }
+}
 
 /// In the safe mode: everything before is finished, copies too, and the caches are dropped
 void SafeWait(CommandBuffer& c) {
@@ -605,6 +618,13 @@ VKAPI_ATTR void VKAPI_CALL CmdPipelineBarrier(VkCommandBuffer handle, VkPipeline
              after == VK_PIPELINE_STAGE_TRANSFER_BIT) {
     // Between copies the 3D engine wrote itself (see CmdCopyBuffer): it writes them in order
     barrier = DkBarrier_None;
+  } else if (before == VK_PIPELINE_STAGE_TRANSFER_BIT && !c.copied && !c.transfer_drawn &&
+             !(after & VK_PIPELINE_STAGE_HOST_BIT)) {
+    // After uploads the 3D engine wrote itself, as it read the command list: later draws come after them, so the
+    // caches need dropping but the GPU needn't run dry (half of a level's barriers). A copy on the copy engine
+    // waits for them itself (CopyEngineWaits).
+    barrier = DkBarrier_None;
+    c.pushes_pending = true;
   } else if ((before | after) & kOther) {
     // Copies run on deko3d's copy engine. Its full barrier also starts an entry of the GPU's command FIFO with
     // prefetch off, and with those a level load timed out on the Switch (every run that used them); the host's wait
@@ -636,6 +656,26 @@ VKAPI_ATTR void VKAPI_CALL CmdPipelineBarrier(VkCommandBuffer handle, VkPipeline
   if (before & VK_PIPELINE_STAGE_HOST_BIT) {
     invalidate |= DkInvalidateFlags_L2Cache;
   }
+  static const bool stats = getenv("DKVK_BARRIER_STATS") != nullptr;  // PC only: what the barriers are
+  if (stats) {
+    static std::map<std::tuple<uint32_t, uint32_t, uint32_t, int, bool, uint32_t>, uint32_t> tally;
+    static uint32_t total = 0;
+    ++tally[{before, after, reads, int(barrier), wait_for_all, invalidate}];
+    if (++total == 200000) {
+      std::vector<std::pair<uint32_t, std::tuple<uint32_t, uint32_t, uint32_t, int, bool, uint32_t>>> list;
+      for (auto& [k, n] : tally) list.push_back({n, k});
+      std::sort(list.rbegin(), list.rend());
+      for (size_t i = 0; i < std::min<size_t>(list.size(), 16); ++i) {
+        auto [b0, a0, r0, m0, w0, i0] = list[i].second;
+        char line[160];
+        snprintf(line, sizeof(line), "barriers: %6u before %05x after %05x reads %05x -> mode %d wait %d invalidate %x",
+                 list[i].first, b0, a0, r0, m0, w0, i0);
+        Log(line);
+      }
+      tally.clear();
+      total = 0;
+    }
+  }
   if (barrier != DkBarrier_None || invalidate) {
     if (wait_for_all && c.copied) {
       WaitForCopies(c);
@@ -644,6 +684,10 @@ VKAPI_ATTR void VKAPI_CALL CmdPipelineBarrier(VkCommandBuffer handle, VkPipeline
       dkCmdBufReplayCmds(c.cmd, &kHostWaitForIdle, 1);
     }
     dkCmdBufBarrier(c.cmd, barrier, invalidate);
+    if (barrier == DkBarrier_Primitives || barrier == DkBarrier_Full) {
+      c.transfer_drawn = false;  // all before is done
+      c.pushes_pending = false;
+    }
     ProfileMark(c.cmd, barrier == DkBarrier_Full ? "full barrier" : "barrier");
     if (barrier == DkBarrier_Full) {
       c.copied = false;
@@ -802,6 +846,7 @@ VKAPI_ATTR void VKAPI_CALL CmdClearAttachments(VkCommandBuffer handle, uint32_t 
 
 VKAPI_ATTR void VKAPI_CALL CmdClearColorImage(VkCommandBuffer handle, VkImage image_handle, VkImageLayout, const VkClearColorValue* color,
                                               uint32_t count, const VkImageSubresourceRange* ranges) {
+  From<CommandBuffer>(handle)->transfer_drawn = true;
   CommandBuffer& c = *From<CommandBuffer>(handle);
   const Image& image = *From<Image>(image_handle);
   const DkScissor all{0, 0, 16384, 16384};
@@ -846,7 +891,9 @@ VKAPI_ATTR void VKAPI_CALL CmdCopyBuffer(VkCommandBuffer handle, VkBuffer from, 
       }
       continue;
     }
+    CopyEngineWaits(c);
     c.copied = true;
+    c.transfer_drawn = true;
     dkCmdBufCopyBuffer(From<CommandBuffer>(handle)->cmd, From<Buffer>(from)->gpu + regions[i].srcOffset,
                        From<Buffer>(to)->gpu + regions[i].dstOffset, static_cast<uint32_t>(regions[i].size));
     TrailStep(From<CommandBuffer>(handle)->cmd, nullptr, "copy buffer", static_cast<uint32_t>(regions[i].size), 0);
@@ -878,6 +925,8 @@ void ToCopy(const Image& image, const Buffer& buffer, const VkBufferImageCopy& r
 
 VKAPI_ATTR void VKAPI_CALL CmdCopyBufferToImage(VkCommandBuffer handle, VkBuffer from, VkImage to, VkImageLayout, uint32_t count,
                                                 const VkBufferImageCopy* regions) {
+  From<CommandBuffer>(handle)->transfer_drawn = true;
+  CopyEngineWaits(*From<CommandBuffer>(handle));
   for (uint32_t i = 0; i < count; ++i) {
     DkImageView view;
     DkImageRect rect;
@@ -891,6 +940,8 @@ VKAPI_ATTR void VKAPI_CALL CmdCopyBufferToImage(VkCommandBuffer handle, VkBuffer
 
 VKAPI_ATTR void VKAPI_CALL CmdCopyImageToBuffer(VkCommandBuffer handle, VkImage from, VkImageLayout, VkBuffer to, uint32_t count,
                                                 const VkBufferImageCopy* regions) {
+  From<CommandBuffer>(handle)->transfer_drawn = true;
+  CopyEngineWaits(*From<CommandBuffer>(handle));
   for (uint32_t i = 0; i < count; ++i) {
     DkImageView view;
     DkImageRect rect;
@@ -946,6 +997,8 @@ size_t ResultOffset(const QueryPool& pool) {
 
 VKAPI_ATTR void VKAPI_CALL CmdCopyQueryPoolResults(VkCommandBuffer handle, VkQueryPool pool_handle, uint32_t first, uint32_t count,
                                                    VkBuffer to, VkDeviceSize offset, VkDeviceSize stride, VkQueryResultFlags flags) {
+  From<CommandBuffer>(handle)->transfer_drawn = true;
+  CopyEngineWaits(*From<CommandBuffer>(handle));
   CommandBuffer& c = *From<CommandBuffer>(handle);
   const DkCmdBuf cmd = c.cmd;
   const QueryPool& pool = *From<QueryPool>(pool_handle);
