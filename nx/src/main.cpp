@@ -61,6 +61,8 @@ int main(int argc, char** argv) {
                  cores & 8 ? " (the fourth too: the sound goes there)" : "");
     // A test (see SharedMemory::CompareWithCopy): every 150 pictures the GPU's copy of memory is checked
     if (std::filesystem::exists(FOLDER "/check-copy", error)) setenv("REX_CHECK_COPY", "1", 1);
+    // A test: tables of float4 rows (bones) with NaN, infinity or huge values are logged at each draw
+    if (std::filesystem::exists(FOLDER "/check-bones", error)) setenv("REX_CHECK_BONES", "1", 1);
     nx::StartLoadingScreen();
     dkvk::Setup({
         .shader_file = FOLDER "/shaders.bin",
