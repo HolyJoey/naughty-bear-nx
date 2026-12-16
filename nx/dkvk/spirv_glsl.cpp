@@ -3,6 +3,8 @@
 #include "spirv_glsl.hpp"
 
 #include <algorithm>
+#include <regex>
+#include <unordered_map>
 #include <cstdlib>
 #include <string_view>
 
@@ -47,6 +49,59 @@ std::string SortMembers(const std::string& source) {
     }
   }
   flush();
+  return out;
+}
+
+/// Xenia's translator samples with explicit gradients, and most of them are only the coordinate's own (coarse) ones,
+/// scaled by the fetch's LOD bias: `vec2 a = dFdxCoarse(u) * s; vec2 b = dFdyCoarse(u) * s; textureGrad(t, c, a, b)`.
+/// That is a plain sample with a bias of log2(s), and Maxwell samples with explicit gradients several times slower.
+/// Only where the gradients are those of the coordinate passed (the same variable, or its two numbers and a layer).
+std::string ImplicitGradients(const std::string& source) {
+  static const std::regex kGradient(R"((?:vec[23]) (_\w+) = dFd([xy])Coarse\((_\w+)\)(?: \* (_\w+))?;)");
+  // A sampled vec3 is often made of the two numbers the gradients' vec2 was made of, and the layer
+  static const std::regex kPair(R"(vec2 (_\w+) = vec2\((_\w+), (_\w+)\);)");
+  static const std::regex kCoordinate(R"(vec3 (_\w+) = vec3\((_\w+), (_\w+), [^;]+\);)");
+  static const std::regex kSample(R"(textureGrad\((\w+), (_\w+), (_\w+), (_\w+)\))");
+  struct Gradient {
+    char axis;
+    std::string of, scale;
+  };
+  std::unordered_map<std::string, Gradient> gradients;
+  for (std::sregex_iterator it(source.begin(), source.end(), kGradient), end; it != end; ++it) {
+    gradients[(*it)[1]] = {(*it)[2].str()[0], (*it)[3], (*it)[4]};
+  }
+  if (gradients.empty()) {
+    return source;
+  }
+  std::unordered_map<std::string, std::string> pairs, coordinates;  // "a,b" -> the vec2; a vec3 -> the vec2 in it
+  for (std::sregex_iterator it(source.begin(), source.end(), kPair), end; it != end; ++it) {
+    pairs[(*it)[2].str() + "," + (*it)[3].str()] = (*it)[1];
+  }
+  for (std::sregex_iterator it(source.begin(), source.end(), kCoordinate), end; it != end; ++it) {
+    if (const auto pair = pairs.find((*it)[2].str() + "," + (*it)[3].str()); pair != pairs.end()) {
+      coordinates[(*it)[1]] = pair->second;
+    }
+  }
+  std::string out;
+  out.reserve(source.size());
+  auto last = source.cbegin();
+  for (std::sregex_iterator it(source.begin(), source.end(), kSample), end; it != end; ++it) {
+    const auto& m = *it;
+    out.append(last, m[0].first);
+    last = m[0].second;
+    const auto x = gradients.find(m[3]), y = gradients.find(m[4]);
+    const std::string coordinate = m[2];
+    const auto from = coordinates.find(coordinate);
+    const std::string& base = from != coordinates.end() ? from->second : coordinate;
+    if (x != gradients.end() && y != gradients.end() && x->second.axis == 'x' && y->second.axis == 'y' &&
+        x->second.of == y->second.of && x->second.scale == y->second.scale && (x->second.of == coordinate || x->second.of == base)) {
+      out += "texture(" + m[1].str() + ", " + coordinate;
+      out += x->second.scale.empty() ? ")" : ", log2(" + x->second.scale + "))";
+    } else {
+      out.append(m[0].first, m[0].second);
+    }
+  }
+  out.append(last, source.cend());
   return out;
 }
 
@@ -187,6 +242,7 @@ bool ToGlsl(const uint32_t* spirv, size_t words, const char* entry, GlslShader& 
   // Letting a multiplication and an addition join is twice as fast. Not in the stages that make positions: two passes
   // that draw the same object have to agree on its depth.
   if (c.get_execution_model() == spv::ExecutionModelFragment) {
+    out.source = ImplicitGradients(out.source);
     constexpr std::string_view kPrecise = "precise ";
     for (size_t at = 0; (at = out.source.find(kPrecise, at)) != std::string::npos;) {
       out.source.erase(at, kPrecise.size());
