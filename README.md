@@ -14,8 +14,8 @@ homebrew graphics API. It is not an emulator.
 |---|---|
 | Game code | Runs on the Switch |
 | Sound, controller, saves | Work on the Switch |
-| Graphics | Work on the PC, in the menus and the first level. Not seen on a Switch yet |
-| Speed on the Switch | Not measured yet. The goal is a steady 30 fps in handheld mode at stock clocks |
+| Graphics | Work on the PC and the Switch, in the menus and the first level. Some glitches left on the Switch |
+| Speed on the Switch | Menus 30 fps, the first level about 7 fps so far. The goal is a steady 30 fps in handheld mode at stock clocks |
 | Other episodes | Not tested yet |
 | Online | Not supported. The game runs as if there is no connection |
 
@@ -53,7 +53,8 @@ Buttons work by their place on the controller, so the Switch's **B** is the Xbox
 | B / A / Y / X | A / B / X / Y |
 | L / R | LB / RB |
 | ZL / ZR | LT / RT |
-| + / - | Start / Back |
+| + | Start |
+| − | The port's menu |
 | Sticks, D-pad | The same |
 
 The game still shows the Xbox buttons on screen.
