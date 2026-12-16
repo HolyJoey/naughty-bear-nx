@@ -515,10 +515,16 @@ VKAPI_ATTR void VKAPI_CALL CmdPipelineBarrier(VkCommandBuffer handle, VkPipeline
                                             VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
   constexpr VkPipelineStageFlags kOther = VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_HOST_BIT;  // not the 3D engine
   DkBarrier barrier;
+  bool wait_for_all = false;
   if (!(before & ~VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT)) {
     barrier = DkBarrier_None;
+  } else if (after & VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT) {
+    barrier = DkBarrier_Full;  // the host reads the parameters from memory: it mustn't fetch ahead
   } else if ((before | after) & kOther) {
-    barrier = DkBarrier_Full;
+    // Copies run on another engine: the host waits for all of them. deko3d's full barrier does that too, but also
+    // starts an entry of the GPU's command FIFO; a level load made more than its ring holds, and the flush timed out.
+    barrier = DkBarrier_Primitives;
+    wait_for_all = true;
   } else if (!(before & ~(kTargets | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT)) &&
              !(after & ~(kTargets | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT))) {
     barrier = DkBarrier_Fragments;  // in the order of the pixels
@@ -537,6 +543,11 @@ VKAPI_ATTR void VKAPI_CALL CmdPipelineBarrier(VkCommandBuffer handle, VkPipeline
   }
   if (barrier != DkBarrier_None || invalidate) {
     CommandBuffer& c = *From<CommandBuffer>(handle);
+    if (wait_for_all) {
+      // The host's SetReference (0x14) waits until every engine is idle; what DkBarrier_Full sends, without the split
+      static constexpr uint32_t kHostWaitForIdle = 4u << 29 | 6u << 13 | 0x14;
+      dkCmdBufReplayCmds(c.cmd, &kHostWaitForIdle, 1);
+    }
     dkCmdBufBarrier(c.cmd, barrier, invalidate);
     if (barrier == DkBarrier_Full) {
       CountEntry(c);

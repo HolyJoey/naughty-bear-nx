@@ -453,6 +453,15 @@ namespace {
 
 VKAPI_ATTR VkResult VKAPI_CALL QueuePresentKHR(VkQueue, const VkPresentInfoKHR* info) {
   std::lock_guard lock(g_device.queue_mutex);
+  {
+    // Every 300 pictures: how much of each the runtime spent waiting for the GPU
+    static uint64_t presents = 0, waited = 0;
+    if (++presents % 300 == 0) {
+      const uint64_t now = g_fence_wait_ns.load();
+      Log("the runtime waited %.1f ms a picture for the GPU (the last 300)", static_cast<double>(now - waited) / 300 / 1e6);
+      waited = now;
+    }
+  }
   for (uint32_t i = 0; i < info->swapchainCount; ++i) {
     auto* s = From<Swapchain>(info->pSwapchains[i]);
     if (const DkSwapchain swapchain = s->swapchain) {

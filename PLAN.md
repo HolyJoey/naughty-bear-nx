@@ -97,6 +97,13 @@ Same as the Buckshot and Fused 240 ports:
   at something in the level's first frames and the FIFO fills up behind it. With a file `trail` next to the NRO,
   dkvk makes the GPU finish every draw, dispatch and texture copy before the next and write its number; on the
   timeout the log names the step it stopped at and its shaders (dkvk/trail.cpp).
+- The trail (2026-12-16) ended in a texture load's compute dispatch, a shader without loops: the GPU was behind, not
+  stuck. A level frame has about 2000 barriers and 660 texture uploads (37 MB); each full barrier was an entry of the
+  FIFO, so a few frames filled its ring and the flush timed out while the GPU worked them off. Barriers that order
+  copies now send only the host's wait for idle (SetReference, which DkBarrier_Full sends too) and keep the entry;
+  full barriers stay before indirect draws. In the level a flush has at most 4 entries now (stand-in).
+- Episode Select runs at 16 to 21 fps on the Switch, the other menus at 30. dkvk logs every 10 s how long the runtime
+  waited for the GPU per picture, to tell the GPU's share from the CPU's.
 - The button icons in the menus' hints (A, B) lack their right half on the Switch; the rest of the picture is placed
   as on the PC (screenshot of the main menu, 2026-12-16). Not found yet.
 - Objects near the camera turning see-through in the forest: the plain PC build does the same, so it is the game's own

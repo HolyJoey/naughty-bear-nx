@@ -15,6 +15,8 @@
 
 namespace dkvk {
 
+std::atomic<uint64_t> g_fence_wait_ns{0};
+
 Device g_device;
 Options g_options;
 
@@ -294,7 +296,16 @@ VKAPI_ATTR VkResult VKAPI_CALL GetFenceStatus(VkDevice, VkFence fence) {
   return result == VK_TIMEOUT ? VK_NOT_READY : result;
 }
 
-VKAPI_ATTR VkResult VKAPI_CALL WaitForFences(VkDevice, uint32_t count, const VkFence* fences, VkBool32 all, uint64_t timeout) {
+VkResult WaitForFencesTimed(VkDevice, uint32_t count, const VkFence* fences, VkBool32 all, uint64_t timeout);
+
+VKAPI_ATTR VkResult VKAPI_CALL WaitForFences(VkDevice device, uint32_t count, const VkFence* fences, VkBool32 all, uint64_t timeout) {
+  const auto began = std::chrono::steady_clock::now();
+  const VkResult result = WaitForFencesTimed(device, count, fences, all, timeout);
+  g_fence_wait_ns += static_cast<uint64_t>((std::chrono::steady_clock::now() - began).count());
+  return result;
+}
+
+VkResult WaitForFencesTimed(VkDevice, uint32_t count, const VkFence* fences, VkBool32 all, uint64_t timeout) {
   const int64_t total = timeout > INT64_MAX ? -1 : static_cast<int64_t>(timeout);
   const auto start = std::chrono::steady_clock::now();
   const auto left = [&] {

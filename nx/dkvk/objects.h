@@ -292,6 +292,9 @@ void ForgetImage(Image* image);
 
 VkResult CreateMemory(uint32_t size, uint32_t flags, Memory& out);
 
+// How long the runtime waited for fences, all told (device.cpp): when that is much of a frame, the GPU is what's slow
+extern std::atomic<uint64_t> g_fence_wait_ns;
+
 // trail.cpp: finding the step the GPU stops at
 struct Pipeline;
 bool TrailOn();
