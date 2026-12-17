@@ -251,6 +251,30 @@ bool Rumble() {
     return !setting || (*setting)->GetText() == "true";
 }
 
+bool Setting(const char* name, bool fallback) {
+    if (!g_settings) return fallback;
+    auto setting = g_settings->Find(name);
+    return setting ? (*setting)->GetText() == "true" : fallback;
+}
+
+void SetSetting(const char* name, bool value) {
+    if (g_settings) (void)g_settings->SetText(name, value ? "true" : "false");
+}
+
+// The renderer's own work (nx/renderer/xdk-d3d.md), changed while the game runs. Half size needs the fast resolves.
+bool FastResolves() { return Setting("gpu.xenos.host_resolve_copy", true); }
+int Resolution() {  // 0 full, 1 half with FSR, 2 half
+    if (!Setting("gpu.xenos.half_size_scene", true) || !FastResolves()) return 0;
+    return Setting("gpu.xenos.half_size_fsr", true) ? 1 : 2;
+}
+void SetResolution(int value) {
+    SetSetting("gpu.xenos.half_size_scene", value != 0);
+    if (value != 0) {
+        SetSetting("gpu.xenos.half_size_fsr", value == 1);
+        SetSetting("gpu.xenos.host_resolve_copy", true);
+    }
+}
+
 class Menu final : public rex::ui::DialogBase {
 public:
     bool Draw(ImGuiIO&) override {
@@ -270,10 +294,11 @@ public:
             repeat_at_ = tick + std::chrono::milliseconds(250);
         }
 
-        static constexpr int kItems = 6;
+        static constexpr int kItems = 8;
         if (up) selected_ = (selected_ + kItems - 1) % kItems;
         if (down) selected_ = (selected_ + 1) % kItems;
         const bool change = pressed & (kPadB | kPadDPadLeft | kPadDPadRight);
+        const bool backwards = pressed & kPadDPadLeft;
         bool close = (pressed & (kPadA | kPadStart)) || ((now & kOpen) == kOpen && (pressed & kOpen));
         if (change) {
             switch (selected_) {
@@ -285,19 +310,25 @@ public:
                 if (g_settings) (void)g_settings->SetText("gpu.vsync", FpsLock() ? "false" : "true");
                 break;
             case 2:
-                if (g_settings) (void)g_settings->SetText("hid.vibration", Rumble() ? "false" : "true");
+                SetResolution((Resolution() + (backwards ? 2 : 1)) % 3);
                 break;
             case 3:
-                (void)g_port.nintendo_layout.Set(!g_port.nintendo_layout.Get());
+                SetSetting("gpu.xenos.host_resolve_copy", !FastResolves());
                 break;
             case 4:
-                (void)g_port.hide_live.Set(!g_port.hide_live.Get());
+                if (g_settings) (void)g_settings->SetText("hid.vibration", Rumble() ? "false" : "true");
                 break;
             case 5:
+                (void)g_port.nintendo_layout.Set(!g_port.nintendo_layout.Get());
+                break;
+            case 6:
+                (void)g_port.hide_live.Set(!g_port.hide_live.Get());
+                break;
+            case 7:
                 close = (pressed & kPadB) != 0;
                 break;
             }
-            changed_ |= selected_ != 5;
+            changed_ |= selected_ != 7;
         }
 
         LoadFonts();
@@ -332,9 +363,12 @@ public:
             ImU32 pill;
         };
         const ImU32 on = Rgba(92, 174, 60), off = Rgba(0, 0, 0, 64), text = Rgba(58, 127, 184);
+        static const char* const kResolutions[] = {"Full", "Half, FSR", "Half"};
         const Row rows[] = {
             {"FPS counter", g_port.show_fps.Get() ? "On" : "Off", g_port.show_fps.Get() ? on : off},
             {"30 fps lock", FpsLock() ? "On" : "Off", FpsLock() ? on : off},
+            {"3D resolution", kResolutions[Resolution()], Resolution() ? on : text},
+            {"Fast resolves", FastResolves() ? "On" : "Off", FastResolves() ? on : off},
             {"Rumble", Rumble() ? "On" : "Off", Rumble() ? on : off},
             {"Buttons", g_port.nintendo_layout.Get() ? "By letter" : "By place, like the 360", text},
             {"Xbox LIVE messages", g_port.hide_live.Get() ? "Hidden" : "Shown", g_port.hide_live.Get() ? on : off},
@@ -343,30 +377,32 @@ public:
         static const char* const kHelp[] = {
             "Shows the frame rate in the top corner.",
             "On: 30 frames a second, as on the 360. Off: as many as the Switch can make, up to 60.",
+            "Full: the 3D at 1280x720. Half: at 640x360, much faster, scaled up with AMD FSR 1 or plainly. The HUD stays sharp.",
+            "Copies the game's finished pictures straight on the GPU instead of through an imitation of the 360's memory. Half size 3D needs it.",
             "Turns the controller's rumble on or off.",
             "By place: the button where the 360 had A does A. By letter: the button marked A does A.",
             "Hides \"Not connected to Xbox LIVE\" and skips the sign-in prompt: the port has no Xbox LIVE. The texts change after a restart.",
             "Closes this menu.",
         };
-        for (int i = 0; i < 6; i++) {
-            const float y = 212 + i * 52;
+        for (int i = 0; i < 8; i++) {
+            const float y = 196 + i * 41;
             const bool sel = i == selected_;
-            if (sel) c.Rect(314, y, 652, 50, 16, Rgba(0, 0, 0, 36));
+            if (sel) c.Rect(314, y, 652, 40, 14, Rgba(0, 0, 0, 36));
             float x = 334;
             if (sel) {
-                c.Star(348, y + 24, 26, 0, Rgba(255, 224, 102));
-                x += 30;
+                c.Star(348, y + 19, 22, 0, Rgba(255, 224, 102));
+                x += 28;
             }
-            const float name_h = c.Measure(g_text_font, 27, rows[i].name).y;
-            c.Text(g_text_font, 27, x, y + (50 - name_h) / 2, sel ? Rgba(255, 224, 102) : Rgba(255, 255, 255), rows[i].name, 0, true);
+            const float name_h = c.Measure(g_text_font, 25, rows[i].name).y;
+            c.Text(g_text_font, 25, x, y + (40 - name_h) / 2, sel ? Rgba(255, 224, 102) : Rgba(255, 255, 255), rows[i].name, 0, true);
             if (rows[i].value) {
-                const ImVec2 m = c.Measure(g_text_font, 21, rows[i].value);
-                const float w = m.x + 32;
-                c.Rect(948 - w, y + 9, w, 33, 16.5f, rows[i].pill);
-                c.Text(g_text_font, 21, 948 - w + 16, y + 9 + (33 - m.y) / 2, Rgba(255, 255, 255), rows[i].value);
+                const ImVec2 m = c.Measure(g_text_font, 20, rows[i].value);
+                const float w = m.x + 30;
+                c.Rect(948 - w, y + 5, w, 30, 15, rows[i].pill);
+                c.Text(g_text_font, 20, 948 - w + 15, y + 5 + (30 - m.y) / 2, Rgba(255, 255, 255), rows[i].value);
             }
         }
-        c.Text(g_text_font, 20, 334, 530, Rgba(255, 233, 227), kHelp[selected_], 612);
+        c.Text(g_text_font, 19, 334, 534, Rgba(255, 233, 227), kHelp[selected_], 612);
 
         // What the buttons do, as the game's prompts
         const float hint = 660; // the middle of the line

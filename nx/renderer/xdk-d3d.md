@@ -123,6 +123,14 @@ images of half width and height, and their resolves scale back up into the kept 
   as 32-bit floats into a buffer, copied into an R32F image kept for the destination, which 24_8 depth textures load
   from. Memory isn't written for half-size resolves.
 - On the PC's GPU the level picture matches the full-size one apart from softness and a jagged bright rim on the
-  bear's fur edge. Not tried on a Switch yet. Next: FSR in place of the bilinear upscale.
+  bear's fur edge. Not tried on a Switch yet.
+- FSR 1 (`gpu.xenos.half_size_fsr`, on): resolves from half-size color targets are upscaled by EASU and sharpened by
+  RCAS (`shaders/fsr_easu.cs.glsl`, `shaders/fsr_rcas.cs.glsl`, written after AMD's MIT-licensed FSR 1), two compute
+  passes through a scratch buffer copied into the kept image, instead of a bilinear blit. Much closer to the full-size
+  picture; edges are a little over-sharpened. Over the stand-in a level frame has 25 compute dispatches (71 before
+  any of this).
+- The port menu changes these while the game runs ("3D resolution": Full / Half, FSR / Half; "Fast resolves":
+  `host_resolve_copy`, which half size needs). So the runtime always makes the pipelines and gives color targets
+  transfer usage, whatever the settings at start.
 - Debugging: `REX_TRACE_HALF=<draw>` logs target changes, transfers and resolves for 4000 draws from that one;
   `REX_LOG_HALF=1` counts draws per target combination; `REX_NO_HOST_DEPTH=1` turns the depth copy off.
