@@ -129,6 +129,9 @@ images of half width and height, and their resolves scale back up into the kept 
   passes through a scratch buffer copied into the kept image, instead of a bilinear blit. Much closer to the full-size
   picture; edges are a little over-sharpened. Over the stand-in a level frame has 25 compute dispatches (71 before
   any of this).
+- First Switch test (2026-12-17, after the blit fix): Full and Half barely differ in fps, so the level isn't held back
+  by the number of pixels drawn; look at the per-draw cost (about 1700 draws) and the CPU next. FSR's sharpening makes
+  the picture look worse on the Switch's screen. Nothing changed yet.
 - The port menu changes these while the game runs ("3D resolution", kept apart for handheld and docked and applied
   when the Switch changes mode: Full / Half, FSR / Half; "FSR sharpness": Off / Low / Normal / High; "Fast resolves":
   `host_resolve_copy`, which half size needs). So the runtime always makes the pipelines and gives color targets
