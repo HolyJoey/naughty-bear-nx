@@ -99,3 +99,30 @@ reads its memory any other way, or a CPU write there, sends it back to the old w
 the color resolves skip memory; the depth resolves (24_8) and resolves spanning two render targets still go the old
 way. Over the stand-in a level frame has 55 compute dispatches instead of 71, and 14 more render pass starts and 41
 more barriers (the blits). The picture on the PC's GPU matches.
+
+## Step 2, second part: half-size 3D (2026-12-17)
+
+`gpu.xenos.half_size_scene` (on for the Switch, needs `host_resolve_copy`): the scene's render targets are host
+images of half width and height, and their resolves scale back up into the kept images. The HUD stays 1280x720.
+
+- The game side (`nx/src/hooks.cpp`) marks the scene: SetRenderTarget and SetDepthStencilSurface set bit 12 of the
+  RB_COLOR_INFO / RB_DEPTH_INFO word the surface keeps at +28 (unused by the GPU; Direct3D copies the word into the
+  registers, so the mark reaches the runtime in order with the draws). Marked: 1280-wide 1x color surfaces except
+  the back buffer (render target 0 at the last resolve before a swap), and 1280-wide 1x depth surfaces.
+- The runtime: a draw is half size when a color target it uses is marked, or, with depth alone, when the depth is
+  marked; only for targets at least 1280 wide (the game reuses its depth surface for its 320x184 passes) and only
+  until the first draw into an unmarked full-width color target in the frame (the composite into the back buffer):
+  the HUD after it has stencil masks in the scene's depth and stays full size. The render target key has a half_size
+  bit; images, framebuffers, the viewport, the scissor and resolve clears are halved.
+- The game draws stencil masks over the scene's depth as 640x360 with 4x MSAA, one sample to each 1280x720 pixel.
+  For the half-size target that is one pixel to each pixel, so these draws go into it at 1x with the viewport as it
+  is.
+- Color moving between a half and a full size target at the same EDRAM place (the back buffer after the scene) is a
+  scaling blit; other transfers with half-size targets are dropped (the transfer shaders work at full scale).
+- Depth resolves from a half-size target: a compute shader (`shaders/host_resolve_depth.cs.glsl`) writes the depth
+  as 32-bit floats into a buffer, copied into an R32F image kept for the destination, which 24_8 depth textures load
+  from. Memory isn't written for half-size resolves.
+- On the PC's GPU the level picture matches the full-size one apart from softness and a jagged bright rim on the
+  bear's fur edge. Not tried on a Switch yet. Next: FSR in place of the bilinear upscale.
+- Debugging: `REX_TRACE_HALF=<draw>` logs target changes, transfers and resolves for 4000 draws from that one;
+  `REX_LOG_HALF=1` counts draws per target combination; `REX_NO_HOST_DEPTH=1` turns the depth copy off.

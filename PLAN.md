@@ -200,6 +200,10 @@ The plan this started from:
 - Steps: (1) find the XDK Direct3D functions in Default.xex and the device structure they keep their state in; (2)
   a draw path on the PC (real GPU) that matches the current renderer's picture; (3) render targets, resolves and
   textures without EDRAM; (4) half-size 3D and FSR; (5) the Switch.
+- Status (2026-12-17): steps 1 and 3 done in the runtime rather than with a new draw path, which turned out to be
+  enough for half size: resolves skip EDRAM (`gpu.xenos.host_resolve_copy`) and the scene draws at half size
+  (`gpu.xenos.half_size_scene`), both on for the Switch and matching on the PC; see `nx/renderer/xdk-d3d.md`. Next:
+  measure on the Switch, then FSR.
 - Step 1 so far: Direct3D_CreateDevice is sub_82F26FA0 (called by sub_82B91250 with 1280x720); the library is around
   0x82F20000-0x82F50000. Functions writing PM4 draw headers (DRAW_INDX_2): sub_82F22F78, sub_82F230D0, sub_82F2FD48,
   sub_82F398F0, sub_82F3CF28; indirect buffers: sub_82F2E9B0, sub_82F36830, sub_82F3B498.
