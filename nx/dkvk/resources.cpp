@@ -353,6 +353,14 @@ VkResult InitImage(Image& image) {
   if (image.usage & VK_IMAGE_USAGE_STORAGE_BIT) {
     maker.flags |= DkImageFlags_UsageLoadStore;
   }
+  // vkCmdBlitImage runs on the 2D engine, which deko3d allows only for images made for it; the flag changes nothing
+  // else, so every 2D image whose format can have it does. In deko3d's format table that is all but the 3-channel
+  // 32-bit formats (our libdeko3d has no dkImageFormatGetFlags to ask).
+  const bool can_2d = maker.format < DkImageFormat_RGB32_Float || maker.format > DkImageFormat_RGB32_Sint;
+  if (image.type != VK_IMAGE_TYPE_3D && can_2d &&
+      image.usage & (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)) {
+    maker.flags |= DkImageFlags_Usage2DEngine;
+  }
   dkImageLayoutInitialize(&image.layout, &maker);
   return dkImageLayoutGetSize(&image.layout) ? VK_SUCCESS : VK_ERROR_FORMAT_NOT_SUPPORTED;
 }

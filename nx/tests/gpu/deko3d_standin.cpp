@@ -75,7 +75,7 @@ namespace {
 std::mutex g_mutex;
 std::map<uint64_t, uint32_t> g_blocks;  // address, size
 std::map<std::string, uint64_t> g_calls;
-std::atomic<uint64_t> g_draws, g_dispatches, g_presents, g_copies, g_copied, g_barriers, g_passes;
+std::atomic<uint64_t> g_draws, g_dispatches, g_presents, g_copies, g_copied, g_barriers, g_passes, g_blits;
 std::atomic<uint64_t> g_pushes{0}, g_pushed{0};  // data written by the 3D engine (dkCmdBufPushData)
 
 __attribute__((format(printf, 1, 2))) void Bad(const char* format, ...) {
@@ -208,9 +208,9 @@ struct Summary {
         std::this_thread::sleep_for(std::chrono::seconds(10));
         const uint64_t frames = g_presents, n = std::max<uint64_t>(frames - last, 1);
         const auto each = [n](std::atomic<uint64_t>& count) { return (unsigned long long)(count.exchange(0) / n); };
-        fprintf(stderr, "deko3d stand-in: %llu pictures, %.1f/s; each %llu draws, %llu dispatches, %llu targets, %llu barriers, %llu copies of %llu KB, %llu pushes of %llu KB\n",
+        fprintf(stderr, "deko3d stand-in: %llu pictures, %.1f/s; each %llu draws, %llu dispatches, %llu targets, %llu barriers, %llu copies of %llu KB, %llu blits, %llu pushes of %llu KB\n",
                 (unsigned long long)frames, double(frames - last) / 10, each(g_draws), each(g_dispatches), each(g_passes), each(g_barriers),
-                each(g_copies), each(g_copied) >> 10, each(g_pushes), each(g_pushed) >> 10);
+                each(g_copies), each(g_copied) >> 10, each(g_blits), each(g_pushes), each(g_pushed) >> 10);
         last = frames;
       }
     }).detach();
@@ -553,8 +553,12 @@ void dkCmdBufCopyImage(DkCmdBuf c, DkImageView const* sv, DkImageRect const* sr,
 }
 void dkCmdBufBlitImage(DkCmdBuf c, DkImageView const* sv, DkImageRect const* sr, DkImageView const* dv, DkImageRect const* dr, uint32_t, uint32_t) {
   Take(c, 40);
+  ++g_blits;
   CheckRect(sv, sr, "blit image from");
   CheckRect(dv, dr, "blit image to");
+  // deko3d raises BadFlags for images not made for the 2D engine
+  if (!(sv->pImage->layout.flags & DkImageFlags_Usage2DEngine)) Bad("blit image from an image without DkImageFlags_Usage2DEngine");
+  if (!(dv->pImage->layout.flags & DkImageFlags_Usage2DEngine)) Bad("blit image to an image without DkImageFlags_Usage2DEngine");
 }
 void dkCmdBufReportValue(DkCmdBuf c, uint32_t value, DkGpuAddr a) {
   Take(c, 7);
@@ -643,6 +647,9 @@ void dkShaderInitialize(DkShader* s, DkShaderMaker const* m) {
   s->stage = kStages[std::min(type, 5u)];
 }
 
+// deko3d's format table: everything but the 3-channel 32-bit formats can be used with the 2D engine
+bool Can2DEngine(uint32_t format) { return format && (format < DkImageFormat_RGB32_Float || format > DkImageFormat_RGB32_Sint); }
+
 void dkImageLayoutInitialize(DkImageLayout* l, DkImageLayoutMaker const* m) {
   const Traits t = TraitsOf(m->format);
   *l = {m->type, m->format, m->flags, 1u << m->msMode, std::max(m->dimensions[0], 1u), std::max(m->dimensions[1], 1u), std::max(m->dimensions[2], 1u),
@@ -653,6 +660,8 @@ void dkImageLayoutInitialize(DkImageLayout* l, DkImageLayoutMaker const* m) {
   }
   if ((m->type == DkImageType_2DMS || m->type == DkImageType_2DMSArray) != (m->msMode != DkMsMode_1x)) Bad("image type %d with %u samples", m->type, 1u << m->msMode);
   if (m->flags & DkImageFlags_UsageRender && !t.render) Bad("format %d can't be drawn to", m->format);
+  if (m->flags & DkImageFlags_Usage2DEngine && (m->type == DkImageType_3D || !Can2DEngine(m->format)))
+    Bad("image of type %d, format %d, can't be used with the 2D engine", m->type, m->format);
   if (!m->mipLevels || m->mipLevels > 15) Bad("image with %u mips", m->mipLevels);
   if (m->type == DkImageType_Buffer) {
     l->size = uint64_t(l->w) * t.bytes;
