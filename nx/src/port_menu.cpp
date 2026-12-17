@@ -15,6 +15,7 @@
 #include <array>
 #include <atomic>
 #include <algorithm>
+#include <cstdlib>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -38,6 +39,8 @@ public:
     PortSettings() : SettingOwner("port") {}
     REX_SETTING(bool, show_fps, false, "Show the FPS counter in the top corner");
     REX_SETTING(bool, hide_live, true, "Hide the game's \"Not connected to Xbox LIVE\" texts (from the next start) and answer its prompt to sign in to Xbox LIVE");
+    REX_SETTING(i32, resolution_handheld, 1, "3D resolution in handheld mode: 0 full, 1 half with FSR, 2 half", rex::Range{0, 2});
+    REX_SETTING(i32, resolution_docked, 1, "3D resolution when docked: 0 full, 1 half with FSR, 2 half", rex::Range{0, 2});
     REX_SETTING(bool, nintendo_layout, false,
                 "A and B by their letters. Off: by their places, the bottom button being the 360's A");
 };
@@ -263,16 +266,40 @@ void SetSetting(const char* name, bool value) {
 
 // The renderer's own work (nx/renderer/xdk-d3d.md), changed while the game runs. Half size needs the fast resolves.
 bool FastResolves() { return Setting("gpu.xenos.host_resolve_copy", true); }
-int Resolution() {  // 0 full, 1 half with FSR, 2 half
-    if (!Setting("gpu.xenos.half_size_scene", true) || !FastResolves()) return 0;
-    return Setting("gpu.xenos.half_size_fsr", true) ? 1 : 2;
+
+bool Docked() {
+#ifdef __SWITCH__
+    return appletGetOperationMode() == AppletOperationMode_Console;
+#else
+    return false;
+#endif
 }
-void SetResolution(int value) {
+
+// The 3D resolution chosen for the mode the Switch is in: 0 full, 1 half with FSR, 2 half
+int ChosenResolution() {
+    return std::clamp(Docked() ? g_port.resolution_docked.Get() : g_port.resolution_handheld.Get(), 0, 2);
+}
+
+// Gives the renderer the resolution chosen for the current mode
+void ApplyResolution() {
+    const int value = ChosenResolution();
     SetSetting("gpu.xenos.half_size_scene", value != 0);
-    if (value != 0) {
-        SetSetting("gpu.xenos.half_size_fsr", value == 1);
-        SetSetting("gpu.xenos.host_resolve_copy", true);
-    }
+    SetSetting("gpu.xenos.half_size_fsr", value == 1);
+}
+
+void ChooseResolution(int value) {
+    (void)(Docked() ? g_port.resolution_docked : g_port.resolution_handheld).Set(value);
+    if (value != 0) SetSetting("gpu.xenos.host_resolve_copy", true);
+    ApplyResolution();
+}
+
+// What the renderer does: full without the fast resolves
+int Resolution() { return FastResolves() ? ChosenResolution() : 0; }
+
+int Sharpness() {
+    if (!g_settings) return 2;
+    auto setting = g_settings->Find("gpu.xenos.half_size_fsr_sharpness");
+    return setting ? std::clamp(std::atoi((*setting)->GetText().c_str()), 0, 3) : 2;
 }
 
 class Menu final : public rex::ui::DialogBase {
@@ -294,7 +321,7 @@ public:
             repeat_at_ = tick + std::chrono::milliseconds(250);
         }
 
-        static constexpr int kItems = 8;
+        static constexpr int kItems = 9;
         if (up) selected_ = (selected_ + kItems - 1) % kItems;
         if (down) selected_ = (selected_ + 1) % kItems;
         const bool change = pressed & (kPadB | kPadDPadLeft | kPadDPadRight);
@@ -310,25 +337,30 @@ public:
                 if (g_settings) (void)g_settings->SetText("gpu.vsync", FpsLock() ? "false" : "true");
                 break;
             case 2:
-                SetResolution((Resolution() + (backwards ? 2 : 1)) % 3);
+                ChooseResolution((Resolution() + (backwards ? 2 : 1)) % 3);
                 break;
             case 3:
-                SetSetting("gpu.xenos.host_resolve_copy", !FastResolves());
+                if (g_settings)
+                    (void)g_settings->SetText("gpu.xenos.half_size_fsr_sharpness",
+                                              std::to_string((Sharpness() + (backwards ? 3 : 1)) % 4));
                 break;
             case 4:
-                if (g_settings) (void)g_settings->SetText("hid.vibration", Rumble() ? "false" : "true");
+                SetSetting("gpu.xenos.host_resolve_copy", !FastResolves());
                 break;
             case 5:
-                (void)g_port.nintendo_layout.Set(!g_port.nintendo_layout.Get());
+                if (g_settings) (void)g_settings->SetText("hid.vibration", Rumble() ? "false" : "true");
                 break;
             case 6:
-                (void)g_port.hide_live.Set(!g_port.hide_live.Get());
+                (void)g_port.nintendo_layout.Set(!g_port.nintendo_layout.Get());
                 break;
             case 7:
+                (void)g_port.hide_live.Set(!g_port.hide_live.Get());
+                break;
+            case 8:
                 close = (pressed & kPadB) != 0;
                 break;
             }
-            changed_ |= selected_ != 7;
+            changed_ |= selected_ != 8;
         }
 
         LoadFonts();
@@ -364,10 +396,12 @@ public:
         };
         const ImU32 on = Rgba(92, 174, 60), off = Rgba(0, 0, 0, 64), text = Rgba(58, 127, 184);
         static const char* const kResolutions[] = {"Full", "Half, FSR", "Half"};
+        static const char* const kSharpness[] = {"Off", "Low", "Normal", "High"};
         const Row rows[] = {
             {"FPS counter", g_port.show_fps.Get() ? "On" : "Off", g_port.show_fps.Get() ? on : off},
-            {"30 fps lock", FpsLock() ? "On" : "Off", FpsLock() ? on : off},
-            {"3D resolution", kResolutions[Resolution()], Resolution() ? on : text},
+            {"Frame rate", FpsLock() ? "30, as on the 360" : "Up to 60", text},
+            {Docked() ? "3D resolution, docked" : "3D resolution, handheld", kResolutions[Resolution()], Resolution() ? on : text},
+            {"FSR sharpness", kSharpness[Sharpness()], Resolution() == 1 ? text : off},
             {"Fast resolves", FastResolves() ? "On" : "Off", FastResolves() ? on : off},
             {"Rumble", Rumble() ? "On" : "Off", Rumble() ? on : off},
             {"Buttons", g_port.nintendo_layout.Get() ? "By letter" : "By place, like the 360", text},
@@ -376,30 +410,31 @@ public:
         };
         static const char* const kHelp[] = {
             "Shows the frame rate in the top corner.",
-            "On: 30 frames a second, as on the 360. Off: as many as the Switch can make, up to 60.",
-            "Full: the 3D at 1280x720. Half: at 640x360, much faster, scaled up with AMD FSR 1 or plainly. The HUD stays sharp.",
+            "30: as on the 360. Up to 60: as many as the Switch can make, up to 60 a second.",
+            "Full: the 3D at 1280x720. Half: at 640x360, much faster, scaled up with AMD FSR 1 or plainly. The HUD stays sharp. Handheld and docked are set apart.",
+            "How much FSR sharpens the half size 3D after scaling it up.",
             "Copies the game's finished pictures straight on the GPU instead of through an imitation of the 360's memory. Half size 3D needs it.",
             "Turns the controller's rumble on or off.",
             "By place: the button where the 360 had A does A. By letter: the button marked A does A.",
             "Hides \"Not connected to Xbox LIVE\" and skips the sign-in prompt: the port has no Xbox LIVE. The texts change after a restart.",
             "Closes this menu.",
         };
-        for (int i = 0; i < 8; i++) {
-            const float y = 196 + i * 41;
+        for (int i = 0; i < 9; i++) {
+            const float y = 194 + i * 37;
             const bool sel = i == selected_;
-            if (sel) c.Rect(314, y, 652, 40, 14, Rgba(0, 0, 0, 36));
+            if (sel) c.Rect(314, y, 652, 36, 13, Rgba(0, 0, 0, 36));
             float x = 334;
             if (sel) {
-                c.Star(348, y + 19, 22, 0, Rgba(255, 224, 102));
-                x += 28;
+                c.Star(348, y + 17, 20, 0, Rgba(255, 224, 102));
+                x += 26;
             }
-            const float name_h = c.Measure(g_text_font, 25, rows[i].name).y;
-            c.Text(g_text_font, 25, x, y + (40 - name_h) / 2, sel ? Rgba(255, 224, 102) : Rgba(255, 255, 255), rows[i].name, 0, true);
+            const float name_h = c.Measure(g_text_font, 24, rows[i].name).y;
+            c.Text(g_text_font, 24, x, y + (36 - name_h) / 2, sel ? Rgba(255, 224, 102) : Rgba(255, 255, 255), rows[i].name, 0, true);
             if (rows[i].value) {
-                const ImVec2 m = c.Measure(g_text_font, 20, rows[i].value);
-                const float w = m.x + 30;
-                c.Rect(948 - w, y + 5, w, 30, 15, rows[i].pill);
-                c.Text(g_text_font, 20, 948 - w + 15, y + 5 + (30 - m.y) / 2, Rgba(255, 255, 255), rows[i].value);
+                const ImVec2 m = c.Measure(g_text_font, 19, rows[i].value);
+                const float w = m.x + 28;
+                c.Rect(948 - w, y + 4, w, 28, 14, rows[i].pill);
+                c.Text(g_text_font, 19, 948 - w + 14, y + 4 + (28 - m.y) / 2, Rgba(255, 255, 255), rows[i].value);
             }
         }
         c.Text(g_text_font, 19, 334, 534, Rgba(255, 233, 227), kHelp[selected_], 612);
@@ -482,10 +517,22 @@ void Install(rex::ui::IUISystem& ui) {
         return;
     }
     if (g_port.show_fps.Get()) ShowFps(true);
+    ApplyResolution();
 }
 
 bool OnButtons(uint16_t buttons) {
     g_buttons = buttons;
+    // Docking or undocking switches to the resolution chosen for that mode
+    static int polls = 0;
+    static bool docked = Docked();
+    if (++polls >= 30) {
+        polls = 0;
+        if (Docked() != docked) {
+            docked = !docked;
+            REXLOG_INFO("Port menu: {}, 3D resolution {}", docked ? "docked" : "handheld", ChosenResolution());
+            ApplyResolution();
+        }
+    }
     const uint16_t pressed = buttons & ~std::exchange(g_previous, buttons);
     if (!g_open && (buttons & kOpen) == kOpen && (pressed & kOpen) && g_ui) {
         g_open = true;

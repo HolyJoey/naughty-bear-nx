@@ -2279,7 +2279,7 @@ index 23552ca6..9a88d080 100644
      VkBuffer src_buffer;
      VkImage dst_image;
 diff --git a/src/gpu/xenos/vulkan/render_target_cache.cpp b/src/gpu/xenos/vulkan/render_target_cache.cpp
-index fd3eb32c..58a7060f 100644
+index fd3eb32c..a2201ef2 100644
 --- a/src/gpu/xenos/vulkan/render_target_cache.cpp
 +++ b/src/gpu/xenos/vulkan/render_target_cache.cpp
 @@ -47,6 +47,9 @@ namespace rex::gpu::vulkan {
@@ -2756,7 +2756,7 @@ index fd3eb32c..58a7060f 100644
      }
    }
  }
-@@ -5528,6 +5817,337 @@ VkPipeline VulkanRenderTargetCache::GetDirectResolvePipeline(DirectResolvePipeli
+@@ -5528,6 +5817,340 @@ VkPipeline VulkanRenderTargetCache::GetDirectResolvePipeline(DirectResolvePipeli
    return pipeline;
  }
  
@@ -2969,7 +2969,10 @@ index fd3eb32c..58a7060f 100644
 +    u32 width, height;
 +    float sharpness;
 +    u32 swap_red_blue;
-+  } rcas = {width, height, 0.87f /* 2^-0.2, FSR's usual */, swap_red_blue ? 1u : 0u};
++  } rcas = {width, height, 0.0f, swap_red_blue ? 1u : 0u};
++  // 2^-stops: none, 2 stops, 0.2 (FSR's usual), 0
++  static constexpr float kSharpness[] = {0.0f, 0.25f, 0.87f, 1.0f};
++  rcas.sharpness = kSharpness[std::clamp(command_processor_.GetXenosSettings().half_size_fsr_sharpness.Get(), 0, 3)];
 +  command_buffer.CmdVkPushConstants(fsr_rcas_pipeline_layout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(rcas),
 +                                    &rcas);
 +  command_processor_.SubmitBarriers(true);
@@ -3094,7 +3097,7 @@ index fd3eb32c..58a7060f 100644
  bool VulkanRenderTargetCache::TryDirectResolve(const draw_state::ResolveRequest& resolve_info,
                                                 draw_state::ResolveCopyShaderIndex copy_shader,
                                                 bool draw_resolution_scaled) {
-@@ -5587,6 +6207,23 @@ bool VulkanRenderTargetCache::DumpRenderTargets(u32 dump_base, u32 dump_row_leng
+@@ -5587,6 +6210,23 @@ bool VulkanRenderTargetCache::DumpRenderTargets(u32 dump_base, u32 dump_row_leng
    for (const ResolveCopyDumpRectangle& rectangle : dump_rectangles_) {
      static_cast<VulkanRenderTarget*>(rectangle.render_target)->SetTemporarySortIndex(UINT32_MAX);
    }
@@ -3631,7 +3634,7 @@ index 0a70a47c..8acdf1ea 100644
      std::lock_guard lock(frame_mutex_);
      ++swap_count_;
 diff --git a/src/gpu/xenos/xenos_settings.h b/src/gpu/xenos/xenos_settings.h
-index 6296a1ac..68a5da52 100644
+index 6296a1ac..9ccbb723 100644
 --- a/src/gpu/xenos/xenos_settings.h
 +++ b/src/gpu/xenos/xenos_settings.h
 @@ -12,6 +12,7 @@
@@ -3642,7 +3645,7 @@ index 6296a1ac..68a5da52 100644
  #include <rex/setting.h>
  #include <rex/types.h>
  
-@@ -97,6 +98,30 @@ class XenosSettings : public SettingOwner {
+@@ -97,6 +98,31 @@ class XenosSettings : public SettingOwner {
    REX_SETTING(bool, depth_float24_round, false, "Round float24 depth values");
    REX_SETTING(bool, depth_float24_convert_in_pixel_shader, false,
                "Convert float24 depth in pixel shader");
@@ -3670,6 +3673,7 @@ index 6296a1ac..68a5da52 100644
 +              "half width and height; their resolves scale back up. Needs xenos.host_resolve_copy");
 +  REX_SETTING(bool, half_size_fsr, true,
 +              "Scale half size resolves up with FSR 1 (EASU and RCAS) instead of bilinear filtering");
++  REX_SETTING(i32, half_size_fsr_sharpness, 2, "FSR's sharpening: 0 none, 1 low, 2 normal, 3 high", Range{0, 3});
    REX_SETTING(bool, depth_transfer_not_equal_test, true,
                "Use the not equal test for depth transfer");
    REX_SETTING(bool, gamma_render_target_as_unorm16, true,

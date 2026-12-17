@@ -59,9 +59,9 @@ Buttons work by their place on the controller, so the Switch's **B** is the Xbox
 
 The game still shows the Xbox buttons on screen.
 
-Press **−** to open the port's menu: a frame rate counter, a 30 fps lock (on at first; off, the game runs
-as fast as the Switch allows, up to 60), the 3D resolution (full 1280x720, or half size scaled up with AMD FSR 1,
-which is the default and much faster; the HUD stays sharp), fast resolves, rumble on or off, buttons by letter (A is A)
+Press **−** to open the port's menu: a frame rate counter, the frame rate (30 as on the 360 at first, or up to 60),
+the 3D resolution, set apart for handheld and docked (full 1280x720, or half size scaled up with AMD FSR 1, which is
+the default and much faster; the HUD stays sharp), FSR's sharpness, fast resolves, rumble on or off, buttons by letter (A is A)
 instead of by place, and the Xbox LIVE messages. These are hidden at first: the port has no Xbox LIVE, so "Not connected
 to Xbox LIVE" and the prompt to sign in before each episode are left out. The settings are saved in `naughtybear.toml`
 next to the game.
