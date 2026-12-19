@@ -1741,7 +1741,7 @@ if(REXGLUE_PLATFORM_SWITCH)
             if(NOT Python3_EXECUTABLE)
                 message(STATUS "RENUT_TOML_CHECK: no Python 3 found, the tomls are not checked")
             else()
-                foreach(_renut_toml katamari_switch_defaults.toml katamari_switch.toml)
+                foreach(_renut_toml naughtybear_switch_defaults.toml naughtybear_switch.toml)
                     execute_process(
                         COMMAND "${Python3_EXECUTABLE}" -c "import sys, tomllib; tomllib.load(open(sys.argv[1], 'rb'))"
                                 "${CMAKE_CURRENT_SOURCE_DIR}/${_renut_toml}"
@@ -1758,15 +1758,15 @@ if(REXGLUE_PLATFORM_SWITCH)
                 endforeach()
             endif()
         endif()
-        file(READ "${CMAKE_CURRENT_SOURCE_DIR}/katamari_switch_defaults.toml" KATAMARI_BUILTIN_TEXT)
-        file(READ "${CMAKE_CURRENT_SOURCE_DIR}/katamari_switch.toml" KATAMARI_PLAYER_TEXT)
+        file(READ "${CMAKE_CURRENT_SOURCE_DIR}/naughtybear_switch_defaults.toml" KATAMARI_BUILTIN_TEXT)
+        file(READ "${CMAKE_CURRENT_SOURCE_DIR}/naughtybear_switch.toml" KATAMARI_PLAYER_TEXT)
         configure_file("${CMAKE_CURRENT_SOURCE_DIR}/src/katamari_builtin_config.h.in"
                        "${CMAKE_CURRENT_BINARY_DIR}/builtin_config/katamari_builtin_config.h" @ONLY)
         target_include_directories(renut PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/builtin_config")
         target_compile_definitions(renut PRIVATE KATAMARI_BUILTIN_CONFIG=1)
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-                     "${CMAKE_CURRENT_SOURCE_DIR}/katamari_switch_defaults.toml"
-                     "${CMAKE_CURRENT_SOURCE_DIR}/katamari_switch.toml")
+                     "${CMAKE_CURRENT_SOURCE_DIR}/naughtybear_switch_defaults.toml"
+                     "${CMAKE_CURRENT_SOURCE_DIR}/naughtybear_switch.toml")
     endif()
     set(RENUT_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../tools/switch/icon/katamari_icon.jpg")
     set(RENUT_ICON_ARG)
