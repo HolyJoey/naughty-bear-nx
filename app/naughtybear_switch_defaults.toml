@@ -10,7 +10,7 @@ readback_memexport_fast = false
 disable_msaa = false
 # 2026-11-24 (the user: "Make sure 4xmsaa is on by default"): the game's own 4x MSAA; the base's msaa_level is 1
 # (port 118). The player's katamari.toml (app/katamari_switch.toml) writes 4 too and overrides this.
-msaa_level = 4
+msaa_level = 1  # naughty-bear-nx: the base's default; SMAA smooths the 3D picture instead
 banjo_shader_misses = ""
 log_level = "off"
 log_file_writer = false
@@ -185,9 +185,12 @@ banjo_renut_smaa = true
 # The user (2026-12-18): SMAA, FXAA and the upscale hooked to Katamari's frame (an emulator draw log): the copy of the
 # depth-of-field composite back into the scene's target before the HUD, counted only after that composite (the copy shader
 # is also every frame's final copy, the 2D menus' too), and the final copy drawn at the display's resolution.
-banjo_renut_smaa_after_ps = "1A1FE07D0DD2A67A"
-banjo_renut_composite_after_ps = "1A1FE07D0DD2A67A:464A90A8C7EB2388"
-banjo_renut_ui_follow_ps = "1A1FE07D0DD2A67A"
+# naughty-bear-nx (2026-12-19, the draw log of the first level): the bloom and depth-of-field composite, the last
+# full-screen draw before the HUD (it reads the bloom, the depth and the scene). SMAA on every gameplay frame, none in
+# the menus. No copy follows the HUD (a resolve only), so neither of the next two is needed.
+banjo_renut_smaa_after_ps = "B656D5642CA0A427"
+banjo_renut_composite_after_ps = ""
+banjo_renut_ui_follow_ps = ""
 banjo_renut_fur_shells_percent = 75
 banjo_renut_portrait_fur_shells_percent = 50
 banjo_renut_portrait_msaa_samples = 2

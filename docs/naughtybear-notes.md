@@ -64,3 +64,16 @@ of the scripts this port uses. The SDK configures with the linux-amd64 preset an
   vertex shaders read BLENDINDICES1, which had no input location: `RENUT_VERTEX_INPUT_BLENDINDICES1` (shader_common.h,
   location 29, on here).
 - Result: logos, title, menus and the first level drawn on the PC, 30 fps, no draws skipped, no errors in 5 minutes.
+
+## Switch settings and the DKSH cache (2026-12-19)
+
+- The final composite: `B656D5642CA0A427` (draw log, `--banjo_renut_diag_draw_log_s=230` in the first level): the
+  bloom and depth-of-field composite, the last full-screen draw before the HUD. `banjo_renut_smaa_after_ps` names it;
+  the PC run with it had SMAA on every gameplay frame (300 in 10 s), none in the menus, 30 fps as before.
+  `banjo_renut_composite_after_ps` and `banjo_renut_ui_follow_ps` empty (no copy after the HUD, a resolve only).
+- MSAA 1x (the base's default) with SMAA, in both tomls; 2 or 4 in `naughtybear.toml` to try.
+- The DKSH cache: `tools/deko3d_variant_cache.py --list app/out/pc/pipeline_list.bin`, then `--generic --merge` that:
+  1581 variants, 13 MB, 0 failed. Its file goes next to the NRO as `deko3d_shaders.bin` (compiled from the game's
+  shaders: never committed). Remake it after a new shader package.
+- The deko3d host tools on Linux: SPIRV-Cross from the main project's `work/SPIRV-Cross`, uam from
+  `app/thirdparty/uam`, both with clang into `out/deko3d_tools`; then `tools/linux/switch_shaders.sh`.
