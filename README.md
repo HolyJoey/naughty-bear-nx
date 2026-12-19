@@ -1,124 +1,160 @@
-# Naughty Bear NX
+<h1 align=center>renut_nx_ultimate_base</h1>
 
-Naughty Bear: Gold Edition (Xbox 360) running natively on the Nintendo Switch, as homebrew. The game's own code is
-recompiled ahead of time into ARM64 code for the Switch, and its graphics are drawn with **deko3d**, the Switch's
-homebrew graphics API. It is not an emulator.
+<p align=center>The Renut renderer for Nintendo Switch ports of Xbox 360 games, with every universal fix and optimisation of the ports so far in one place.</p>
 
-> **Work in progress.** There is nothing to install yet. This page will change as the port does.
+Each Switch port of an Xbox 360 game here (Banjo-Kazooie: Nuts & Bolts, Kameo, Halo 3, Viva Piñata, Ridge Racer 6, Sonic &
+All-Stars Racing Transformed, Blur, Pac-Man CE DX, Bangai-O HD and the others) carries its own copy of
+[reNut](https://github.com/masterspike52/reNut)'s Direct3D-level renderer on deko3d, and each copy fixed things the others
+never met. This repository puts them together: [katamari-nx](https://github.com/ChanseyIsTheBest/katamari-nx) 1.0.1 with
+the universal fixes and optimisations of the other ports applied to it, port by port, each with its source, its tests and
+its switch. A new port starts from here instead of from one game's copy.
 
-**No game content is included.** You will need your own copy of the Xbox 360 game.
+> [!NOTE]
+> As checked in, this builds **Beautiful Katamari**: the game layer (code generation manifest, hooks, keys, hand-written
+> functions) is katamari-nx's. The renderer, the shader translator, plume, the SDK and the tools are the shared part. You
+> need your own copy of a game to build anything; this repository holds no game files and no code generated from a game.
+
+## What's in it
+
+Every fix, with its source port and commit, the evidence for it, how it was tested here and its switch, is in
+[docs/ultimate-fixes.md](docs/ultimate-fixes.md); [docs/changelog.md](docs/changelog.md) has one line per port. In short:
+
+<div align="center">
+
+| Area | What the base has | From |
+| --- | --- | --- |
+| Clipping, geometry, depth | the user clip enable at every command list, the game's clip plane for every vertex shader, both cull bits, vertex kill only when every vertex is killed; strip restarts, export-only shaders, finite vertex floats, missing inputs; the game's depth bias, compressed depth decompressed before a read, the EDRAM depth restore; `invariant gl_Position` so depth-equal passes cover the same pixels | rr6-nx, kameo-nx, vivapinata-nx, keflings-nx, halo3-nx, sasrt-nx, dishonored-nx |
+| Textures, targets, resolves | the fetch constant over SetTexture's pointer, fetch signs, exponents and integer formats, volumes, DXT3A; Kameo's hand-overs, gamma targets, 16-bit fixed targets, one EDRAM view through another, resolves that keep their target, occlusion queries; the 7e3 clamp; zero-level textures watched until their data comes | rr6-nx, kameo-nx, halo3-nx, sasrt-nx, vivapinata-nx, blur-nx, dishonored-nx |
+| Command buffers, memexport | replays inheriting the running device, recorded shader binds, memexport in place, tiles run once for every predicated tile | halo3-nx, sasrt-nx, vivapinata-nx |
+| Shader translator and passes | each fetch's own filters and LOD bias, the cube op, tessellation, indexed literals, raw vertex fetch; the fetch spec, plain fetches, the shader rounds (GPU items with in-run A/B targets), early alpha kill, the vertex fetch types | vivapinata-nx, kameo-nx, sasrt-nx, banjo-nx, feedingfrenzy-nx, dishonored-nx |
+| Renderer speed | small captures, the stream cache, NEON delta masks, the texture memo, specialised pipelines, resolves skipped or copied, the render queue as a lock-free ring, dynamic resolution, SMAA | bangaio-nx, kameo-nx, sasrt-nx, vivapinata-nx, sa2-nx, dishonored-nx |
+| Generated code and machine copies | the post-codegen passes (flush-mode flow, single floats, vector forms, dcbz as DC ZVA, stack forwarding); machine copies of hot functions in place, with whole-program register liveness and a guard that compares them with the original; the [memory predictor](docs/memory-predictor.md), which fetches a game's data before it asks | banjo-nx, sa2-nx, sasrt-nx, blur-nx, katamari-nx |
+| Hand-written natives | [natives/](natives/README.md): every port's, 281 from 29 games, with a finder that lists the ones a new game's code has (reference code, not built) | every port, F3NX, nier-nx, blacklight_reswitch |
+| Memory, threads, audio, SDK | a memory governor, guest thread stacks pooled (8 MB each), the SDK in the Switch's LTO and PGO, event waits on an address, lock-free XMA kicks (off), the XMA frame cache, rumble, guest sign-in for players 2-4, the time asleep not reaching the game, multi-disc games, LZ4-packed game files | sasrt-nx, blur-nx, feedingfrenzy2-nx, mk9-nx, ds3-nx, LostOdysseyRecomp |
+
+</div>
+
+Each fix keeps its source port's switch name. Nearly all are on by default; [docs/off-by-default.md](docs/off-by-default.md)
+lists the ones that are not and why (a fix one game needs that breaks another's picture, a faster form that is not exact,
+a speed-up the console measured as slower, a trial). Any of them can be set from a game's toml.
+
+## Defaults a new port settles
+
+- **SMAA is on** (`banjo_renut_smaa`) but runs only right after the draw whose pixel shader is listed in
+  `banjo_renut_smaa_after_ps`: until a game lists its own final composite (the last full-screen draw before the HUD), the
+  10 s log line says "SMAA ... 0 frames". `banjo_renut_diag_draw_log_s` logs a frame's draws to find it.
+- **MSAA is off** (`msaa_level` 1). A game's own sample count changes its picture: the port's decision.
+- **The keys of off-by-default.md section 1** fix one game's picture and break another's: a game turns one on only after
+  its own comparison shows the same fault.
+- **The machine copies' register liveness** relies on the 360 calling convention: check it on the game with
+  `tools/cc_entry_census.py` and `tools/cc_exit_census.py` ([docs/building.md](docs/building.md)).
+- **Guest thread stacks are 8 MB** (`switch_guest_stack_mb`); a game with deep recursion sets 16.
+- **Translator and pass changes** take effect when the game's shader package is made again; before a console
+  measurement, build its DKSH cache (`tools/deko3d_variant_cache.py`) so a first run does not compile while it draws.
 
 ## State
 
-| | |
-|---|---|
-| Game code | Runs on the Switch |
-| Sound, controller, saves | Work on the Switch |
-| Graphics | Work on the PC and the Switch, in the menus and the first level. Some glitches left on the Switch |
-| Speed on the Switch | Menus 30 fps, the first level about 7 fps so far. The goal is a steady 30 fps in handheld mode at stock clocks |
-| Other episodes | Not tested yet |
-| Online | Not supported. The game runs as if there is no connection |
+> [!WARNING]
+> The base (Beautiful Katamari) runs on a real console, last on 2026-12-12 with ports 739-752, but most ports here were
+> not measured there one by one: their rows in [docs/ultimate-fixes.md](docs/ultimate-fixes.md) say what was run, and many
+> carry their source port's console measurements.
 
-[PLAN.md](PLAN.md) has the details and what comes next.
+- Every port builds for the Switch (the everyday NRO, a guard NRO and an LTO + PGO NRO) and for the PC.
+- Each was tested here with Beautiful Katamari: the PC verify (the CPU verify and the guard on every machine copy:
+  0 differences), Ryujinx runs, the shader difftests for the shader passes, as its row in ultimate-fixes.md says. Menus,
+  the hub and a new game through to the practice room run with no errors logged, and the Switch build's picture matches
+  the PC's.
+- Katamari does not record command buffers, use memexport, draw 7e3 targets or bind textures by fetch constant alone, so
+  the fixes for those are only build-tested here; their source ports tested them.
+- The PGO profile in `pgo/` is katamari-nx 1.0.0's (the hooked form, no SDK counts); `pgo-inplace/` (the in-place copies'
+  profile) is empty: a port trains its own.
 
-## What you will need
+## Starting a port from it
 
-- A Switch with Atmosphère.
-- Your own copy of **Naughty Bear: Gold Edition** for the Xbox 360, the Games on Demand version (see below).
-- The homebrew menu with full memory: hold **R** while starting a normal (39-bit) game. Opening it through the album
-  doesn't work, the game needs more memory than that gives. A forwarder with a 39-bit address space should work too,
-  straight away, with no normal start first (not tested yet).
+[docs/porting-a-360-game-prompt.md](docs/porting-a-360-game-prompt.md) is the whole order of work, as a prompt for a
+coding-agent session. In short:
 
-### Supported copies
+1. Swap the game layer: `app/renut_manifest.toml` (the code generation config), the game's keys and fixes
+   (`app/src/katamari_*`, `app/src/cpu/hot`), its tomls (`app/katamari_switch*.toml`, `tools/make_katamari_tomls.py`,
+   `dist/switch/katamari-nx`) and its icon.
+2. Bind the D3D hooks to your game's own functions. They are bound to Katamari's addresses (XDK 2.0.5632); a game on
+   another XDK needs its own device layout ([docs/xdk-notes.md](docs/xdk-notes.md) has what ports at XDK 2.0.11164 met).
+   Some hook bodies wait for a game's own function ([docs/ultimate-fixes.md](docs/ultimate-fixes.md), "Needs the game's
+   own function address").
+3. Build as [docs/building.md](docs/building.md) describes: the PC build first (it runs the code generator and the
+   post-codegen steps, and builds the shader translator), then the shaders, then the NRO; then the tests.
+4. Settle the defaults above, then make its web installer from
+   [renut_nx_ultimate_installer](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_installer).
 
-The port changes the game in places that belong to one exact version of its program (`default.xex`), so it only works
-with that version. The build scripts check this themselves and stop for any other copy.
+## Build
 
-| Copy | Title ID | How to recognise it | `default.xex` sha256 |
-|---|---|---|---|
-| Naughty Bear: Gold Edition, Games on Demand | 464F07D8 | the package `464F07D8/00007000/DDF343D209AAD6A16F93` | `3ad6b6af31488336e70a7b2846185c5f49b0ff9e22196363a2bdf3049cdb73a9` |
+Windows, LLVM clang and the VS Build Tools for the PC build; devkitA64, libnx and deko3d from
+[devkitPro](https://devkitpro.org) for the Switch; Python; and your own copy of the game. The whole process is in
+[docs/building.md](docs/building.md).
 
-Other copies (the disc, the first release without Gold Edition, other regions) are not tested. If yours has the same
-`default.xex`, it works.
+<div align="center">
 
-The release will have build scripts for Windows, macOS, Linux and Steam Deck, and later a website, that make the files
-for the SD card from your own copy. The scripts are being written (`tools/builder/`).
+| Folder | Contents |
+| --- | --- |
+| `app/` | The game layer and the renderer (`app/src/renut_engine/gpu`), the shader translator (`app/thirdparty/reblue-XenosRecomp`), plume, the CMake project ([app/README.md](app/README.md)) |
+| `sdk/` | ReXGlue SDK with the Horizon layer and the code generator changes |
+| `tools/` | Code generation steps, build and test scripts, shader tools, the difftests (`tools/difftest`) |
+| `pgo/` | katamari-nx's PGO profile (counts of which code ran, no game code or data) |
+| `dist/` | The settings of the test builds |
+| `docs/` | The documentation (below; [docs/README.md](docs/README.md) is its index) |
+| `shaders/` | masseffect-nx's old shader tools, not used by Renut's build ([shaders/README.md](shaders/README.md)) |
 
-## Controls
+</div>
 
-Buttons work by their place on the controller, so the Switch's **B** is the Xbox's **A**.
+## Documentation
 
-| Switch | Xbox 360 |
-|---|---|
-| B / A / Y / X | A / B / X / Y |
-| L / R | LB / RB |
-| ZL / ZR | LT / RT |
-| + | Start |
-| − | The port's menu |
-| Sticks, D-pad | The same |
-
-The game still shows the Xbox buttons on screen.
-
-Press **−** to open the port's menu: a frame rate counter, the frame rate (30 as on the 360 at first, or up to 60),
-the 3D resolution, set apart for handheld and docked (full 1280x720, or half size scaled up with AMD FSR 1, which is
-the default and much faster; the HUD stays sharp), FSR's sharpness, fast resolves, rumble on or off, buttons by letter (A is A)
-instead of by place, and the Xbox LIVE messages. These are hidden at first: the port has no Xbox LIVE, so "Not connected
-to Xbox LIVE" and the prompt to sign in before each episode are left out. The settings are saved in `naughtybear.toml`
-next to the game.
-
-## Building
-
-### For players
-
-The release zip has `build_pack.bat` (Windows) and `build_pack.sh` (Linux, macOS on Apple Silicon, Steam Deck). Give it
-your copy of the game; it checks that it is the supported one, recompiles it, compiles it for the Switch and puts the
-`switch` folder for the SD card next to the script. It needs Python 3. The first time it downloads Clang 21.1.8 from
-the LLVM project (about 2 GB) and the recompiler from rexglue's releases (about 120 MB). At the end it prints the NRO's
-sha256, to compare in bug reports. The code is in `tools/builder/`; `make_kit.py` and `make_release.py` make the
-release from a developer build.
-
-A website that does the same in the browser, with nothing to install, is ready in `site/` and goes online with the
-first release. Pick the game's folder, press build (about 50 MB of tools are downloaded, then 10 to 40 minutes), and
-save the files straight to the SD card (Chrome, Edge) or as a zip. It makes the very same NRO as the scripts.
-`tools/web/` builds its parts: Clang and lld and the recompiler in WebAssembly.
-
-### For developers
-
-Only on 64-bit Linux for now. You need git, CMake 3.25 or newer, Ninja, Clang and lld 21, Podman, Meson,
-bison, flex and Python's Mako. Everything that is downloaded or made goes into `work/`, which git ignores.
-
-1. `tools/setup_sdk.sh` gets the recompiler and builds it.
-2. Put the files of your copy into `work/game/`, so that `work/game/Default.xex` exists.
-3. Recompile the game and build it for the PC:
-   ```sh
-   cd pc
-   ../work/rexglue-sdk/out/install/linux-amd64/bin/rexglue codegen naughtybear_manifest.toml
-   cmake --preset linux-amd64
-   cmake --build --preset release
-   cd ..
-   ```
-4. `tools/setup_nx.sh` gets the Switch toolchain and builds `work/build-nx/naughty-bear.nro`.
-
-The files go to `/switch/naughty-bear/` on the SD card, with the game's files in `game/` next to the NRO. The log is in
-`logs/` there.
-
-These steps haven't been run from start to finish on a clean computer yet.
-
-| Folder | What is in it |
-|---|---|
-| `nx/` | The Switch port: memory, threads, files, sound, controllers, loading screen |
-| `nx/dkvk/` | The graphics: the part of Vulkan the game's renderer uses, on top of deko3d |
-| `nx/tests/` | Tests that run the Switch code on a PC |
-| `pc/` | The PC build, to compare with |
-| `tools/` | Setup scripts; `tools/builder/` makes the Switch files from a player's copy |
+| Page | What it is |
+| --- | --- |
+| [docs/README.md](docs/README.md) | The index: where to start for each task, and what each page is |
+| [docs/building.md](docs/building.md) | Building, code generation, the shaders, the Switch builds, PGO, the installer, tests |
+| [docs/porting-a-360-game-prompt.md](docs/porting-a-360-game-prompt.md) | Starting a new port from the base: the order of work and the rules |
+| [docs/syncing-a-port-prompt.md](docs/syncing-a-port-prompt.md) | Bringing a port up to the base's newest commit: the order of work, every 2 days |
+| [docs/ultimate-fixes.md](docs/ultimate-fixes.md) | Every fix the base took, with its source, evidence, tests and switch |
+| [docs/changelog.md](docs/changelog.md) | One line per port |
+| [docs/off-by-default.md](docs/off-by-default.md) | The switches that are off by default, and why |
+| [docs/optimising-functions.md](docs/optimising-functions.md) | The hot-function method: machine copies and hand-written natives (Katamari's numbers) |
+| [docs/hand-and-machine-optimising-guide.md](docs/hand-and-machine-optimising-guide.md) | sasrt-nx's guide to the same, with its later tools |
+| [docs/memory-predictor.md](docs/memory-predictor.md) | The memory predictor: a game's data fetched before it asks, and how to make a game's own rules |
+| [docs/sasrt-batch-cc2.md](docs/sasrt-batch-cc2.md) | The machine copies' register liveness and stack forwarding, and the calling-convention traps |
+| [docs/xdk-notes.md](docs/xdk-notes.md) | What ports at later XDKs met |
+| [docs/katamari-notes.md](docs/katamari-notes.md), [docs/codegen-crash-fixes.md](docs/codegen-crash-fixes.md) | katamari-nx's notes and crash fixes: the worked example |
+| [renut-nx's docs](https://github.com/ChanseyIsTheBest/renut-nx/tree/master/docs) | The method docs the base was built on: the renderer guide, the enhancements reference, deko3d, PGO and LTO |
 
 ## Credits
 
-- **Artificial Mind & Movement** (now Behaviour Interactive) and **505 Games**: the game, Naughty Bear
-- **[rexglue-SDK](https://github.com/rexglue/rexglue-sdk)** and **[Xenia](https://github.com/xenia-project/xenia)**:
-  the recompiler and the Xbox 360 runtime. The Switch port and the deko3d graphics layer are new.
-- **[devkitPro / libnx](https://github.com/switchbrew/libnx)**, **[deko3d](https://github.com/devkitPro/deko3d)** and
-  **[uam](https://github.com/devkitPro/uam)** (fincs), **[SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross)**
+- **ChanseyIsTheBest** — the ports and this base.
+- **[Tom Clay](https://github.com/rexglue/rexglue-sdk)** — the ReXGlue SDK, built on the work of the
+  **[Xenia](https://xenia.jp)** team.
+- **reNut and [masterspike52](https://github.com/masterspike52/reNut)** — reNut's Direct3D-level renderer (reused with its
+  author's permission); reNut's own contributors are credited in [app/README.md](app/README.md).
+- **[StevensND](https://github.com/StevensND/nfsmw-nx)** — nfsmw-nx: the Switch layer of the SDK and much of the method.
+- **[nebadasSwifty](https://github.com/nebadasSwifty/masseffect-nx)** — masseffect-nx.
+- **[hedge-dev](https://github.com/hedge-dev/XenosRecomp)** — XenosRecomp, the Xenos shader translator.
+- **[plume](https://github.com/renderbag/plume)** (from UnleashedRecomp), **[deko3d](https://github.com/devkitPro/deko3d)**
+  and **[uam](https://github.com/devkitPro/uam)** by fincs, with SwitchWakerHD's uam patches.
+- **[devkitPro](https://devkitpro.org) and [switchbrew](https://github.com/switchbrew/libnx)** — devkitA64 and libnx.
+- **[KhronosGroup](https://github.com/KhronosGroup/SPIRV-Cross)** — SPIRV-Cross.
+- The ports whose fixes are here: [renut-nx](https://github.com/ChanseyIsTheBest/renut-nx),
+  [katamari-nx](https://github.com/ChanseyIsTheBest/katamari-nx), [kameo-nx](https://github.com/ChanseyIsTheBest/kameo-nx),
+  [bangaio-nx](https://github.com/ChanseyIsTheBest/bangaio-nx), [pacman-nx](https://github.com/ChanseyIsTheBest/pacman-nx),
+  [keflings-nx](https://github.com/ChanseyIsTheBest/keflings-nx), [sa2-nx](https://github.com/ChanseyIsTheBest/sa2-nx),
+  [futari-nx](https://github.com/ChanseyIsTheBest/futari-nx),
+  [feedingfrenzy-nx](https://github.com/ChanseyIsTheBest/feedingfrenzy-nx), the Halo 3, Viva Piñata, Ridge Racer 6, Sonic &
+  All-Stars Racing Transformed, Blur and Feeding Frenzy 2 ports, [dishonored-nx](https://github.com/cznn999/dishonored-nx)
+  (cznn999), mk9-nx (Thorhax), ds3-nx (VasilkovND) and LostOdysseyRecomp.
+- The other libraries listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-License: [MIT](LICENSE) for the port's own code. The game, the tools above and the patches to them (`nx/patches/`) keep
-their own.
+## Legal
+
+No affiliation with Microsoft, Nintendo or any game's publisher. This repository contains no game files and no code
+generated from a game. Users must provide their own legally obtained copy, and everything made from it (`app/generated/`,
+the shaders) is made on their own computer. Running homebrew requires custom firmware, which violates Nintendo's ToS and can
+get a console banned — your call.
+
+Source code is provided under the GPL-3.0 License (see [LICENSE](LICENSE)), like the ports it builds on. The SDK keeps its
+BSD-3-Clause license (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
