@@ -102,3 +102,13 @@ of the scripts this port uses. The SDK configures with the linux-amd64 preset an
 - The FPS counter: `fps_counter_style` Game (the first port's light green felt patch, "30 fps" in Chewy) or Basic (the
   base's box with the CPU and GPU times), `fps_counter_position` TopRight (the first port's), TopLeft, BottomLeft or
   BottomRight; both rows in the menu under FPS counter, which is live now (Fps.h follows `banjo_show_fps`).
+
+## The base's two commits of 2026-12-19 and four cores (2026-12-19)
+
+- The base's a362ebfb..4618885 (ports 977-987) taken in: game-code idea 6 (`call_reloads.py`) on again (443 guest
+  reloads after calls forwarded in this game's code), the wider generic shader variant (fewer compiles on the console),
+  the smaller NRO, the device AddRef offset, the Windows suspend counts, the relative `.incbin`. `app/config/hot_functions.txt`
+  kept as ours (empty until this game's own PGO run).
+- Four cores: `banjo_forwarder_program_id = "auto"`. Started from a forwarder of this NRO (Sphaira's, or any id outside
+  01...), the game writes `sdmc:/atmosphere/contents/<id>/exefs/main.npdm` (CPU 0-3, 39-bit); the forwarder's next
+  start gets the fourth core. `banjo_system_core = 1`: audio, XMA and the mixer on core 3.

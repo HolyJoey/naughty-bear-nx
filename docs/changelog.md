@@ -1367,6 +1367,23 @@ Ports 1-43 are the first round: the universal fixes of the other ports' renderer
   728, 730, 732, 733; -0.5 %) and 685 (753, 758; -0.2 %); left out the 22 others (prefetch hints and switches that came out
   slower or flat) and three refills (the critical section note once a thread, Take in batches, plain clear / resolve items:
   no gain). With port 950 about -4 % of the draw thread standing still in the hub.
+- Ports 985-987, from Space Marine's pull request (BanhMi93P), reworked: the fast pipeline table in .bss (2.39 MB less NRO
+  for Katamari); a wider generic shader variant, so a variant missing from the cache compiles in the background instead of
+  stopping the frame (renut_deko3d_generic_drops_wide; the cache tool makes the same variants, and an older cache's are used
+  first); REX_LOAD_UNALIGNED when tools/vec_unaligned_loads.py did not define it. Their study is
+  docs/ultimate-performance-spacemarine-study.md.
+- Port 984: the device AddRef hook counts where d3d.h says (it was a fixed 0x3C): a port with another device head
+  can no longer have AddRef and Release disagree (Table Tennis's character-select crash).
+- Port 978: a fix for a PC hang at a loading screen (Ridge Racer 6, about one run in four): suspend counts on Windows read
+  as signed, so a thread resumed while it ran is not left asleep (kernel_suspend_counts_signed).
+- Port 979: tools that work for games whose functions keep their names, three base tests fixed, the hot function list
+  without the 47 functions that are machine copies now, notes on natives and on tiled games' shader caches.
+- Port 980: port_natives.py ports natives between any two games (kernel imports, names, the source's macros).
+- Port 981: the Switch shader package builds on any machine (the .incbin path relative to app/).
+- Port 982: banjo_cpu_native_off_ranges: machine copies off by address range, one key for an emulator test.
+- Port 983: run_ryujinx.ps1 refuses a test toml whose keys sit inside an input table, and turns the prefetch self-test off.
+- Port 977: game-code idea 6 is on by default again, with port 976's fixed tool (SSASR_CALL_RELOADS=0 turns it off).
+  Katamari's code is as it was before port 975.
 - Port 976: idea 6's tool (call_reloads.py) sees every call: named functions get write summaries, and a call of an
   unknown name or a hooked named function may write anything. Katamari's output is unchanged; Nuts & Bolts' wrong
   strtol forwards are gone. Idea 6 stays off until a game's PC self-check shows 0 differences.

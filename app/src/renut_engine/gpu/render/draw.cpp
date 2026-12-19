@@ -13421,6 +13421,10 @@ bool SsasrSizeRoundTripOn_slow_() {
 // 1,905 of SSASR's pixel shaders) subtracts the draw's pixel origin (pixel_origin: a draw predicated to one tile has the
 // tile's corner), (0, 0) for every other draw. Constant 1378 = 1 says so (tools/deko3d_glsl_opt.py pass porigin): x -
 // 0.0 is x for every x, so the subtractions go. About one instruction a variant that reads it.
+// Port 979 (banjo-nx's sync, 2026-12-19): a game that draws in predicated tiles has the tile's corner as the origin for every
+// tile but the first, and tools/deko3d_variant_cache.py gives a pipeline list made before version 8 (no pixel origin words)
+// every pixel variant with 1378 = 1: N&B's first Ryujinx minute missed 599 variants, 590 of them by 1378 alone. Such a game
+// turns this key off in its toml and makes its cache with --drop 1378 (or from a version 8 list).
 REXCVAR_DEFINE_BOOL(ssasr_gpu_pixel_origin_spec, true, "SSASR/GPU",
                     "deko3d renderer: a draw's pixel origin known (0, 0) in its pixel shader (constant 1378; same "
                     "pixels, A/B 313). false: read at run time")
@@ -17653,8 +17657,12 @@ struct FastPipeline {
   uint64_t rs_epoch = 0, layout_hash = 0, prebuild_epoch = 0, generation = 0;
   const ShaderCacheEntry *vs = nullptr, *ps = nullptr;
   u32 misc = 0;
-  bool blend_used = true;  // banjo-nx (2026-10-27): BlendConstantUsed(key)
-  bool provisional = true;  // banjo-nx (2026-10-28): the answer holds only for its prebuild epoch (LastPipelineProvisional)
+  // Port 985 (spacemarine-nx's pull request 4, BanhMi93P, 2026-12-19): both false by default, so g_fast_pipelines is all
+  // zero and goes to .bss: 2.39 MB less NRO for Katamari's 4,096 entries (6-18 MB at Space Marine's sizes), the same RAM.
+  // Never read on an entry before it is made: answers() and keep_key go through same_inputs (e.pipeline set), and a new
+  // entry makes its key, which sets blend_used, and the pipeline, which sets provisional.
+  bool blend_used = false;  // banjo-nx (2026-10-27): BlendConstantUsed(key)
+  bool provisional = false;  // banjo-nx (2026-10-28): the answer holds only for its prebuild epoch (LastPipelineProvisional)
   uint8_t stamp = 0;  // blur-nx (2026-11-18, #16): g_fast_pipeline_stamp at its last use (the older way is replaced)
   KeyHot hot;
   // pgr4-nx (2026-12-09, A/B 559): the spec keep and its answers' number the key's spec part (fetch_pad, the clip bit,
