@@ -45,3 +45,22 @@ of the scripts this port uses. The SDK configures with the linux-amd64 preset an
   0x82308380.
 - Naughty Bear's levels use predicated tiling (two tiles); BeginTiling 0x82F37138 / EndTiling 0x82F37798 take the
   full argument form.
+
+## First PC runs on the ultimate base (2026-12-19)
+
+- `tools/linux/run_pc.sh <name> <seconds> [--key=value ...]`: muted and minimized, a capture every `EVERY` seconds, into
+  `out/pc_runs/<name>/`. It points `LD_LIBRARY_PATH` at `sdk/out/linux-amd64` (the app build does not copy
+  `librexruntime.so` next to `renut`). On this desktop (Hyprland, Xwayland) the X display that answers is `:5`, so
+  `DISPLAY=:5`; Renut needs X11 (plume's Vulkan surface is xlib).
+- `--renut_vsync=false` for minimized runs: the compositor gives a hidden window about one frame a second, and the
+  render thread waited in the swapchain acquire (0.5 fps). With it off the game holds its own 30 fps.
+- `--input_script`: separate presses with `;` (the command line keeps a string only up to its first comma). In zsh
+  write `${t}:A`, not `$t:A` (`:A` is a path modifier there). Into the first level:
+  `70:START` then `A` every 3 s from 76 to 200, `--input_script_sticks=210`.
+- The first run stopped on a call to 0x8312A720, a function this code generator did not make: 1068 such functions
+  (code in gaps between its functions) are declared in `app/config/renut_funcs.toml`, from the main project's list.
+- Shaders: 68 containers in `default.xex`, the rest come from runs (`shader_capture/`, merged with
+  `tools/renut_shader_dump.py --dumps`, then a rebuild): 394 after four rounds, title screen and first level. Three
+  vertex shaders read BLENDINDICES1, which had no input location: `RENUT_VERTEX_INPUT_BLENDINDICES1` (shader_common.h,
+  location 29, on here).
+- Result: logos, title, menus and the first level drawn on the PC, 30 fps, no draws skipped, no errors in 5 minutes.

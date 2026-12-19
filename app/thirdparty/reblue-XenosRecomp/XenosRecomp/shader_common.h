@@ -146,6 +146,24 @@
 #error "RENUT_VERTEX_INPUTS_COLORS shares its locations with MORPH, POSITION5_7, NORMAL2 and POSITION5_6"
 #endif
 
+// naughty-bear-nx (2026-12-19): BLENDINDICES1, a second set of bone indices, which three of Naughty Bear's vertex
+// shaders read (vs_3aa18abd2e37f16d, vs_5bf591ba1dd9edc7, vs_741bb7437d047825, run-time containers from the first
+// level): with no row it had no vk::location and DXC refused the SPIR-V (the pgr3-nx failure above), so the three
+// were left out of the cache and about 480 draws were skipped in 10 s. Location 29, free while POSITION5-7, NORMAL2,
+// COLORS and PSIZE are off. A port switch like those; on in this port (the host binds the row from this table).
+#ifndef RENUT_VERTEX_INPUT_BLENDINDICES1
+#define RENUT_VERTEX_INPUT_BLENDINDICES1 1
+#endif
+#if RENUT_VERTEX_INPUT_BLENDINDICES1 && (RENUT_VERTEX_INPUTS_POSITION5_7 || RENUT_VERTEX_INPUT_NORMAL2 || \
+                                         RENUT_VERTEX_INPUTS_COLORS || RENUT_VERTEX_INPUT_PSIZE)
+#error "RENUT_VERTEX_INPUT_BLENDINDICES1 shares location 29 with POSITION5_7, NORMAL2, COLORS and PSIZE"
+#endif
+#if RENUT_VERTEX_INPUT_BLENDINDICES1
+#define RENUT_VERTEX_INPUT_BLENDINDICES1_ROW(X) X(BlendIndices, 1, 29)
+#else
+#define RENUT_VERTEX_INPUT_BLENDINDICES1_ROW(X)
+#endif
+
 // SPIR-V vertex input locations for reNut, shared with its host input-layout
 // builder. Covers every vertex element N&B's shaders declare. Like reblue's
 // above, only a define: the recompiler reads it under RENUT_RECOMP.
@@ -178,7 +196,8 @@
     RENUT_VERTEX_INPUTS_29_31(X) \
     RENUT_VERTEX_INPUT_NORMAL2_ROW(X) \
     RENUT_VERTEX_INPUTS_POSITION5_6_ROWS(X) \
-    RENUT_VERTEX_INPUT_PSIZE_ROWS(X)
+    RENUT_VERTEX_INPUT_PSIZE_ROWS(X) \
+    RENUT_VERTEX_INPUT_BLENDINDICES1_ROW(X)
 
 // SPEC_CONSTANTS_ONLY keeps the HLSL below out of host C++ TUs, which IntelliSense would otherwise parse.
 #if (!defined(__cplusplus) || defined(__INTELLISENSE__)) && !defined(SHADER_COMMON_SPEC_CONSTANTS_ONLY)
