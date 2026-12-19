@@ -79,7 +79,8 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
 
  private:
   enum class State { kClosed, kOpening, kOpen, kClosing };
-  enum Tab { kSettings, kAchievements, kP1, kP2, kP3, kP4, kTabCount };
+  // naughty-bear-nx (2026-12-19): one player's controls; Naughty Bear has no second player (P2 to P4 were tabs).
+  enum Tab { kSettings, kAchievements, kP1, kTabCount };
 
   void Open();
   void BeginClose();

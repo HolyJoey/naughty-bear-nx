@@ -98,3 +98,7 @@ of the scripts this port uses. The SDK configures with the linux-amd64 preset an
   Roboto and the console's fonts merged under it for other languages), a star by the chosen row, the values on pills
   (green On, dark Off, blue the rest) between gold chevrons, a dot per value, and the D-pad, A and B as the game's
   prompts. The colour, font and opacity rows are the Classic look's and are hidden in Felt.
+- One player's controls only (the P2 to P4 tabs dropped: Naughty Bear has no second player); the tab is "Controls".
+- The FPS counter: `fps_counter_style` Game (the first port's light green felt patch, "30 fps" in Chewy) or Basic (the
+  base's box with the CPU and GPU times), `fps_counter_position` TopRight (the first port's), TopLeft, BottomLeft or
+  BottomRight; both rows in the menu under FPS counter, which is live now (Fps.h follows `banjo_show_fps`).

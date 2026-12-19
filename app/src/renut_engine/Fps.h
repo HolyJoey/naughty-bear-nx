@@ -11,6 +11,12 @@ REXCVAR_DECLARE(bool, deadpool_fps_overlay_skip_empty);  // renut_engine/FPS.cpp
 #include <vector>
 #include <string>
 
+REXCVAR_DECLARE(bool, banjo_show_fps);  // profiler/profiler.cpp
+namespace blur {
+bool DrawFeltFps(const ImGuiIO& io, float fps);  // game_menu.cpp (naughty-bear-nx): the Game style's counter
+int FpsCounterCorner();                          // game_menu.cpp: 0 top right, 1 top left, 2 bottom left, 3 bottom right
+}
+
 inline double cpuMS;
 inline double gpuMS;
 inline int flock;
@@ -58,7 +64,17 @@ public:
     FPSManager* fpsManager = nullptr;
 
     // blur-nx (2026-11-18, #27): only while the counter shows.
-    bool WantsFrame() const override { return fpsManager && fpsManager->showFPS; }
+    bool WantsFrame() const override {
+        // naughty-bear-nx (2026-12-19): banjo_show_fps followed while running (the game menu's FPS counter row); F1
+        // still turns it on and off in between.
+        const bool key = REXCVAR_GET(banjo_show_fps);
+        if (fpsManager && key != last_key_) {
+            last_key_ = key;
+            fpsManager->showFPS = key;
+        }
+        return fpsManager && fpsManager->showFPS;
+    }
+    mutable bool last_key_ = REXCVAR_GET(banjo_show_fps);
 
     void OnDraw(ImGuiIO& io) override {
 
@@ -77,9 +93,20 @@ public:
             generatedFps <= 0.5f)
             return;
 
+        // naughty-bear-nx (2026-12-19): the felt look's counter, the first port's (the game's rate, top right)
+        {
+            float fps = fpsManager->counters.empty() ? hostFps : fpsManager->counters.front()->averageFps;
+            if (blur::DrawFeltFps(io, fps)) return;
+        }
+
         const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDecoration;
 
-        ImGui::SetNextWindowPos(ImVec2(10.0f, 10.0f), ImGuiCond_Always);
+        {  // naughty-bear-nx: in the chosen corner (fps_counter_position)
+            const int corner = blur::FpsCounterCorner();
+            const bool right = corner == 0 || corner == 3, bottom = corner >= 2;
+            ImGui::SetNextWindowPos(ImVec2(right ? io.DisplaySize.x - 10.0f : 10.0f, bottom ? io.DisplaySize.y - 10.0f : 10.0f),
+                                    ImGuiCond_Always, ImVec2(right ? 1.0f : 0.0f, bottom ? 1.0f : 0.0f));
+        }
         ImGui::SetNextWindowBgAlpha(0.55f);
         ImGui::Begin("##FPSOverlay", nullptr, flags);
 

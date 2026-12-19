@@ -77,6 +77,13 @@ REXCVAR_DEFINE_INT32(game_menu_test_s, 0, "UI",
 // the chosen row, the values on pills between gold arrows, the buttons as the game's prompts, the game's fonts.
 // Classic: the base's green and black window (menu_color, menu_font and menu_background_opacity apply to it only).
 REXCVAR_DEFINE_STRING(menu_style, "Felt", "UI", "The game menu's look: Felt (Naughty Bear's) or Classic");
+// naughty-bear-nx (2026-12-19, the user: "add toggle for fps counter style ... basic and game as options ... a thing that
+// allows user to cycle positions"): the FPS counter's look and corner, both live.
+REXCVAR_DEFINE_STRING(fps_counter_style, "Game", "UI",
+                      "The FPS counter's look: Game (the first port's felt patch) or Basic (the base's box with the CPU "
+                      "and GPU times)");
+REXCVAR_DEFINE_STRING(fps_counter_position, "TopRight", "UI",
+                      "The FPS counter's corner: TopRight, TopLeft, BottomLeft or BottomRight");
 REXCVAR_DEFINE_INT32(menu_background_opacity, 80, "UI",
                      "The game menu's black background, in percent opaque: 0 (the game shows through) to 100; 80 by "
                      "default (the user's choice; the menu's first look was 97). The menu changes it at once");
@@ -294,11 +301,13 @@ void FeltStitch(ImDrawList* dl, ImVec2 a, ImVec2 b, float r, ImU32 col, float s)
 }
 
 // A felt patch: its shadow, the cloth, the stitches 9 units in
-void FeltPatch(ImDrawList* dl, ImVec2 a, ImVec2 b, float r, ImU32 fill, float s) {
+void FeltPatch(ImDrawList* dl, ImVec2 a, ImVec2 b, float r, ImU32 fill, float s, ImU32 stitch = Rgba(255, 255, 255, 205),
+               ImU32 edge = 0) {
   dl->AddRectFilled(ImVec2(a.x, a.y + 6.0f * s), ImVec2(b.x, b.y + 6.0f * s), Rgba(0, 0, 0, 46), r);
   dl->AddRectFilled(a, b, fill, r);
-  FeltStitch(dl, ImVec2(a.x + 9.0f * s, a.y + 9.0f * s), ImVec2(b.x - 9.0f * s, b.y - 9.0f * s), r - 8.0f * s,
-             Rgba(255, 255, 255, 205), s);
+  if (edge)
+    dl->AddRect(a, b, edge, r, 0, 3.0f * s);
+  FeltStitch(dl, ImVec2(a.x + 9.0f * s, a.y + 9.0f * s), ImVec2(b.x - 9.0f * s, b.y - 9.0f * s), r - 8.0f * s, stitch, s);
 }
 
 void FeltStar(ImDrawList* dl, ImVec2 c, float size, float degrees, ImU32 col) {
@@ -709,12 +718,27 @@ std::vector<Setting> MakeSettings(const std::string& file) {
     Setting x;
     x.label = "FPS counter";
     x.key = "banjo_show_fps";
-    x.help = "The frame rate and the CPU and GPU times in the top-left corner.";
-    x.restart = true;
+    x.help = "Shows the frame rate in a corner of the screen.";
+    x.restart = false;  // live: Fps.h follows the key
     x.choices = {C(Tr(C_OFF), "false", "false"), C(Tr(C_ON), "true", "true")};
     x.default_choice = 0;
     x.always_in_file = false;
     s.push_back(std::move(x));
+    Setting style;
+    style.label = "FPS counter style";
+    style.key = "fps_counter_style";
+    style.help = "Game: a felt patch like the game's own. Basic: a plain box, with the CPU and GPU times.";
+    style.choices = {Q("Game", "Game"), Q("Basic", "Basic")};
+    style.always_in_file = false;
+    s.push_back(std::move(style));
+    Setting place;
+    place.label = "FPS counter position";
+    place.key = "fps_counter_position";
+    place.help = "The corner of the screen the FPS counter sits in.";
+    place.choices = {Q("Top right", "TopRight"), Q("Top left", "TopLeft"), Q("Bottom left", "BottomLeft"),
+                     Q("Bottom right", "BottomRight")};
+    place.always_in_file = false;
+    s.push_back(std::move(place));
   }
   add(T_HANDHELD, "banjo_renut_render_height_handheld", false,
       {C("960x540", "540", "540"), C("1024x576", "576", "576"), C("1088x612", "612", "612"),
@@ -982,6 +1006,17 @@ bool Pressed(ImGuiKey a, ImGuiKey b = ImGuiKey_None, ImGuiKey c = ImGuiKey_None,
 std::string TabName(int i) {
   if (i == 0) return Tr(T_TAB_SETTINGS);
   if (i == 1) return Tr(T_TAB_ACHIEVEMENTS);
+  // naughty-bear-nx: one player, so "Controls" alone: the word that carries the player's number ("P%d", "J%d") and a
+  // space beside it taken out (the numbered name where that leaves nothing).
+  std::string f = Tr(T_TAB_CONTROLS);
+  if (const size_t at = f.find("%d"); at != std::string::npos) {
+    size_t a = f.rfind(' ', at), b = f.find(' ', at);
+    a = a == std::string::npos ? 0 : a;
+    b = b == std::string::npos ? f.size() : b;
+    std::string out = f.substr(0, a) + (a == 0 && b < f.size() ? f.substr(b + 1) : f.substr(b));
+    if (!out.empty())
+      return out;
+  }
   return TrD(T_TAB_CONTROLS, i - 1);
 }
 
@@ -1157,6 +1192,41 @@ std::atomic<bool> g_renut_game_menu_open{false};
 
 // naughty-bear-nx (2026-12-19): the menu's font for the "Loading" spinner (loading_indicator.cpp); null before it is made.
 ImFont* GameMenuFontFor(const ImGuiIO& io) { return MenuFont(io); }
+
+// naughty-bear-nx (2026-12-19, the user: the FPS counter in "our fps counter style and position from main"): its first
+// port's counter, a light green felt patch in the top-right corner with "30 fps" in the title's Chewy. Drawn on the
+// foreground of the screen; false (nothing drawn) in the Classic look, which keeps the base's box.
+int FpsCorner() {  // 0 top right, 1 top left, 2 bottom left, 3 bottom right
+  const std::string& c = REXCVAR_GET(fps_counter_position);
+  if (rex::string::compare_case(c.c_str(), "TopLeft") == 0) return 1;
+  if (rex::string::compare_case(c.c_str(), "BottomLeft") == 0) return 2;
+  if (rex::string::compare_case(c.c_str(), "BottomRight") == 0) return 3;
+  return 0;
+}
+int FpsCounterCorner() { return FpsCorner(); }
+
+bool DrawFeltFps(const ImGuiIO& io, float fps) {
+  if (rex::string::compare_case(REXCVAR_GET(fps_counter_style).c_str(), "Basic") == 0)
+    return false;
+  ImFont* font = InAtlas(io, io.DisplaySize.y > 900.0f ? g_felt_title_large : g_felt_title_small);
+  if (!font)
+    font = ImGui::GetFont();
+  const float s = FeltScale(io);
+  const ImVec2 o((io.DisplaySize.x - 1280.0f * s) * 0.5f, (io.DisplaySize.y - 720.0f * s) * 0.5f);
+  char text[16];
+  std::snprintf(text, sizeof(text), "%.0f fps", fps);
+  const float size = 32.5f * s;
+  const ImVec2 m = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+  const float w = std::max(150.0f * s, m.x + 60.0f * s), h = 62.0f * s;
+  const int corner = FpsCorner();
+  const float ax = corner == 1 || corner == 2 ? o.x + 28.0f * s : o.x + 1252.0f * s - w;
+  const float ay = corner >= 2 ? o.y + 720.0f * s - 28.0f * s - h : o.y + 22.0f * s;
+  const ImVec2 a(ax, ay), b(a.x + w, a.y + h);
+  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  FeltPatch(dl, a, b, 20.0f * s, Rgba(185, 220, 120), s, Rgba(0, 0, 0, 72), Rgba(134, 181, 76));
+  dl->AddText(font, size, ImVec2(a.x + (w - m.x) * 0.5f, a.y + (h - m.y) * 0.5f), Rgba(44, 93, 143), text);
+  return true;
+}
 
 void GameMenuDialog::Open() {
   // The menu's language: the game's (the language key's choice, "System" the console's), as the game shows it: its own
