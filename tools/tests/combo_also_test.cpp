@@ -1,5 +1,5 @@
 // Port 934: rex/input/switch/combo_also.h, input_menu_combo_also (mua2-nx).
-//  - a key that is empty (0) or names one button changes nothing;
+//  - a key that is empty (0) changes nothing; one that names one button holds that button back from the game always;
 //  - the whole set held: none of its buttons reaches the game, until every one is up;
 //  - one button pressed alone: held back for wait_ms, then it reaches the game; if the rest follows inside the wait it never does;
 //  - wait_ms 0: a single button reaches the game at once; other buttons are never touched.
@@ -18,7 +18,7 @@ int main() {
   {
     ComboAlso s;
     if (ApplyComboAlso(s, PLUS | A, 0, 0, 80) != (PLUS | A)) fail("empty key changes buttons");
-    if (ApplyComboAlso(s, PLUS | A, PLUS, 0, 80) != (PLUS | A)) fail("one-button set changes buttons");
+    if (ApplyComboAlso(s, PLUS | A, PLUS, 0, 80) != A) fail("one-button set reaches the game");
   }
   {  // plus alone: held back 80 ms, then reaches the game
     ComboAlso s;

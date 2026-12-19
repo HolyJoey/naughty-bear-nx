@@ -248,3 +248,6 @@ banjo_xma_frame_cache = false
 # --export-variants, from both pipeline lists), read from deko3d_shaders.bin or compiled before the game draws, behind
 # the progress screen: the first console run froze while it compiled them during play, then sped up to catch up.
 s4ep2_prepare_shaders_list = "deko3d_prepare.txt"
+# naughty-bear-nx (2026-12-19): - alone opens the game menu too (Naughty Bear has no use for the 360's Back), as the
+# first port's menu; A+B+X+Y+L+R still does.
+input_menu_combo_also = "MINUS"

@@ -23,7 +23,8 @@
 #include "profiler/profiler.h"
 #include "profiler/profiler_overlay.h"
 #include "game_menu.h"  // blur-nx (2026-11-18): the game menu (A+B+X+Y+L+R, F8)
-#include "shader_prep_screen.h"  // S4ep2-XBLA-nx: the "Preparing shaders" screen (s4ep2_prepare_shaders_list)
+#include "shader_prep_screen.h"
+#include "loading_indicator.h"  // S4ep2-XBLA-nx: the "Preparing shaders" screen (s4ep2_prepare_shaders_list)
 #include "me/me_native_system.h"
 // banjo-nx (2026-10-16): Renut's Direct3D-level renderer, the boot choice banjo_renderer = "renut"
 // (app/src/renut_engine/gpu, tools/renut_gpu_import.py, docs/renut-renderer-port.md).
@@ -167,6 +168,7 @@ public:
         // S4ep2-XBLA-nx (2026-11-19): the shaders prepared before the game (s4ep2_prepare_shaders_list); no frame asked
         // for unless that runs (Switch builds only).
         RegisterShaderPrepScreen(drawer);
+        RegisterLoadingIndicator(drawer);  // naughty-bear-nx (2026-12-19): the start's and the stalls' spinner
         // blur-nx (2026-11-18, the user's request): the game menu. Attached for good (its constructor adds it), it
         // asks for no ImGui frame while closed (WantsFrame), so the drawer builds none for it then.
         game_menu_ = std::make_unique<blur::GameMenuDialog>(drawer, config_path(), [this] { return runtime(); },

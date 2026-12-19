@@ -114,7 +114,7 @@ REXCVAR_DEFINE_BOOL(input_lr_zl_ab_lap, false, "Input",  // (port 715: off by de
 // rest follows (+ is a game's pause: pressed a frame before -, it paused the game as the menu opened).
 REXCVAR_DEFINE_STRING(input_menu_combo_also, "", "Input",
                       "A second set of Switch buttons that also opens the game menu, held together, in "
-                      "input_menu_combo's form (for example \"PLUS+MINUS\"); empty: none. Read at start");
+                      "input_menu_combo's form (for example \"PLUS+MINUS\"), or one button alone; empty: none. Read at start");
 REXCVAR_DEFINE_INT32(input_menu_combo_also_wait_ms, 80, "Input",
                      "One button of input_menu_combo_also pressed alone reaches the game this many ms late (0: at "
                      "once), so pressing the combo's buttons a little apart does not also press them in the game")
@@ -390,7 +390,7 @@ std::atomic<uint64_t> g_game_menu_combo{0};
 std::atomic<uint64_t> g_game_menu_combo_also{0};
 
 // "A+B+X+Y+L+R" -> their buttons; 0 when a name is unknown or there are fewer than two.
-uint64_t ParseMenuCombo(const std::string& text) {
+uint64_t ParseMenuCombo(const std::string& text, int least = 2) {
   uint64_t mask = 0;
   std::string token;
   int count = 0;
@@ -410,7 +410,7 @@ uint64_t ParseMenuCombo(const std::string& text) {
       token += c;
   }
   flush();
-  return bad || count < 2 || std::popcount(mask) < 2 ? 0 : mask;
+  return bad || count < least || std::popcount(mask) < least ? 0 : mask;
 }
 
 // The presses of a single Joy-Con held sideways, as a two-handed controller reports the same places (the right face
@@ -1071,13 +1071,15 @@ X_STATUS SwitchInputDriver::Setup() {
   }
   // Port 934 (mua2-nx): the second set (input_menu_combo_also), read at start.
   if (const std::string also = REXCVAR_GET(input_menu_combo_also); !also.empty()) {
-    const uint64_t mask = ParseMenuCombo(also);
+    // naughty-bear-nx (2026-12-19): one button is enough here ("MINUS": Naughty Bear has no use for the 360's Back, and
+    // its first port's menu opened on - alone); it never reaches the game then.
+    const uint64_t mask = ParseMenuCombo(also, 1);
     g_game_menu_combo_also.store(mask, std::memory_order_relaxed);
     if (mask)
       REXLOG_INFO("game menu buttons, also: {} (a single one reaches the game {} ms late)", also,
                   REXCVAR_GET(input_menu_combo_also_wait_ms));
     else
-      REXLOG_WARN("input_menu_combo_also = \"{}\": not two or more known buttons; none", also);
+      REXLOG_WARN("input_menu_combo_also = \"{}\": not known buttons; none", also);
   }
   hidPermitVibration(true);
   initialized_ = true;

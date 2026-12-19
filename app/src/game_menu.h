@@ -113,6 +113,11 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
   std::vector<Setting> controls_[4];
   bool loaded_ = false;
   float row_height_ = 0.0f;
+  // naughty-bear-nx (2026-12-19, from its first port's menu): the row last changed, the way (-1, +1) and when (ImGui's
+  // time): its value's arrow on that side is nudged out for a moment.
+  const Setting* bumped_ = nullptr;
+  int bump_dir_ = 0;
+  double bumped_at_ = -1.0;
   uint32_t draws_since_open_ = 0;  // port 436: the frames drawn since Open (the log's first and 120th)
 };
 

@@ -1,0 +1,135 @@
+// naughty-bear-nx (2026-12-19, from the main project's nx/src/hooks.cpp and port_menu.cpp): the port has no Xbox LIVE,
+// so its messages are hidden, always (the user: "just always on in background", no setting):
+//   - "Not connected to Xbox LIVE" (the HUD and the menus) and the leaderboard sign-in text become spaces where the game
+//     unpacks its packages, so every length and place in the game's text tables stays the same;
+//   - the prompt "You must be signed in to Xbox LIVE if you want your score to be saved to the leaderboards.", shown
+//     before each episode to a player signed in on the console only, is answered: it has one answer, OK (A).
+// The three game functions are the same as in the main project (the same default.xex).
+
+#include <rex/hook.h>
+#include <rex/input/input.h>
+#include <rex/input/input_system.h>
+#include <rex/logging.h>
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+
+namespace {
+
+struct LiveText {
+  const char* text;
+  std::array<uint8_t, 256> bytes;  // UTF-16BE, as the game keeps its texts
+  size_t length;
+};
+
+constexpr LiveText MakeLiveText(const char* text) {
+  LiveText t{text, {}, 0};
+  for (const char* c = text; *c; c++) {
+    t.bytes[t.length++] = 0;
+    t.bytes[t.length++] = static_cast<uint8_t>(*c);
+  }
+  return t;
+}
+
+constexpr LiveText kLiveTexts[] = {
+    MakeLiveText("Not connected to Xbox LIVE"),
+    MakeLiveText("You must be signed in to Xbox LIVE if you want your score to be saved to the leaderboards."),
+};
+
+// Spaces in place of the texts in a piece the game has just unpacked; from a little before it (before bytes of the
+// last piece, when this one follows it) for a text split between two pieces.
+void HideLiveTexts(uint8_t* data, uint32_t size, uint32_t before) {
+  uint8_t* const lo = data - std::min<uint32_t>(before, 256);
+  uint8_t* const hi = data + size;
+  for (const LiveText& t : kLiveTexts) {
+    uint8_t* from = lo;
+    while (true) {
+      uint8_t* found = std::search(from, hi, t.bytes.data(), t.bytes.data() + t.length);
+      if (found == hi)
+        break;
+      for (size_t i = 0; i < t.length; i += 2) {
+        found[i] = 0;
+        found[i + 1] = ' ';
+      }
+      REXLOG_INFO("naughty bear: hid \"{}\"", t.text);
+      from = found + t.length;
+    }
+  }
+}
+
+// The prompt's text key, and when it came up (0: none up)
+constexpr char kLivePrompt[] = "$$sharedmenu_trc_leaderboards_disclaimer";
+std::atomic<int64_t> g_live_prompt_at{0};
+
+int64_t NowNs() {
+  return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
+      .count();
+}
+
+void OnTextKey(const uint8_t* text) {
+  if (text[0] != 0 || text[1] != '$')
+    return;
+  for (size_t i = 0; i < sizeof kLivePrompt; i++)  // the terminating zero too
+    if (text[2 * i] != 0 || text[2 * i + 1] != static_cast<uint8_t>(kLivePrompt[i]))
+      return;
+  g_live_prompt_at = NowNs();
+  REXLOG_INFO("naughty bear: answering the Xbox LIVE prompt");
+}
+
+// A pressed and let go in turn, a tenth of a second each (the game reads the pad many times a frame), until the game
+// takes the prompt away; at most 3 seconds, for a prompt that somehow stays.
+constexpr uint16_t kButtonA = 0x1000;  // XINPUT_GAMEPAD_A
+
+[[maybe_unused]] const bool kInstalled = [] {
+  rex::input::SetStateFilter([](uint32_t user_index, rex::input::X_INPUT_STATE* state) {
+    const int64_t seen = g_live_prompt_at.load(std::memory_order_relaxed);
+    if (user_index != 0 || !seen)
+      return;
+    const int64_t now = NowNs();
+    if (now - seen > 3'000'000'000) {
+      g_live_prompt_at = 0;
+      return;
+    }
+    if ((now / 100'000'000) % 2) {
+      state->gamepad.buttons = uint16_t(state->gamepad.buttons | kButtonA);
+      state->packet_number = state->packet_number + 1;  // a new state: the game reads it as a change
+    }
+  });
+  return true;
+}();
+
+}  // namespace
+
+extern "C" REX_FUNC(__imp__sub_82B63988);
+extern "C" REX_FUNC(__imp__sub_829DF6C0);
+extern "C" REX_FUNC(__imp__sub_8259BD38);
+
+// Unpacks one piece of a game package (r4 bytes) to where the pointer at r6 points, and moves that pointer on.
+// Afterwards the piece's Xbox LIVE texts are hidden.
+REX_HOOK_RAW(sub_82B63988) {
+  const uint32_t size = ctx.r4.u32;
+  const uint32_t where = ctx.r6.u32;
+  const uint32_t start = __builtin_bswap32(*reinterpret_cast<const uint32_t*>(base + where));
+  __imp__sub_82B63988(ctx, base);
+  thread_local uint32_t last_end = 0;  // a piece that follows the last one belongs to the same package
+  const uint32_t before = start == last_end ? 256 : 0;
+  last_end = start + size;
+  HideLiveTexts(base + start, size, before);
+}
+
+// Gives the text to show for a UI string: "$$key" becomes the text of that key in the player's language. Called when a
+// screen or prompt puts up its texts: the Xbox LIVE prompt is seen here.
+REX_HOOK_RAW(sub_829DF6C0) {
+  if (ctx.r5.u32)
+    OnTextKey(base + ctx.r5.u32);
+  __imp__sub_829DF6C0(ctx, base);
+}
+
+// The scripts' PopUserPrompt: a prompt has been answered and is going away
+REX_HOOK_RAW(sub_8259BD38) {
+  g_live_prompt_at = 0;
+  __imp__sub_8259BD38(ctx, base);
+}

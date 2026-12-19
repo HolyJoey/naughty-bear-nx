@@ -67,6 +67,11 @@ REXCVAR_DEFINE_STRING(menu_font, "System", "UI",
                       "Roboto, Karla or Cousine. The menu changes it at once (the ImGui drawer's RequestFontRebuild)");
 // Port 180 (the user, 2026-11-18: the black background's opacity as an option, in the toml and in the menu under the
 // font and the colour): the window's black, read at every frame.
+// naughty-bear-nx (2026-12-19): test automation (PC screenshots, where no key reaches a minimized window): this many
+// seconds after start the menu opens on its Frame rate row, and that row goes one value on each second after.
+REXCVAR_DEFINE_INT32(game_menu_test_s, 0, "UI",
+                     "Test automation: the game menu opens by itself this many seconds after start, on the Frame rate "
+                     "row, which then changes once a second; 0: never (the default)");
 REXCVAR_DEFINE_INT32(menu_background_opacity, 80, "UI",
                      "The game menu's black background, in percent opaque: 0 (the game shows through) to 100; 80 by "
                      "default (the user's choice; the menu's first look was 97). The menu changes it at once");
@@ -569,6 +574,18 @@ std::vector<Setting> MakeSettings(const std::string& file) {
     caps.push_back(Q(Tr(C_OFF), "Off"));
     add(T_FRAMERATE, "frame_cap", false, std::move(caps), 0, Tr(H_FRAMERATE));
   }
+  // naughty-bear-nx (2026-12-19, its first port's menu had it): the FPS counter (banjo_show_fps, read at start).
+  if (rex::cvar::GetFlagInfo("banjo_show_fps")) {
+    Setting x;
+    x.label = "FPS counter";
+    x.key = "banjo_show_fps";
+    x.help = "The frame rate and the CPU and GPU times in the top-left corner.";
+    x.restart = true;
+    x.choices = {C(Tr(C_OFF), "false", "false"), C(Tr(C_ON), "true", "true")};
+    x.default_choice = 0;
+    x.always_in_file = false;
+    s.push_back(std::move(x));
+  }
   add(T_HANDHELD, "banjo_renut_render_height_handheld", false,
       {C("960x540", "540", "540"), C("1024x576", "576", "576"), C("1088x612", "612", "612"),
        C("1152x648", "648", "648"), C("1216x684", "684", "684"), C("1280x720", "720", "720")},
@@ -979,6 +996,9 @@ void GameMenuDialog::Toggle() {
 // (renut_engine/gpu/backend/lsfg_present.cpp); the overlay always has a frame of its own, so its draws cannot tell.
 std::atomic<bool> g_renut_game_menu_open{false};
 
+// naughty-bear-nx (2026-12-19): the menu's font for the "Loading" spinner (loading_indicator.cpp); null before it is made.
+ImFont* GameMenuFontFor(const ImGuiIO& io) { return MenuFont(io); }
+
 void GameMenuDialog::Open() {
   // The menu's language: the game's (the language key's choice, "System" the console's), as the game shows it: its own
   // data's language for that one (English when the game lacks it). The rows take it at their first open, and again
@@ -1078,6 +1098,9 @@ void GameMenuDialog::Change(Setting& s, int step) {
     return;
   s.value = s.value < 0 ? (step > 0 ? 0 : n - 1) : (s.value + step % n + n) % n;
   s.dirty = true;
+  bumped_ = &s;
+  bump_dir_ = step < 0 ? -1 : 1;
+  bumped_at_ = ImGui::GetTime();
   if (!s.apply_on_close)
     Apply(s);
 }
@@ -1164,6 +1187,21 @@ int GameMenuDialog::RowCount() const {
 }
 
 void GameMenuDialog::OnDraw(ImGuiIO& io) {
+  if (const int test_s = REXCVAR_GET(game_menu_test_s); test_s > 0) {  // naughty-bear-nx: game_menu_test_s
+    static int test_step = -1;
+    const int now = int(ImGui::GetTime());
+    if (test_step < 0 && now >= test_s && state_ == State::kClosed) {
+      Open();
+      test_step = 0;
+      for (size_t i = 0; i < settings_.size(); ++i)
+        if (settings_[i].key == "frame_cap")
+          row_[kSettings] = int(i);
+    } else if (test_step >= 0 && state_ == State::kOpen && now >= test_s + 1 + test_step &&
+               size_t(row_[kSettings]) < settings_.size()) {
+      Change(settings_[size_t(row_[kSettings])], +1);
+      ++test_step;
+    }
+  }
   if (state_ == State::kClosed)
     return;
   rex::ui::NoteGameInputBlockDrawn();  // port 524 (lp3-nx): the input block holds while the menu is drawn
@@ -1197,7 +1235,10 @@ void GameMenuDialog::OnDraw(ImGuiIO& io) {
   // ---- Input (the menu's own: the window takes no ImGui navigation) ----
   const int before_tab = tab_;
   if (state_ == State::kOpen) {
-    if (Pressed(ImGuiKey_GamepadStart, ImGuiKey_Escape, ImGuiKey_None, false)) {
+    // naughty-bear-nx (2026-12-19): - (which opens it) and B close it too, as its first port's menu.
+    const ImGuiKey back = io.ConfigNavSwapGamepadButtons ? ImGuiKey_GamepadFaceDown : ImGuiKey_GamepadFaceRight;
+    if (Pressed(ImGuiKey_GamepadStart, ImGuiKey_Escape, ImGuiKey_None, false) ||
+        Pressed(ImGuiKey_GamepadBack, back, ImGuiKey_None, false)) {
       if (font)
         ImGui::PopFont();
       BeginClose();
@@ -1433,12 +1474,37 @@ void GameMenuDialog::DrawSettingsRows(std::vector<Setting>& rows, bool controls,
     const bool warn = s.key == "four_core_mode" && s.value != s.default_choice;  // Off: the warning's colour
     const ImVec2 vs = ImGui::CalcTextSize(value.c_str());
     const float vx = p.x + value_x + (value_w - vs.x) * 0.5f;
-    dl->AddText(ImVec2(vx, ty), U32(warn ? kWarn : pending ? kPending : (sel ? kAccent : kText)), value.c_str());
+    // naughty-bear-nx: the chosen row's value a little up, for its dots under it
+    const bool dots = sel && s.key != kResetKey && s.choices.size() > 1 && s.choices.size() <= 12;
+    const float vy = dots ? ty - font * 0.14f : ty;
+    dl->AddText(ImVec2(vx, vy), U32(warn ? kWarn : pending ? kPending : (sel ? kAccent : kText)), value.c_str());
     if (sel && s.key != kResetKey) {
-      const float cy = p.y + row_height_ * 0.5f, h = font * 0.32f;
-      const float lx = p.x + value_x + arrow_w * 0.35f, rx = p.x + value_x + value_w - arrow_w * 0.35f;
+      // naughty-bear-nx (2026-12-19, the user: "we can swap values but there no indicators for changing", in the game's
+      // style): the arrow of the way a change went is nudged out for 0.18 s, and a dot for each value sits under the
+      // value (the one shown filled), as the game's own selectors.
+      float push_l = 0.0f, push_r = 0.0f;
+      if (bumped_ == &s && bumped_at_ >= 0.0) {
+        const double t = (ImGui::GetTime() - bumped_at_) / 0.18;
+        if (t >= 0.0 && t < 1.0) {
+          const float out = float(std::sin(t * 3.14159265)) * font * 0.28f;
+          (bump_dir_ < 0 ? push_l : push_r) = out;
+        }
+      }
+      const float cy = vy + font * 0.5f;
+      const float h = font * 0.32f;
+      const float lx = p.x + value_x + arrow_w * 0.35f - push_l, rx = p.x + value_x + value_w - arrow_w * 0.35f + push_r;
       dl->AddTriangleFilled(ImVec2(lx, cy), ImVec2(lx + h * 1.3f, cy - h), ImVec2(lx + h * 1.3f, cy + h), U32(kAccent));
       dl->AddTriangleFilled(ImVec2(rx, cy), ImVec2(rx - h * 1.3f, cy - h), ImVec2(rx - h * 1.3f, cy + h), U32(kAccent));
+      const size_t n = s.choices.size();
+      if (n > 1 && n <= 12) {
+        const float gap = font * 0.5f, dy = p.y + row_height_ - font * 0.32f;
+        const float x0 = p.x + value_x + value_w * 0.5f - gap * float(n - 1) * 0.5f;
+        for (size_t c = 0; c < n; ++c) {
+          const bool on = int(c) == s.value;
+          dl->AddCircleFilled(ImVec2(x0 + gap * float(c), dy), on ? font * 0.14f : font * 0.1f,
+                              on ? U32(kAccent) : U32(kAccentDim), 12);
+        }
+      }
     }
     if (pending) {
       const char* tag = Tr(F_NEXT);

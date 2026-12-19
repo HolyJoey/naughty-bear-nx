@@ -77,3 +77,19 @@ of the scripts this port uses. The SDK configures with the linux-amd64 preset an
   shaders: never committed). Remake it after a new shader package.
 - The deko3d host tools on Linux: SPIRV-Cross from the main project's `work/SPIRV-Cross`, uam from
   `app/thirdparty/uam`, both with clang into `out/deko3d_tools`; then `tools/linux/switch_shaders.sh`.
+
+## From the first port: Xbox LIVE hiding, the menu, a loading spinner (2026-12-19)
+
+- `app/src/naughtybear_live.cpp`, always on (no setting): the main project's three hooks. `sub_82B63988` (a package
+  piece unpacked) blanks "Not connected to Xbox LIVE" and the leaderboard sign-in text with spaces; `sub_829DF6C0`
+  (a `$$key` looked up) sees `$$sharedmenu_trc_leaderboards_disclaimer`, and the pad filter
+  (`rex::input::SetStateFilter`) presses A in 0.1 s pulses, up to 3 s, until `sub_8259BD38` (PopUserPrompt).
+  The last two are only called through the dispatch table, so the hooks reach them without call-site changes.
+  PC run: both texts hidden, the prompt answered, the HUD clean.
+- The game menu (the base's) is the port settings menu now: `input_menu_combo_also = "MINUS"` opens it with − alone
+  (one button allowed there now, and never passed to the game), − or B close it, an FPS counter row, a dot under the
+  chosen row's value for each choice, and the arrow of a change nudged out. `game_menu_test_s` opens it by itself
+  for PC screenshots.
+- `app/src/loading_indicator.cpp`: a gold spinner and "Loading" in the corner until the game's first frame, and
+  whenever it stops presenting for 0.7 s (drawn over the last frame by the overlay's stall present).
+- The console's log: `log_file = "sdmc:/..."` wrote nothing; without it the log goes to `logs/` next to the NRO.

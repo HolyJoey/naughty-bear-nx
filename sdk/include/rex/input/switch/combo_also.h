@@ -20,7 +20,8 @@ struct ComboAlso {
 inline uint64_t ApplyComboAlso(ComboAlso& state, uint64_t held, uint64_t also, int64_t now_ms, int32_t wait_ms) {
   if (also == 0 || (also & (also - 1)) == 0) {
     state.mode = 0;
-    return held;
+    // naughty-bear-nx (2026-12-19): one button alone (input_menu_combo_also = "MINUS") is the menu's and never the game's.
+    return also == 0 ? held : (held & ~also);
   }
   const uint64_t part = held & also;
   if (part == 0) {
