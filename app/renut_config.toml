@@ -31,5 +31,5 @@ fp_moves_modeless = true
 # (tools/read_before_write.py, tools/non_argument_audit.py, the setjmp / longjmp addresses): docs/naughtybear-notes.md.
 
 project_name = "renut"
-file_path = "assets/Default.xex"
+file_path = "assets/default.xex"
 out_directory_path = "generated"

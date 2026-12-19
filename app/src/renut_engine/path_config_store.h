@@ -3,7 +3,9 @@
 #include <fstream>
 #include <optional>
 #include <string>
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 namespace PathConfigStore {
 
@@ -31,9 +33,15 @@ namespace PathConfigStore {
     }
 
     inline std::filesystem::path GetStorePath(const std::string& app_name) {
+#ifdef _WIN32
         wchar_t exe_path[MAX_PATH] = {};
         GetModuleFileNameW(nullptr, exe_path, MAX_PATH);
         std::filesystem::path dir = std::filesystem::path(exe_path).parent_path();
+#else
+        // naughtybear (2026-12-19): the Linux PC build: the executable's folder from /proc/self/exe.
+        std::error_code ec;
+        std::filesystem::path dir = std::filesystem::read_symlink("/proc/self/exe", ec).parent_path();
+#endif
         return dir / (app_name + ".cfg");
     }
 

@@ -1,0 +1,117 @@
+# naughtybear (2026-12-19): Renut's hooks placed by hand in Naughty Bear (XDK 2.0.9328), read by
+# tools/renut_hook_map_naughtybear.py before the state tables and the signature leads. One line per hook: Katamari's
+# function (the base's binding), Naughty Bear's address (or - to leave it unhooked), the evidence. Instruction counts
+# are Naughty Bear's against Katamari's (tools/xdk_2.0.5632_renut_sigs.json); the facts come from tools/fn_facts.py.
+#
+# Presentation
+sub_824E8E90  82F33D50  D3DDevice_Swap: the only VdSwap caller (also VdPersistDisplay, VdGetSystemCommandBuffer); 408 / 357
+sub_824E9428  82F343B0  D3DDevice_Present: calls 82F33920, Resolve 82F398F0, 82F3BF20, Swap 82F33D50, then 82F29630, Katamari's chain (Sync, Resolve, KickOff, Swap, SetScissorRect); 63 / 76
+sub_824E89E8  82F33920  D3D_SynchronizeToPresentationInterval: Present's first call; 114 / 106
+sub_824DDEE0  82F29630  D3DDevice_SetScissorRect: Present's last call, as Katamari's; reads the viewport (+0x3218..) and writes the integer rectangle (+0x3234..); 62 / 63
+# Device creation (the device init 82F42E70 is not a hook in Katamari either: its parts are)
+sub_824D0598  82F26FA0  Direct3D_CreateDevice: called by game code (3 callers), stores +0x5E80, calls the device init 82F42E70 last; 53 / 45
+sub_824ED278  82F402C8  D3D_XenonGpu_Initialize: called by the device init 82F42E70; 116 / 116
+sub_824E11A0  82F42700  D3D_InitializeApiState: called by the device init; 154 / 154
+sub_824DE3C0  82F29BA0  D3D_ResetAllState: called by the device init; 61 / 61
+sub_824E1408  82F42968  D3D_InitializePresentationParameters: called by the device init; VdQueryVideoMode, CreateTexture, CreateSurface, then SetRenderTarget and SetDepthStencilSurface, as Katamari's; 147 / 143
+sub_824D22D8  82F2C2C0  D3DDevice_CreateTexture: InitializePresentationParameters' first call, 10 callers in game code; 72 / 72
+sub_824D23F8  82F2C3E0  D3DDevice_CreateSurface: InitializePresentationParameters' second call; 78 / 74
+sub_824DE218  82F299B0  D3DDevice_SetGammaRamp: InitializePresentationParameters calls it, then SetPWLGamma, Katamari's order; stores +0x4214, +0x5E68; 52 / 49 (XDK 2.0.9407 takes Flags: check the hook's form)
+sub_824DE2F8  82F29A80  D3DDevice_SetPWLGamma: as above; 52 / 49
+sub_824E1B50  82F43158  D3D_CDevice_Uninitialize: VdShutdownEngines, VdSetGraphicsInterruptCallback; 104 / 111
+sub_824E05E8  82F3C298  D3DDevice_SetRingBufferParameters: the VdInitializeRingBuffer caller; 270 / 260
+# Render targets (the main project's notes, nx/renderer/xdk-d3d.md: the device's +0x3148 render targets, +0x3158 depth)
+sub_824DE868  82F2A030  D3DDevice_SetRenderTarget: stores render target i at +0x3148 + 4i; InitializePresentationParameters calls it; 211 / 217
+sub_824DEBD0  82F2A380  D3DDevice_SetDepthStencilSurface: stores +0x3158; called after SetRenderTarget by InitializePresentationParameters; 182 / 182
+sub_824F12B8  82F398F0  D3DDevice_Resolve: Present calls it; the main project hooked it as the resolve (r3 the device); 961 / 913
+# The ring
+sub_824E0298  82F3BF20  D3D_CDevice_KickOff: Present's call between Resolve and Swap, 73 callers; 64 / 63
+sub_824E0110  82F3BD98  D3D_CDevice_KickOffSegment: KickOff calls it; 97 / 97
+# Streams, viewport, surface info: Katamari's run SetScissorRect, SetStreamSource, SetIndices, SetGammaRamp, SetPWLGamma,
+# ResetAllState, D3D_SetViewport, SetViewport, SetSurfaceInfo, SetRenderTarget, SetDepthStencilSurface comes in the same
+# order here, 0x82F29630-0x82F2A380
+sub_824DDFE0  82F29778  D3DDevice_SetStreamSource: in order after SetScissorRect; stores the streams at +0x315C (main project's notes); 72 / 71
+sub_824DE188  82F29898  D3DDevice_SetIndices: in order; stores the index buffer +0x3144; 36 / 36
+sub_824DE4B8  82F29C98  D3D_SetViewport: in order after ResetAllState; 150 / 153
+sub_824DE730  82F29F00  D3DDevice_SetViewport: in order, 7 callers; 32 / 31
+sub_824DE7D0  82F29FA0  D3D_SetSurfaceInfo: in order; SetRenderTarget and SetDepthStencilSurface both call it; 36 / 38
+# Texture layout, locks and headers: Katamari's run from GetTextureDimensions to SetTexture, in order, 0x82F2A660-0x82F2C640
+sub_824D0650  82F2A660  D3D_GetTextureDimensions: called by GetLevelLayout and GetSubresourceLayout (and game code); 38 / 38
+sub_824D08A8  82F2A818  D3D_AlignTextureDimensions: in order after Surface_UnlockRect; 72 / 72
+sub_824D09C8  82F2A938  D3D_FindTextureSize: in order; Resolve calls it; 220 / 220
+sub_824D0D38  82F2ACA8  D3D_GetMipTailLevelOffsetCoords: in order; 86 / 86
+sub_824D0E90  82F2AE00  D3D_GetLevelLayout: in order; calls GetTextureDimensions; 244 / 241
+sub_824D1258  82F2B1D0  D3D_Get2DSurfaceDesc: in order; 64 / 64
+sub_824D1358  82F2B2D0  D3D_Get3DSurfaceDesc: in order, after the 2D form; 64 / 64
+sub_824D1458  82F2B3D0  D3D_GetSubresourceLayout: in order; calls GetTextureDimensions; 313 / 303
+sub_824D1918  82F2B8B8  D3D_LockSurface: in order; 53 / 50
+sub_824D19E0  82F2B990  D3D_Lock2DSurface: in order; the texture lock thunks 82F2C1C0 and 82F2C2A0 tail-jump to it; 36 / 35
+sub_824D1A70  82F2BA20  D3D_Lock3DSurface: in order; 43 / 42
+sub_824D1B18  82F2BAD0  D3D_SetTextureHeader: in order; CreateTexture calls it; 189 / 196
+sub_824D2090  82F2C048  D3DTexture_GetSurfaceLevel: in order after GetLevelCount; 46 / 46
+sub_824D2160  82F2C108  D3DCubeTexture_GetCubeMapSurface: in order; 45 / 46
+sub_824D2228  82F2C1E8  D3DVolumeTexture_GetVolumeLevel: in order, the third of the three; 43 / 43
+sub_824D2148  -         D3DLineTexture_LockRect: Katamari's 6 instructions sit between GetSurfaceLevel and GetCubeMapSurface; here that place holds a 1-instruction thunk (82F2C100); the 7-instruction lock thunks 82F2C1C0 and 82F2C2A0 are the cube's and the 2D texture's by their order. Left unhooked until a census shows the game using line textures
+sub_824D2520  82F2C518  D3DSurface_GetDesc: in order after CreateSurface; 38 / 38
+sub_824D25B8  82F2C5B0  D3DSurface_LockRect: in order; 9 / 8
+sub_824D25D8  82F2C5D8  D3DVolume_GetDesc: in order; 17 / 17
+sub_824D2640  82F2C640  D3DDevice_SetTexture: in order after Volume_LockBox; stores the textures at +0x31B0 (main project's notes), 17 callers; 99 / 94
+# Shaders: Katamari's run ConstantB x2, SetPixelShader, SetVertexShader, SetVertexDeclaration, CreateVertexDeclaration,
+# SetShaderGPRAllocation, in order, 0x82F2E2B0-0x82F2E9B0
+sub_824D4470  82F2E2B0  D3DDevice_SetVertexShaderConstantB: in order after the two ConstantF setters (82F2E100, 82F2E1D8); 23 / 23
+sub_824D44D0  82F2E310  D3DDevice_SetPixelShaderConstantB: in order, the second; 23 / 23
+sub_824D4630  82F2E498  D3DDevice_SetPixelShader: in order; stores +0x3244; 111 / 111 (the main project's notes had it as the vertex shader, a guess by the field)
+sub_824D4930  82F2E658  D3DDevice_SetVertexShader: in order; stores +0x3248; 115 / 115
+sub_824D4B48  82F2E828  D3DDevice_SetVertexDeclaration: in order; 15 callers; 5 / 5
+sub_824D4C50  82F2E930  D3DDevice_CreateVertexDeclaration: in order; 32 / 33
+sub_824D4CD8  82F2E9B0  D3DDevice_SetShaderGPRAllocation: in order; 58 / 58
+sub_824D3FE0  82F2DF78  D3D_CleanupGprAllocationSetup: SetShaderGPRAllocation's only callee here; 70 / 69
+# Draws
+sub_824D9D08  82F38988  D3DDevice_DrawVertices: writes DRAW_INDX (main project's notes), 2 game callers; 251 / 250
+sub_824DA0F0  82F38D78  D3DDevice_DrawIndexedVertices: reads the index buffer +0x3144, 2 game callers; 275 / 278
+# The device object: Katamari's run AddRef, CBlocker_Check, Release, AcquireThreadOwnership, ReleaseThreadOwnership,
+# UnsetAll, CreateDevice comes in the same order here, 0x82F26A00-0x82F26FA0
+sub_824D01C8  82F26A00  D3DDevice_AddRef: in order, 4 callers; 5 / 5
+sub_824D0290  82F26A18  D3D_CBlocker_Check: in order; reads the owner thread +0x2A88; Swap calls it; 54 / 53
+sub_824D0368  82F26B40  D3DDevice_Release: in order; calls Uninitialize 82F43158 (the last reference), 10 callers; 21 / 21
+sub_824D0430  82F26C18  D3DDevice_AcquireThreadOwnership: in order, stores the owner thread +0x2A88; 16 / 16
+sub_824D0488  82F26C70  D3DDevice_UnsetAll: in order; calls SetRenderTarget, SetDepthStencilSurface, both shaders, SetVertexDeclaration, SetIndices, SetStreamSource, SetTexture; 68 / 68
+# Resources: after GetType (82F22928, a lead) Katamari's run Destroy, LockResource, UnlockResource, AddRef, Release,
+# CreateVertexBuffer, VB Lock / Unlock, CreateIndexBuffer, IB Lock, ConstantBuffer_Unlock; here Destroy and LockResource
+# moved (82F237C0, 82F239E0), and the buffer locks are not functions of their own
+sub_824DB448  82F229B8  D3D_UnlockResource: the three unlocks (ConstantBuffer 82F22E78, ArrayTexture 82F2A798, Surface 82F2A800) tail-jump to it; 83 / 65
+sub_824DB028  82F237C0  D3DResource_Destroy: Release (82F23D28: 32 instructions as Katamari's, 43 callers) calls it on the last reference; 135 / 121
+sub_824DB210  82F239E0  D3D_LockResource: LockSurface 82F2B8B8 calls it, and 82F23DA8 (18 instructions, beside ConstantBuffer_Unlock in its callers: the constant buffer lock); reads the owner +0x2A88; 210 / 141 (much grown: read it before trusting the hook)
+sub_824DB698  82F22D00  D3DDevice_CreateVertexBuffer: in order, 2 game callers; 50 / 50
+sub_824DB7C0  82F22DC8  D3DDevice_CreateIndexBuffer: in order, 2 game callers; 43 / 43
+sub_824DB760  -         D3DVertexBuffer_Lock: no function of its own here (LockResource has two callers, neither one)
+sub_824DB7B0  -         D3DVertexBuffer_Unlock: likewise
+sub_824DB870  -         D3DIndexBuffer_Lock: likewise
+# Clears
+sub_824F3370  82F35788  D3DDevice_Clear: 6 game callers, calls only 82F35660; 47 / 47
+sub_824F3248  82F35660  D3DDevice_ClearF: Clear's callee; reads the render targets +0x3148..0x3158; 74 / 73
+# Shaders: found by XGRegister*Shader's stores (Renut's notes: the type 6 / 7, one reference, BaseFlush 0xFFFF0000 at +0x14)
+sub_824D4838  82F30090  XGRegisterVertexShader: stores the header with BaseFlush 0xFFFF0000 at +0x14, reads the container +0x368, +0x380, +0x384; 62 / 62
+sub_824D6120  82F30188  D3DDevice_CreateVertexShader: the only library caller of XGRegisterVertexShader; allocates, copies, registers; 4 game callers; 60 / 60
+sub_824D6010  82F2FF60  D3DDevice_CreatePixelShader: the only library caller of XGRegisterPixelShader 82F2E460; allocates, copies, registers; 4 game callers; 60 / 68
+# Second pass (tools/renut_hook_place_naughtybear.py): hooks left UNHOOKED by the first remap, or by katamari-nx, keyed
+# by the name on their UNHOOKED line (Katamari's address, N&B's, or the base's placeholder)
+sub_824D92B8  82F37EF0  D3DDevice_BeginVertices: stores the vertices ring end +0x3554 (ssasr-nx's layout), 293 / 296
+sub_824D9758  82F38388  D3DDevice_DrawVerticesUP: BeginVertices, then the copy (8308F720), 7 callers; 18 / 23
+sub_8263F2B8  82F388E8  D3DDevice_DrawIndexedVerticesUP: BeginIndexedVertices 82F383D0, then the copies; 4 callers; 40 instructions
+sub_BeginIndexedVertices  82F383D0  D3DDevice_BeginIndexedVertices: stores +0x3554 and +0x3554..0x3564 as BeginVertices, 326 instructions
+sub_8263ED90  82F37EE0  D3DDevice_EndIndexedVertices (and EndVertices): lwz r11,0x3554(r3); stw r11,0x30(r3); blr, the called end Renut's note asks a port to bind
+sub_826375A0  82F2E460  XGRegisterPixelShader: type 7, one reference, BaseFlush 0xFFFF0000 at +0x14, the physical part at +0x18; 14 instructions
+sub_824EFBC8  82F37138  D3DDevice_BeginTiling (full form): the game's replay passes rects r6, colour r7, Z f1; calls SetViewport, SetScissorRect, ClearF; 219 instructions
+sub_824F0150  82F37798  D3DDevice_EndTiling (full form): the replay passes r4 flags, r5 rects, r6 dest texture, r7 colour, f1 Z, r9 stencil, r10 parameters; calls Resolve; 302 instructions
+sub_824E0590  82F3C240  D3DDevice_InsertCallback: (device, type, callback, context); kicks when the ring is past its guarantee; 21 / 21
+sub_824DFC48  82F3AFB8  D3D_CDevice_BlockOnFence: (device, fence, type, nokick): kicks, then waits through CBlocker_Check; Destroy, LockResource and Swap call it; 51 / 49
+sub_8225D1D0  82F3B088  D3DDevice_BlockOnFence: (fence): the global device (VdGlobalDevice slot), then CDevice::BlockOnFence type 6
+sub_824E03D0  82F3C058  D3DDevice_IsFencePending: (fence): the global device, kicks the current fence, compares with the completed one; 36 / 30
+sub_824E0518  82F3C1C8  D3DDevice_BlockUntilIdle: kicks and waits for the current fence (+0x2A9C); 11 callers; 30 / 29
+sub_824E04B0  82F3C150  D3D_CDevice_BeginRingBig: reads the ring pointer and limit (+0x30, +0x34), kicks when full; 13 callers; 30 / 26
+sub_824EFA58  82F36FC8  D3DDevice_SetPredication: stores +0x3254, +0x3258, +0x325C and +0x2AB4, +0x2AB8; 92 / 91
+
+sub_824D4838  82F30090  XGRegisterVertexShader: stores the header with BaseFlush 0xFFFF0000 at +0x14, reads the container +0x368, +0x380, +0x384; 62 / 62
+sub_824D6120  82F30188  D3DDevice_CreateVertexShader: the only library caller of XGRegisterVertexShader; allocates, copies, registers; 4 game callers; 60 / 60
+sub_824D6010  82F2FF60  D3DDevice_CreatePixelShader: the only library caller of XGRegisterPixelShader 82F2E460; allocates, copies, registers; 4 game callers; 60 / 68

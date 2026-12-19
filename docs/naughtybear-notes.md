@@ -19,3 +19,29 @@ files are the owner's own, at `app/assets` (a link to the main project's `work/g
 The base is built and tested on Windows. This PC runs Linux (Debian, clang 21), so `tools/linux/` holds the Linux forms
 of the scripts this port uses. The SDK configures with the linux-amd64 preset and `-DSDL_X11_XSCRNSAVER=OFF
 -DSDL_X11_XTEST=OFF` (those two dev packages are not installed), with clang-21; it needs libx11-xcb-dev.
+- The PC build (`tools/linux/build_pc.sh`): clang 21 with `-march=x86-64-v2` (the SDK's SSSE3 code, as the base's
+  pc_env.bat), Vulkan, no Tracy. It needs Debian's python3-xxhash, python3-pil and python3-numpy, the system
+  glslangValidator (`BANJO_GLSLANG_VALIDATOR`), and DXC's Linux build in
+  `app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin/` (dxc-linux, libdxcompiler.so, libdxil.so from renderbag/dxc-bin
+  at the commit XenosRecomp pins; git-ignored). The path setup wizard has no folder dialog on Linux.
+- The Switch build (`tools/linux/build_switch.sh`): devkitA64 from `DEVKITPRO` (default: the main project's
+  work/devkitpro), the base's toolchain file.
+
+## Renut's hooks
+- Naughty Bear's D3D9 is 2.0.9328 QFE 0 (the XEX's library list). The 329 hooks the base has at Beautiful Katamari's
+  addresses were moved by `tools/renut_hook_map_naughtybear.py` (the hand map `tools/renut_hook_map_naughtybear.txt`,
+  the render and sampler state tables at 0x8330C790 / 0x8330CC50, signature leads checked by size) and
+  `tools/renut_hook_remap_naughtybear.py`; `tools/renut_hook_place_naughtybear.py` places the rest (its "Second pass").
+  Each hook line names its evidence. `tools/fn_facts.py` and `tools/ppc_abs_refs.py` read the generated code and image.
+- Left unhooked (each line says why): DrawIndexedTessellatedVertices, BeginRingManual (inlined),
+  RingBufferDeviceAllocate, SetSurfaceClip, SetScreenExtentQueryMode, GetMaxMipLevels, BlockSizeOfGpuFormat,
+  SetTexture_Inline, and the hooks katamari-nx had no counterpart for.
+- The device layout is ssasr-nx's (ChanseyIsTheBest/ssasr-nx f96b8fa1, Sonic & SEGA All-Stars Racing, the same XDK),
+  taken by `tools/apply_ssasr_layout.py` from its `(ssasr-nx: old->new)` tags. Each value checked here agrees with a
+  field Naughty Bear's D3D functions use (index buffer +0x3144, targets +0x3148, shaders +0x3244 / +0x3248, viewport
+  +0x3218, predication +0x3254, presentation surfaces +0x3AB8, swap count +0x4180, side buffer +0x4228, ...).
+- Game data addresses, Naughty Bear's own: the format table 0x822DFD98, the Hi-Z owner 0x833C988C, XPhysicalAlloc's
+  no-large-pages flag 0x833CE608, the global qword 0x8330CE78, the VdGlobalDevice slot 0x8200064C, the full viewport
+  0x82308380.
+- Naughty Bear's levels use predicated tiling (two tiles); BeginTiling 0x82F37138 / EndTiling 0x82F37798 take the
+  full argument form.

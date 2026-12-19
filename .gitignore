@@ -48,3 +48,8 @@ pgo/*
 # 2026-11-11 (port 81): the in-place copies' form has a profile of its own (CMake BANJO_PGO_DIR_IN_PLACE), kept the same way
 pgo-inplace/*
 !pgo-inplace/*.gcda
+
+# naughtybear (2026-12-19): DXC's Linux binaries, from renderbag/dxc-bin at XenosRecomp's pinned commit 12395e36
+# (tools/linux/README.md); the base ships none for any platform.
+app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin/bin/
+app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin/lib/

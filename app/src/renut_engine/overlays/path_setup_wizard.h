@@ -7,8 +7,10 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#ifdef _WIN32
 #include <shobjidl.h>
 #include <windows.h>
+#endif
 
 class PathSetupWizard : public rex::ui::ImGuiDialog {
 public:
@@ -111,6 +113,7 @@ private:
     }
 
     static std::string BrowseForFolder(const char* default_path) {
+#ifdef _WIN32
         std::string result;
         IFileDialog* dlg = nullptr;
         if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr,
@@ -153,6 +156,11 @@ private:
 
         dlg->Release();
         return result;
+#else
+        // naughtybear (2026-12-19): no folder dialog in the Linux build; the path is typed in.
+        (void)default_path;
+        return {};
+#endif
     }
 
     void TryCommit() {
