@@ -56,6 +56,9 @@ this repository (`app/`, `tools/`, `docs/`) is GPL-3.0 (`LICENSE`).
   Pinhorn (SIL Open Font License 1.1); Cousine by Steve Matteson (SIL Open Font License 1.1, as the font file's own
   name table and Dear ImGui's docs/FONTS.md say). The default ("System") is the console's own shared font, read at run
   time, not shipped.
+- **The Naughty Bear menu's fonts** (`app/fonts`, a Latin subset of each, embedded by `app/CMakeLists.txt`): Chewy by
+  Sideshow (Apache License 2.0, `app/fonts/chewy-LICENSE.txt`); Nunito ExtraBold Italic by the Nunito Project Authors
+  (SIL Open Font License 1.1, `app/fonts/nunito-OFL.txt`).
 - **deko3d** (devkitPro): zlib, linked from devkitPro's portlibs.
 - **MAKO Scaler** (github.com/eugeniosegala/MAKO, Copyright (C) 2025-2026 Eugenio Segala and contributors):
   GPL-3.0-or-later. Its spatial reconstruction shader (`engine/mako-render/src/shaders/spatial_scaling.comp`) as

@@ -72,6 +72,11 @@ REXCVAR_DEFINE_STRING(menu_font, "System", "UI",
 REXCVAR_DEFINE_INT32(game_menu_test_s, 0, "UI",
                      "Test automation: the game menu opens by itself this many seconds after start, on the Frame rate "
                      "row, which then changes once a second; 0: never (the default)");
+// naughty-bear-nx (2026-12-19, the user: "the port settings menu on ultimate to have look of our customized port settings
+// on main"): Felt, its first port's menu: a red felt patch with white stitches, the title on a yellow patch, a star by
+// the chosen row, the values on pills between gold arrows, the buttons as the game's prompts, the game's fonts.
+// Classic: the base's green and black window (menu_color, menu_font and menu_background_opacity apply to it only).
+REXCVAR_DEFINE_STRING(menu_style, "Felt", "UI", "The game menu's look: Felt (Naughty Bear's) or Classic");
 REXCVAR_DEFINE_INT32(menu_background_opacity, 80, "UI",
                      "The game menu's black background, in percent opaque: 0 (the game shows through) to 100; 80 by "
                      "default (the user's choice; the menu's first look was 97). The menu changes it at once");
@@ -104,7 +109,11 @@ ImFont* MenuFont(const ImGuiIO& io) { return InAtlas(io, io.DisplaySize.y > 900.
 float g_size_main[2] = {22.0f, 33.0f};
 float g_size_text[2] = {18.0f, 27.0f};
 bool g_cjk_sizes_once = false;
-float MenuFontSize(const ImGuiIO& io) { return g_size_main[io.DisplaySize.y > 900.0f ? 1 : 0]; }
+bool g_felt_sizes = false;  // naughty-bear-nx: Felt's text follows its 1280x720 canvas (exact on the Switch's 720 and 1080)
+float FeltScale(const ImGuiIO& io) { return std::min(io.DisplaySize.x / 1280.0f, io.DisplaySize.y / 720.0f); }
+float MenuFontSize(const ImGuiIO& io) {
+  return g_felt_sizes ? 27.0f * FeltScale(io) : g_size_main[io.DisplaySize.y > 900.0f ? 1 : 0];
+}
 
 // The smaller text's font and size this frame (OnDraw sets them): its own font, else the current one at 0.8.
 ImFont* g_text_font = nullptr;
@@ -113,6 +122,8 @@ void PickTextFont(const ImGuiIO& io) {
   ImFont* own = InAtlas(io, io.DisplaySize.y > 900.0f ? g_font_large_text : g_font_small_text);
   g_text_font = own ? own : ImGui::GetFont();
   g_text_size = own ? g_size_text[io.DisplaySize.y > 900.0f ? 1 : 0] : ImGui::GetFontSize() * 0.8f;
+  if (own && g_felt_sizes)
+    g_text_size = 21.0f * FeltScale(io);
 }
 ImVec2 TextSize(const char* text, float wrap = 0.0f) {
   return g_text_font->CalcTextSizeA(g_text_size, FLT_MAX, wrap, text);
@@ -170,8 +181,8 @@ std::string ButtonName(const std::string& raw) {
 // ---- Colours: green and black ---------------------------------------------------------------------------------------
 
 const ImVec4 kBlack(0.012f, 0.020f, 0.014f, 0.97f);
-const ImVec4 kText(0.880f, 1.000f, 0.900f, 1.00f);
-const ImVec4 kTextDim(0.500f, 0.660f, 0.540f, 1.00f);
+ImVec4 kText(0.880f, 1.000f, 0.900f, 1.00f);  // naughty-bear-nx: set by SetTheme (Felt changes them)
+ImVec4 kTextDim(0.500f, 0.660f, 0.540f, 1.00f);
 const ImVec4 kWarn(1.000f, 0.720f, 0.180f, 1.00f);  // the four-core option's warning, and its Off
 
 // blur-nx (2026-11-18, the user: "add a colour change option for the menu UI yellow, red, green, blue, purple, pink,
@@ -184,6 +195,7 @@ ImVec4 kPanel(0.030f, 0.060f, 0.038f, 1.00f);
 ImVec4 kPending(0.780f, 0.960f, 0.350f, 1.00f);  // a * setting's value for the next start
 bool g_rainbow = false;
 float g_rainbow_hue = 0.0f;
+bool g_felt = false;  // naughty-bear-nx: menu_style = Felt (read when the fonts are made, at start)
 
 ImVec4 Hue(float h, float s = 0.72f, float v = 0.97f) {
   ImVec4 c(0, 0, 0, 1);
@@ -201,6 +213,19 @@ void SetTheme(const std::string& name, double time) {
       {"Purple", 0.67f, 0.42f, 1.00f}, {"Pink", 1.00f, 0.44f, 0.76f},   {"Orange", 1.00f, 0.58f, 0.17f},
       {"White", 0.93f, 0.93f, 0.93f},
   };
+  if (g_felt) {  // naughty-bear-nx: the felt patch's colours (the rows' band and the panels see-through dark)
+    g_rainbow = false;
+    kAccent = ImVec4(1.000f, 0.878f, 0.400f, 1.00f);     // the game's gold
+    kAccentDim = ImVec4(1.000f, 1.000f, 1.000f, 0.47f);  // the stitches' white, dimmed
+    kAccentDark = ImVec4(0.000f, 0.000f, 0.000f, 0.14f);
+    kPanel = ImVec4(0.000f, 0.000f, 0.000f, 0.08f);
+    kPending = ImVec4(1.000f, 0.940f, 0.660f, 1.00f);
+    kText = ImVec4(1.000f, 1.000f, 1.000f, 1.00f);
+    kTextDim = ImVec4(1.000f, 0.914f, 0.890f, 1.00f);
+    return;
+  }
+  kText = ImVec4(0.880f, 1.000f, 0.900f, 1.00f);
+  kTextDim = ImVec4(0.500f, 0.660f, 0.540f, 1.00f);
   g_rainbow = rex::string::compare_case(name.c_str(), "Rainbow") == 0;
   ImVec4 a(0.200f, 0.930f, 0.420f, 1.0f);
   bool green = !g_rainbow;
@@ -231,6 +256,111 @@ void SetTheme(const std::string& name, double time) {
 }
 
 ImU32 U32(const ImVec4& c, float alpha = 1.0f) { return ImGui::GetColorU32(ImVec4(c.x, c.y, c.z, c.w * alpha)); }
+
+// ---- Felt (naughty-bear-nx, 2026-12-19: its first port's nx/src/port_menu.cpp, drawn at any scale) ------------------
+
+constexpr ImU32 Rgba(int r, int g, int b, int a = 255) { return IM_COL32(r, g, b, a); }
+ImFont* g_felt_title_small = nullptr;  // Chewy, for the title (Latin letters only: the title is English)
+ImFont* g_felt_title_large = nullptr;
+
+// The stitches: a dashed line along a rounded rectangle (s: pixels per unit)
+void FeltStitch(ImDrawList* dl, ImVec2 a, ImVec2 b, float r, ImU32 col, float s) {
+  dl->PathClear();
+  dl->PathRect(a, b, r);
+  ImVector<ImVec2> path = dl->_Path;
+  dl->PathClear();
+  if (path.Size < 2)
+    return;
+  const ImVec2 start = path[0];  // a copy: push_back may move the storage it would read from
+  path.push_back(start);
+  const float dash = 10.0f * s, gap = 7.0f * s, thick = 3.0f * s, period = dash + gap;
+  float walked = 0.0f;
+  for (int i = 0; i + 1 < path.Size; i++) {
+    const ImVec2 p = path[i], q = path[i + 1];
+    const float length = std::hypot(q.x - p.x, q.y - p.y);
+    if (!(length > 0.0f) || length > 1e5f)
+      continue;
+    const float from = walked, to = walked + length;
+    for (float d = std::floor(from / period) * period; d < to; d += period) {
+      const float s0 = std::max(d, from), s1 = std::min(d + dash, to);
+      if (s1 <= s0)
+        continue;
+      const float t0 = (s0 - from) / length, t1 = (s1 - from) / length;
+      dl->AddLine(ImVec2(p.x + (q.x - p.x) * t0, p.y + (q.y - p.y) * t0),
+                  ImVec2(p.x + (q.x - p.x) * t1, p.y + (q.y - p.y) * t1), col, thick);
+    }
+    walked = to;
+  }
+}
+
+// A felt patch: its shadow, the cloth, the stitches 9 units in
+void FeltPatch(ImDrawList* dl, ImVec2 a, ImVec2 b, float r, ImU32 fill, float s) {
+  dl->AddRectFilled(ImVec2(a.x, a.y + 6.0f * s), ImVec2(b.x, b.y + 6.0f * s), Rgba(0, 0, 0, 46), r);
+  dl->AddRectFilled(a, b, fill, r);
+  FeltStitch(dl, ImVec2(a.x + 9.0f * s, a.y + 9.0f * s), ImVec2(b.x - 9.0f * s, b.y - 9.0f * s), r - 8.0f * s,
+             Rgba(255, 255, 255, 205), s);
+}
+
+void FeltStar(ImDrawList* dl, ImVec2 c, float size, float degrees, ImU32 col) {
+  static constexpr float kStar[10][2] = {{.50f, 0}, {.61f, .35f}, {.98f, .35f}, {.68f, .57f}, {.79f, .91f},
+                                         {.50f, .70f}, {.21f, .91f}, {.32f, .57f}, {.02f, .35f}, {.39f, .35f}};
+  const float a = degrees * 3.14159265f / 180.0f, co = std::cos(a), si = std::sin(a);
+  ImVec2 points[10];
+  for (int i = 0; i < 10; i++) {
+    const float px = (kStar[i][0] - .5f) * size, py = (kStar[i][1] - .5f) * size;
+    points[i] = ImVec2(c.x + px * co - py * si, c.y + px * si + py * co);
+  }
+  dl->AddConcavePolyFilled(points, 10, col);
+}
+
+// Turns what was drawn since vertex `first` around a point
+void FeltTurn(ImDrawList* dl, int first, ImVec2 o, float degrees) {
+  const float a = degrees * 3.14159265f / 180.0f, co = std::cos(a), si = std::sin(a);
+  for (int i = first; i < dl->VtxBuffer.Size; i++) {
+    ImVec2& v = dl->VtxBuffer[i].pos;
+    const float dx = v.x - o.x, dy = v.y - o.y;
+    v = ImVec2(o.x + dx * co - dy * si, o.y + dx * si + dy * co);
+  }
+}
+
+// A thick chevron, left (dir -1) or right (+1): gold with a dark edge, as the game's own selectors' arrows
+void FeltChevron(ImDrawList* dl, ImVec2 c, float dir, float h, ImU32 fill) {
+  const auto stroke = [&](float dy, ImU32 col, float thick) {
+    dl->PathLineTo(ImVec2(c.x - dir * h * 0.22f, c.y - h * 0.5f + dy));
+    dl->PathLineTo(ImVec2(c.x + dir * h * 0.22f, c.y + dy));
+    dl->PathLineTo(ImVec2(c.x - dir * h * 0.22f, c.y + h * 0.5f + dy));
+    dl->PathStroke(col, ImDrawFlags_None, thick);
+  };
+  stroke(h * 0.1f, Rgba(0, 0, 0, 60), h * 0.42f);  // its shadow
+  stroke(0.0f, Rgba(122, 62, 24), h * 0.42f);      // the edge
+  stroke(0.0f, fill, h * 0.24f);
+}
+
+// A button as the game shows its prompts: a coloured ball with its letter (r: the ball's radius)
+void FeltButton(ImDrawList* dl, ImVec2 c, float r, const char* letter, ImU32 col, ImFont* font, float size) {
+  dl->AddCircleFilled(ImVec2(c.x, c.y + r * 0.13f), r, Rgba(0, 0, 0, 60));
+  dl->AddCircleFilled(c, r, col);
+  const ImVec2 m = font->CalcTextSizeA(size, FLT_MAX, 0.0f, letter);
+  dl->AddText(font, size, ImVec2(c.x - m.x * 0.5f, c.y - m.y * 0.5f), Rgba(255, 255, 255), letter);
+}
+
+// The D-pad's left and right as a prompt, a ball like the buttons'
+void FeltDPad(ImDrawList* dl, ImVec2 c, float r) {
+  const ImU32 white = Rgba(255, 255, 255);
+  const float k = r / 15.0f;
+  dl->AddCircleFilled(ImVec2(c.x, c.y + 2.0f * k), r, Rgba(0, 0, 0, 60));
+  dl->AddCircleFilled(c, r, Rgba(72, 78, 98));
+  dl->AddTriangleFilled(ImVec2(c.x - 10 * k, c.y), ImVec2(c.x - 3 * k, c.y - 6 * k), ImVec2(c.x - 3 * k, c.y + 6 * k), white);
+  dl->AddTriangleFilled(ImVec2(c.x + 10 * k, c.y), ImVec2(c.x + 3 * k, c.y + 6 * k), ImVec2(c.x + 3 * k, c.y - 6 * k), white);
+}
+
+// Text with the game's soft shadow under it
+void FeltText(ImDrawList* dl, ImFont* font, float size, ImVec2 p, ImU32 col, const char* text, float wrap = 0.0f,
+              bool shadow = true) {
+  if (shadow)
+    dl->AddText(font, size, ImVec2(p.x, p.y + std::max(1.0f, size * 0.07f)), Rgba(0, 0, 0, 60), text, nullptr, wrap);
+  dl->AddText(font, size, p, col, text, nullptr, wrap);
+}
 
 // Port 180: the window's black at menu_background_opacity (0-100 %; 80 by default, kBlack's own alpha was 0.97).
 ImVec4 BackgroundBlack() {
@@ -718,6 +848,7 @@ std::vector<Setting> MakeSettings(const std::string& file) {
        Q("ZL+ZR+(-)", "ZL+ZR+MINUS"), Q(Tr(C_STICKS), "LSTICK+RSTICK")},
       0, TrS(H_MENUBUTTONS, file.c_str()));
   // blur-nx (2026-11-18, the user's requests): the menu's colour and font, both at once.
+  if (!g_felt)  // naughty-bear-nx: the colour, font and opacity are the Classic look's
   add(T_MENUCOLOR, "menu_color", false,
       {Q(Tr(C_GREEN), "Green"), Q(Tr(C_YELLOW), "Yellow"), Q(Tr(C_RED), "Red"), Q(Tr(C_BLUE), "Blue"),
        Q(Tr(C_PURPLE), "Purple"), Q(Tr(C_PINK), "Pink"), Q(Tr(C_ORANGE), "Orange"), Q(Tr(C_WHITE), "White"),
@@ -728,6 +859,7 @@ std::vector<Setting> MakeSettings(const std::string& file) {
         x.key == "banjo_renut_dynamic_resolution_handheld" || x.key == "banjo_renut_dynamic_resolution_docked" ||
         x.key == "msaa_level" || x.key == "msaa_level_handheld" || x.key == "msaa_level_docked")
       x.apply_on_close = true;
+  if (!g_felt)
   add(T_MENUFONT, "menu_font", false,
       {Q(Tr(C_SYSTEM), "System"), Q(Tr(C_PIXEL), "Pixel"), Q("Roboto", "Roboto"), Q("Karla", "Karla"),
        Q("Cousine", "Cousine")},
@@ -737,7 +869,8 @@ std::vector<Setting> MakeSettings(const std::string& file) {
     std::vector<Choice> opacity;
     for (int p = 0; p <= 100; p += 10)
       opacity.push_back(C(std::to_string(p) + " %", std::to_string(p), std::to_string(p)));
-    add(T_MENUOPACITY, "menu_background_opacity", false, std::move(opacity), 8, Tr(H_MENUOPACITY));  // 80 %
+    if (!g_felt)
+      add(T_MENUOPACITY, "menu_background_opacity", false, std::move(opacity), 8, Tr(H_MENUOPACITY));  // 80 %
   }
   if (g_game_rows)  // banjo-nx (2026-11-19): the game's own rows (game_menu.h)
     g_game_rows(s, g_lang, file);
@@ -920,6 +1053,16 @@ void AddGameMenuFonts(ImFontAtlas* atlas) {
     data = kMenuFontCousine, size = int(sizeof(kMenuFontCousine));
     sizes[0] = 20.0f, sizes[1] = 30.0f, sizes[2] = 17.0f, sizes[3] = 25.0f;
   }
+  // naughty-bear-nx: Felt draws in the game's Nunito (Latin letters; the rest from Roboto and the console's fonts,
+  // merged under it below), whatever menu_font says.
+  g_felt = rex::string::compare_case(REXCVAR_GET(menu_style).c_str(), "Felt") == 0;
+  if (g_felt) {
+    data = kMenuFontNunito, size = int(sizeof(kMenuFontNunito));
+    config.OversampleH = 2;
+    config.PixelSnapH = false;
+    sizes[0] = 27.0f, sizes[1] = 40.5f, sizes[2] = 21.0f, sizes[3] = 31.5f;
+    g_felt_sizes = true;
+  }
 #if REX_PLATFORM_SWITCH
   const bool shared_fonts = REXCVAR_GET(menu_shared_fonts);  // port 700
   if (shared_fonts)
@@ -942,6 +1085,13 @@ void AddGameMenuFonts(ImFontAtlas* atlas) {
   // standard (Latin, Cyrillic, Japanese), Korean, and the two Chinese ones.
   auto add = [&](float px) {
     ImFont* f = atlas->AddFontFromMemoryTTF(bytes, size, px, &config, kRanges);
+    if (g_felt) {  // naughty-bear-nx: what Nunito lacks (accents, Cyrillic) from Roboto
+      ImFontConfig merge = config;
+      merge.MergeMode = true;
+      merge.FontDataOwnedByAtlas = false;
+      atlas->AddFontFromMemoryTTF(const_cast<unsigned char*>(kMenuFontRoboto), int(sizeof(kMenuFontRoboto)), px * 0.92f,
+                                  &merge, kRanges);
+    }
 #if REX_PLATFORM_SWITCH
     for (int type : {0 /* Standard */, 4 /* KO */, 1 /* ChineseSimplified */, 3 /* ChineseTraditional */}) {
       if (!REXCVAR_GET(menu_shared_fonts))  // port 700
@@ -964,6 +1114,15 @@ void AddGameMenuFonts(ImFontAtlas* atlas) {
   g_font_small_text = add(sizes[2]);
   g_font_large = g_cjk_sizes_once ? g_font_small : add(sizes[1]);
   g_font_large_text = g_cjk_sizes_once ? g_font_small_text : add(sizes[3]);
+  if (g_felt) {  // naughty-bear-nx: the title's Chewy
+    ImFontConfig title;
+    title.FontDataOwnedByAtlas = false;
+    title.OversampleH = 2;
+    g_felt_title_small = atlas->AddFontFromMemoryTTF(const_cast<unsigned char*>(kMenuFontChewy), int(sizeof(kMenuFontChewy)),
+                                                     54.0f, &title);
+    g_felt_title_large = atlas->AddFontFromMemoryTTF(const_cast<unsigned char*>(kMenuFontChewy), int(sizeof(kMenuFontChewy)),
+                                                     80.0f, &title);
+  }
 }
 
 // ---- The dialog -----------------------------------------------------------------------------------------------------
@@ -1282,27 +1441,56 @@ void GameMenuDialog::OnDraw(ImGuiIO& io) {
   const float font_px = font ? MenuFontSize(io) : ImGui::GetFontSize() * scale;
   row_height_ = font_px * 1.75f;
   PickTextFont(io);
-  const ImVec2 pad(22.0f, 12.0f);
-  const float win_w = std::floor(io.DisplaySize.x * 0.88f);
+  ImVec2 pad(22.0f, 12.0f);
+  float win_w = std::floor(io.DisplaySize.x * 0.88f);
   const float tabs_h = font_px * 2.4f + 6.0f;  // DrawTabs: the bar, the line under it, a gap
+  float room_h = io.DisplaySize.y * 0.92f;
+  ImVec2 win_pos(0.0f, 0.0f);
+  if (g_felt) {
+    // naughty-bear-nx: the felt patches on a 1280x720 canvas scaled to the screen (as the first port's menu); the
+    // window, without a background of its own, inside the red one.
+    row_height_ = font_px * 1.45f;
+    const float s = std::min(io.DisplaySize.x / 1280.0f, io.DisplaySize.y / 720.0f);
+    const ImVec2 o((io.DisplaySize.x - 1280.0f * s) * 0.5f, (io.DisplaySize.y - 720.0f * s) * 0.5f);
+    const auto P = [&](float x, float y) { return ImVec2(o.x + x * s, o.y + y * s); };
+    ImDrawList* bg = ImGui::GetBackgroundDrawList();
+    bg->AddRectFilled(ImVec2(0.0f, 0.0f), io.DisplaySize, Rgba(20, 30, 50, 115));
+    FeltPatch(bg, P(170, 104), P(1110, 690), 30.0f * s, Rgba(229, 88, 78), s);  // the red patch, as the pause menu
+    const int first = bg->VtxBuffer.Size;
+    FeltPatch(bg, P(200, 46), P(540, 138), 28.0f * s, Rgba(245, 220, 110), s);  // the title's, a little askew
+    ImFont* title = InAtlas(io, io.DisplaySize.y > 900.0f ? g_felt_title_large : g_felt_title_small);
+    if (!title)
+      title = ImGui::GetFont();
+    const char* kTitle = "Port options";
+    const float title_px = 55.0f * s;
+    const ImVec2 tm = title->CalcTextSizeA(title_px, FLT_MAX, 0.0f, kTitle);
+    bg->AddText(title, title_px, ImVec2(P(370, 92).x - tm.x * 0.5f, P(370, 92).y - tm.y * 0.5f), Rgba(44, 106, 160), kTitle);
+    FeltTurn(bg, first, P(370, 92), -2.0f);
+    FeltStar(bg, P(1096, 110), 76.0f * s, 14.0f, Rgba(246, 196, 69));
+    pad = ImVec2(10.0f * s, 4.0f * s);
+    win_w = std::floor(870.0f * s);
+    room_h = 528.0f * s;
+    win_pos = P(205, 146);
+  }
   const float footer = FooterHeight(win_w - 2.0f * pad.x);
-  const float room = io.DisplaySize.y * 0.92f - 2.0f * pad.y - tabs_h - footer;
+  const float room = room_h - 2.0f * pad.y - tabs_h - footer;
   const float list = std::max(row_height_, std::floor(room / row_height_) * row_height_);
   const float win_h = 2.0f * pad.y + tabs_h + list + footer + 2.0f;
-  ImGui::SetNextWindowPos(ImVec2(std::floor((io.DisplaySize.x - win_w) * 0.5f), std::floor((io.DisplaySize.y - win_h) * 0.5f)),
-                          ImGuiCond_Always);
+  if (!g_felt)
+    win_pos = ImVec2(std::floor((io.DisplaySize.x - win_w) * 0.5f), std::floor((io.DisplaySize.y - win_h) * 0.5f));
+  ImGui::SetNextWindowPos(win_pos, ImGuiCond_Always);
   ImGui::SetNextWindowSize(ImVec2(win_w, win_h), ImGuiCond_Always);
   ImGui::SetNextWindowFocus();
-  ImGui::PushStyleColor(ImGuiCol_WindowBg, BackgroundBlack());  // port 180: menu_background_opacity
+  ImGui::PushStyleColor(ImGuiCol_WindowBg, g_felt ? ImVec4(0, 0, 0, 0) : BackgroundBlack());  // port 180
   ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
-  ImGui::PushStyleColor(ImGuiCol_Border, kAccent);
+  ImGui::PushStyleColor(ImGuiCol_Border, g_felt ? ImVec4(0, 0, 0, 0) : kAccent);
   ImGui::PushStyleColor(ImGuiCol_Text, kText);
   ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, kPanel);
   ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, kAccentDim);
   ImGui::PushStyleColor(ImGuiCol_PlotHistogram, kAccent);
   ImGui::PushStyleColor(ImGuiCol_FrameBg, kAccentDark);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10.0f);
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2.0f);
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, g_felt ? 0.0f : 2.0f);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, pad);
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
   const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
@@ -1341,6 +1529,62 @@ void GameMenuDialog::DrawTabs(float width) {
   const float font = ImGui::GetFontSize();
   const float height = font * 1.9f;
   const ImVec2 origin = ImGui::GetCursorScreenPos();
+  if (g_felt) {
+    // naughty-bear-nx: L and R as the game's button prompts, the chosen tab on a yellow patch in the title's blue, a
+    // stitched line under them. The same height as the Classic tabs (OnDraw's tabs_h).
+    const float ball = font * 0.62f, cy = origin.y + height * 0.5f;
+    FeltButton(dl, ImVec2(origin.x + ball + 2.0f, cy), ball, "L", Rgba(72, 78, 98), g_text_font, g_text_size * 0.9f);
+    FeltButton(dl, ImVec2(origin.x + width - ball - 2.0f, cy), ball, "R", Rgba(72, 78, 98), g_text_font,
+               g_text_size * 0.9f);
+    const float room = width - 2.0f * (2.0f * ball + font * 0.6f);
+    float size = g_text_size, sep = size * 1.2f, pad = size * 0.55f;
+    auto total_at = [&](float sz, float sp) {
+      float total = 0.0f;
+      for (int i = 0; i < kTabCount; ++i)
+        total += g_text_font->CalcTextSizeA(sz, FLT_MAX, 0.0f, TabName(i).c_str()).x + (i ? sp : 0.0f);
+      return total;
+    };
+    if (const float total = total_at(size, sep); total > room) {
+      size *= room / total;
+      sep = size * 1.2f;
+      pad = size * 0.55f;
+    }
+    float x = origin.x + 2.0f * ball + font * 0.6f + std::max(0.0f, (room - total_at(size, sep)) * 0.5f);
+    for (int i = 0; i < kTabCount; ++i) {
+      if (i) {
+        dl->AddCircleFilled(ImVec2(x + sep * 0.5f, cy), size * 0.1f, Rgba(255, 255, 255, 150), 10);
+        x += sep;
+      }
+      const std::string name = TabName(i);
+      const ImVec2 ts = g_text_font->CalcTextSizeA(size, FLT_MAX, 0.0f, name.c_str());
+      const ImVec2 a(x - pad, origin.y + height * 0.12f), b(x + ts.x + pad, origin.y + height * 0.88f);
+      ImGui::SetCursorScreenPos(a);
+      ImGui::PushID(i);
+      ImGui::InvisibleButton("##tab", ImVec2(b.x - a.x, b.y - a.y));
+      if (ImGui::IsItemClicked() && state_ == State::kOpen && tab_ != i) {
+        tab_ = i;
+        scroll_to_row_ = true;
+      }
+      ImGui::PopID();
+      const ImVec2 tp(x, cy - ts.y * 0.5f);
+      if (i == tab_) {
+        dl->AddRectFilled(ImVec2(a.x, a.y + 3.0f), ImVec2(b.x, b.y + 3.0f), Rgba(0, 0, 0, 46), (b.y - a.y) * 0.45f);
+        dl->AddRectFilled(a, b, Rgba(245, 220, 110), (b.y - a.y) * 0.45f);
+        dl->AddText(g_text_font, size, tp, Rgba(44, 106, 160), name.c_str());
+      } else {
+        FeltText(dl, g_text_font, size, tp, Rgba(255, 255, 255), name.c_str());
+      }
+      x += ts.x;
+    }
+    // The stitches under the tabs
+    const float ly = origin.y + height + 4.0f, dash = font * 0.38f, gap = font * 0.26f;
+    for (float lx = origin.x + 4.0f; lx < origin.x + width - 4.0f; lx += dash + gap)
+      dl->AddLine(ImVec2(lx, ly), ImVec2(std::min(lx + dash, origin.x + width - 4.0f), ly), Rgba(255, 255, 255, 205),
+                  std::max(2.0f, font * 0.1f));
+    ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + height + 6.0f + font * 0.5f));
+    ImGui::Dummy(ImVec2(width, 0.0f));
+    return;
+  }
   // L and R at the ends, the tabs between them, as the mockup: names split by bars. The names in the rows' font when
   // they fit between L and R, else in the smaller text's (the console's first test: P3 and P4 ran off the right).
   const float hint_w = font * 1.6f;
@@ -1442,6 +1686,89 @@ void GameMenuDialog::DrawSettingsRows(std::vector<Setting>& rows, bool controls,
       scroll_to_row_ = false;
     }
     ImGui::PopID();
+    if (g_felt) {
+      // naughty-bear-nx: the first port's rows. The chosen one on a darker band with a star, its name in gold; the value
+      // on a pill (green for On, dark for Off, blue for the rest); on the chosen row the gold arrows beside the pill
+      // and a dot for each value under it; a change gives the pill a bump and nudges the arrow of the way it went.
+      std::string value;
+      if (s.key == kResetKey) {
+        value = s.choices[0].label;
+      } else if (s.value < 0) {
+        value = s.custom;
+      } else if (controls && s.value == 0) {
+        const XboxButton& xb = kXboxButtons[i < std::size(kXboxButtons) ? i : 0];
+        value = TrS(C_DEFAULT_OF, ButtonName(by_position ? xb.by_position : xb.by_letter).c_str());
+      } else {
+        value = s.choices[size_t(s.value)].label;
+      }
+      const std::string raw = s.value >= 0 && size_t(s.value) < s.choices.size() ? s.choices[size_t(s.value)].raw : "";
+      const bool pending = s.restart && s.value != s.running;
+      const bool warn = s.key == "four_core_mode" && s.value != s.default_choice;
+      const size_t n = s.choices.size();
+      const bool arrows = sel && s.key != kResetKey;
+      const bool dots = arrows && n > 1 && n <= 12;
+      const float rh = row_height_, cy = p.y + rh * 0.5f;
+      if (sel) {
+        dl->AddRectFilled(ImVec2(p.x, p.y + 1.0f), ImVec2(p.x + width, p.y + rh - 1.0f), Rgba(0, 0, 0, 36), rh * 0.36f);
+        FeltStar(dl, ImVec2(p.x + font * 0.62f, cy), font * 0.78f, 0.0f, Rgba(255, 224, 102));
+      }
+      const float name_x = p.x + font * (sel ? 1.25f : 0.55f);
+      FeltText(dl, ImGui::GetFont(), font, ImVec2(name_x, cy - font * 0.55f),
+               sel ? Rgba(255, 224, 102) : Rgba(255, 255, 255), s.label.c_str());
+      if (s.restart) {
+        const float lw = ImGui::CalcTextSize(s.label.c_str()).x;
+        FeltText(dl, ImGui::GetFont(), font, ImVec2(name_x + lw + font * 0.12f, cy - font * 0.55f), Rgba(255, 224, 102),
+                 "*");
+      }
+      float bump = 0.0f;
+      if (bumped_ == &s && bumped_at_ >= 0.0) {
+        const double bt = (ImGui::GetTime() - bumped_at_) / 0.18;
+        if (bt >= 0.0 && bt < 1.0)
+          bump = float(std::sin(bt * 3.14159265));
+      }
+      const float ts = g_text_size;
+      const ImVec2 m = g_text_font->CalcTextSizeA(ts, FLT_MAX, 0.0f, value.c_str());
+      const float pill_h = ts * 1.3f, pill_w = m.x + ts * 1.35f;
+      const float right = p.x + width - font * 1.15f, left = right - pill_w;
+      const float top = cy - pill_h * 0.5f - (dots ? ts * 0.22f : 0.0f);
+      ImU32 pill = Rgba(58, 127, 184);
+      if (warn)
+        pill = Rgba(214, 120, 34);
+      else if (pending)
+        pill = Rgba(196, 140, 40);
+      else if (raw == "true")
+        pill = Rgba(92, 174, 60);
+      else if (raw == "false")
+        pill = Rgba(0, 0, 0, 64);
+      const float bx = 3.0f * bump * ts / 19.0f, by = 2.0f * bump * ts / 19.0f;
+      dl->AddRectFilled(ImVec2(left - bx, top - by), ImVec2(right + bx, top + pill_h + by), pill, pill_h * 0.5f + by);
+      dl->AddText(g_text_font, ts, ImVec2(left + (pill_w - m.x) * 0.5f, top + (pill_h - m.y) * 0.5f),
+                  Rgba(255, 255, 255), value.c_str());
+      if (pending) {
+        const char* tag = Tr(F_NEXT);
+        const ImVec2 tsz = g_text_font->CalcTextSizeA(ts * 0.85f, FLT_MAX, 0.0f, tag);
+        FeltText(dl, g_text_font, ts * 0.85f, ImVec2(left - font * 1.0f - tsz.x, cy - tsz.y * 0.5f),
+                 Rgba(255, 240, 170), tag);
+      }
+      if (arrows) {
+        const ImU32 gold = Rgba(255, 200, 60), lit = Rgba(255, 240, 170);
+        const float ch = pill_h * 0.8f, mid = top + pill_h * 0.5f;
+        const float nudge_l = bump_dir_ < 0 ? bump * ts * 0.26f : 0.0f, nudge_r = bump_dir_ > 0 ? bump * ts * 0.26f : 0.0f;
+        FeltChevron(dl, ImVec2(left - ts * 0.8f - nudge_l, mid), -1.0f, ch, nudge_l > 0.0f ? lit : gold);
+        FeltChevron(dl, ImVec2(right + ts * 0.8f + nudge_r, mid), 1.0f, ch, nudge_r > 0.0f ? lit : gold);
+      }
+      if (dots) {
+        const float gap = ts * 0.6f, dy = top + pill_h + ts * 0.36f;
+        const float x0 = left + pill_w * 0.5f - gap * float(n - 1) * 0.5f;
+        for (size_t c = 0; c < n; ++c) {
+          const bool on = int(c) == s.value;
+          const ImVec2 at(x0 + gap * float(c), dy);
+          dl->AddCircleFilled(ImVec2(at.x, at.y + 1.0f), ts * 0.16f, Rgba(0, 0, 0, 50), 10);
+          dl->AddCircleFilled(at, ts * (on ? 0.18f : 0.14f), on ? Rgba(255, 224, 102) : Rgba(255, 255, 255, 120), 10);
+        }
+      }
+      continue;
+    }
     // The row: a band and a bar for the chosen one, a thin line under the others.
     const ImVec2 a(p.x, p.y + 2.0f), b(p.x + width, p.y + row_height_ - 2.0f);
     if (sel) {
@@ -1654,8 +1981,8 @@ float GameMenuDialog::FooterHeight(float width) const {
   };
   taller(settings_);
   taller(controls_[0]);
-  const bool one_line = TextSize(kNote).x + TextSize(kKeysList).x + font * 1.5f <= width;
-  return font * 0.55f + help_h + line * (one_line ? 1.0f : 2.0f);
+  const bool one_line = g_felt || TextSize(kNote).x + TextSize(kKeysList).x + font * 1.5f <= width;
+  return font * 0.55f + help_h + line * (one_line ? 1.0f : 2.0f) + (g_felt ? line * 0.35f : 0.0f);
 }
 
 float GameMenuDialog::FooterKeysHeight() const {
@@ -1668,6 +1995,40 @@ void GameMenuDialog::DrawFooter(float height) {
   const float font = ImGui::GetFontSize();
   const float line = g_text_size * 1.3f;
   const ImVec2 p = ImGui::GetCursorScreenPos();
+  if (g_felt) {
+    // naughty-bear-nx: stitches, the help in the first port's pale pink, the * note, and the buttons as the game's
+    // prompts: Change (the D-pad's left and right, and A), Back (B).
+    const float dash = font * 0.38f, gap = font * 0.26f, ly = p.y + font * 0.2f;
+    for (float lx = p.x + 4.0f; lx < p.x + width - 4.0f; lx += dash + gap)
+      dl->AddLine(ImVec2(lx, ly), ImVec2(std::min(lx + dash, p.x + width - 4.0f), ly), Rgba(255, 255, 255, 205),
+                  std::max(2.0f, font * 0.1f));
+    bool warning = false;
+    const std::string* help = HelpOf(tab_, row_, settings_, controls_, &warning);
+    if (help && !help->empty())
+      FeltText(dl, g_text_font, g_text_size, ImVec2(p.x + font * 0.3f, p.y + font * 0.45f),
+               warning ? Rgba(255, 214, 120) : Rgba(255, 233, 227), help->c_str(), width - font * 0.6f, false);
+    const float cy = p.y + height - line * 0.5f, ball = g_text_size * 0.68f;
+    if (tab_ == kSettings)
+      FeltText(dl, g_text_font, g_text_size, ImVec2(p.x + font * 0.3f, cy - g_text_size * 0.6f), Rgba(255, 224, 102), kNote);
+    const char* change = "Change";
+    const char* back = "Back";
+    const float cw = TextSize(change).x, bw = TextSize(back).x;
+    float x = p.x + width - font * 0.3f - (tab_ == kAchievements ? 0.0f : cw + 8.0f + 4.0f * ball + 6.0f + font * 0.9f) -
+              (bw + 8.0f + 2.0f * ball);
+    if (tab_ != kAchievements) {
+      FeltText(dl, g_text_font, g_text_size, ImVec2(x, cy - g_text_size * 0.6f), Rgba(255, 255, 255), change);
+      x += cw + 8.0f;
+      FeltDPad(dl, ImVec2(x + ball, cy), ball);
+      x += 2.0f * ball + 6.0f;
+      FeltButton(dl, ImVec2(x + ball, cy), ball, "A", Rgba(76, 175, 58), g_text_font, g_text_size * 0.85f);
+      x += 2.0f * ball + font * 0.9f;
+    }
+    FeltText(dl, g_text_font, g_text_size, ImVec2(x, cy - g_text_size * 0.6f), Rgba(255, 255, 255), back);
+    x += bw + 8.0f;
+    FeltButton(dl, ImVec2(x + ball, cy), ball, "B", Rgba(217, 58, 43), g_text_font, g_text_size * 0.85f);
+    ImGui::Dummy(ImVec2(width, height));
+    return;
+  }
   dl->AddLine(ImVec2(p.x - 4.0f, p.y + font * 0.2f), ImVec2(p.x + width + 4.0f, p.y + font * 0.2f), U32(kAccentDim), 2.0f);
   bool warning = false;
   const std::string* help = HelpOf(tab_, row_, settings_, controls_, &warning);

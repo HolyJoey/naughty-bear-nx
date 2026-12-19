@@ -93,3 +93,8 @@ of the scripts this port uses. The SDK configures with the linux-amd64 preset an
 - `app/src/loading_indicator.cpp`: a gold spinner and "Loading" in the corner until the game's first frame, and
   whenever it stops presenting for 0.7 s (drawn over the last frame by the overlay's stall present).
 - The console's log: `log_file = "sdmc:/..."` wrote nothing; without it the log goes to `logs/` next to the NRO.
+- The menu's look is the first port's (`menu_style = "Felt"`, the default; `Classic` gives the base's green window back):
+  the red felt patch with stitches, "Port options" on a yellow patch in Chewy, Nunito for the text (`app/fonts`, with
+  Roboto and the console's fonts merged under it for other languages), a star by the chosen row, the values on pills
+  (green On, dark Off, blue the rest) between gold chevrons, a dot per value, and the D-pad, A and B as the game's
+  prompts. The colour, font and opacity rows are the Classic look's and are hidden in Felt.
