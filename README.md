@@ -60,7 +60,6 @@ and prompts.
 
 ## Known problems
 
-- When the small TV in the corner shows what another bear is doing, the rest of the screen goes black for a moment.
 - Only the first episode has been played on the Switch so far.
 
 ## Problems?
