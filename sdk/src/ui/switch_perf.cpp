@@ -949,30 +949,15 @@ void Report(u64 elapsed_ticks, u64 tick_freq, u64 counters_last[kCounterCount],
   // overclock.
   {
     static bool started = false;
-    static bool has_clkrst = false;
-    static ClkrstSession sessions[3]{};
     static u64 cores_mask = 0;
     if (!started) {
       started = true;
       if (R_FAILED(svcGetInfo(&cores_mask, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0))) {
         cores_mask = 0;
       }
-      if (R_SUCCEEDED(clkrstInitialize())) {
-        static const PcvModuleId modules[3] = {PcvModuleId_CpuBus, PcvModuleId_GPU, PcvModuleId_EMC};
-        has_clkrst = true;
-        for (unsigned i = 0; i < 3; ++i) {
-          if (R_FAILED(clkrstOpenSession(&sessions[i], modules[i], 3))) {
-            has_clkrst = false;
-          }
-        }
-      }
+      // Naughty Bear (2026-12-20): clkrst is never opened (the user's rule); the clocks log 0.
     }
     u32 hz[3] = {0, 0, 0};
-    if (has_clkrst) {
-      for (unsigned i = 0; i < 3; ++i) {
-        clkrstGetClockRate(&sessions[i], &hz[i]);
-      }
-    }
     unsigned cores = 0;
     for (unsigned i = 0; i < 64; ++i) {
       cores += unsigned((cores_mask >> i) & 1);
@@ -1000,7 +985,7 @@ void Report(u64 elapsed_ticks, u64 tick_freq, u64 counters_last[kCounterCount],
                  "     clocks: CPU %.1f MHz, GPU %.1f MHz, memory %.1f MHz%s | process cores %u "
                  "(mask 0x%llX) | SoC %.1f C, board %.1f C%s\n",
                  double(hz[0]) / 1.0e6, double(hz[1]) / 1.0e6, double(hz[2]) / 1.0e6,
-                 has_clkrst ? "" : " (clkrst not available)", cores,
+                 " (clkrst not used)", cores,
                  (unsigned long long)cores_mask, double(degrees_soc), double(degrees_board),
                  has_ts ? "" : " (ts not available)");
     // banjo-nx (2026-10-27): the system core (4-core mode, threading_switch.h): how much of it nobody used over the
@@ -1377,9 +1362,9 @@ struct TicOverlay {
      * system raises the EMC right after we request the GPU profile, that is, during
      * warm-up, which is when with_clocks is false. It is one clkrst read per second for
      * the first 20 and one every 30 after that; when we have not changed anything it
-     * does not even do that.
+     * does not even do that. (Naughty Bear: removed, no clkrst.)
      */
-    RexSwitchApmWatch();
+    // Naughty Bear (2026-12-20): no APM or clock changes, so no memory clock watchdog.
     presented = presented_now;
     tic = now;
   }

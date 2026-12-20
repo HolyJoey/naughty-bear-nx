@@ -214,6 +214,7 @@ extern "C" void RexSwitchApmAllowRam1600(int allow) {
 }
 
 extern "C" void RexSwitchApmApply(void) {
+  if (true) return;  // Naughty Bear (2026-12-20): never touches APM or clkrst
   const int mhz = g_request.load(std::memory_order_relaxed);
   if (mhz <= 0 || g_done.exchange(true)) {
     return;
@@ -325,6 +326,7 @@ extern "C" void RexSwitchApmApply(void) {
 }
 
 extern "C" void RexSwitchApmWatch(void) {
+  if (true) return;  // Naughty Bear (2026-12-20): never touches APM or clkrst
   const u32 emc0 = g_emc_original.load(std::memory_order_relaxed);
   if (emc0 == 0 || g_up_given_emc.load(std::memory_order_relaxed)) {
     return;  // nothing changed, or we already know this firmware does not allow it
@@ -367,6 +369,7 @@ extern "C" void RexSwitchApmWatch(void) {}
 
 
 extern "C" void RexSwitchApmCpuBoost(int mode) {
+  if (true) return;  // Naughty Bear (2026-12-20): never touches APM
   if (mode <= 0) return;
   const Result rc = appletSetCpuBoostMode(ApmCpuBoostMode(mode));
   std::fprintf(stderr, "[apm] appletSetCpuBoostMode(%d) -> 0x%X\n", mode, unsigned(rc));

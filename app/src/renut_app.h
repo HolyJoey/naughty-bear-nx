@@ -220,18 +220,7 @@ public:
         if (per_stage_cache) {
             setenv("NVK_SWITCH_STAGE_CACHE", "1", 1);
         }
-        // banjo_gpu_boost (from sa2-nx): the official handheld GPU profile; switch_apm.cpp logs what it did on stderr
-        // (rex_stderr.log) and requests nothing when docked.
-        if (banjo::EnhancementActive(banjo::EnhancementGroup::kNonCpu, REXCVAR_GET(banjo_gpu_boost))) {
-            RexSwitchApmRequestGpuMhz(460);
-            // Port 395 (Gears-NX, 2026-11-27): on a thread of its own (switch_apm_on_thread): its StillMemoryDuring poll
-            // held the start about 1.5 s before the window was made. Joined at OnShutdown (std::thread::detach throws
-            // ENOSYS on the Switch).
-            if (REXCVAR_GET(switch_apm_on_thread))
-                apm_thread_ = std::thread([] { RexSwitchApmApply(); });
-            else
-                RexSwitchApmApply();
-        }
+        // Naughty Bear (2026-12-20): no APM. The port never changes the console's performance profile or clocks.
 #endif
 #if BANJO_RENUT_RENDERER
         if (banjo::renut_gpu::Active()) {
@@ -355,7 +344,6 @@ public:
         // Port 395 (Gears-NX): the census reporter and the APM thread (both empty unless started).
         census_stop_.store(true, std::memory_order_relaxed);
         if (census_reporter_.joinable()) census_reporter_.join();
-        if (apm_thread_.joinable()) apm_thread_.join();
 #if !REX_PLATFORM_SWITCH
         mnk_dialog_.reset();
 #endif

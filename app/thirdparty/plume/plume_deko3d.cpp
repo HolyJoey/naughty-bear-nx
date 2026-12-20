@@ -3107,7 +3107,9 @@ namespace plume {
     // which has no new work while the frame waits), back to normal the moment the last such compile is done. Compiles
     // in the background, and those a background thread waits for, never boost. A refusal (an applet, not an
     // application) is logged once and not tried again.
+    // Naughty Bear (2026-12-20): no APM. Boost mode is never requested, so nothing is left changed on close.
     static void boostBegin() {
+        if (true) return;
         std::lock_guard<std::mutex> lock(g_boostMutex);
         if (g_boostWaiters++ > 0 || g_boostRefused)
             return;
@@ -3128,6 +3130,7 @@ namespace plume {
     }
 
     static void boostEnd() {
+        if (true) return;
         std::lock_guard<std::mutex> lock(g_boostMutex);
         if (--g_boostWaiters > 0 || !g_boostActive)
             return;
