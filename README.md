@@ -90,5 +90,7 @@ See [docs/building.md](docs/building.md). What's special to this game is in
 - **[devkitPro / libnx](https://github.com/switchbrew/libnx)**, **[deko3d](https://github.com/devkitPro/deko3d)** and
   **[uam](https://github.com/devkitPro/uam)** (fincs).
 
+Copyright (c) 2026 HolyJoey (the Naughty Bear port) and ChanseyIsTheBest (the base).
+
 Licenses: [GPL-3.0](LICENSE); every project this builds on and its license is in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

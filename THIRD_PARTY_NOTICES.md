@@ -1,8 +1,8 @@
 # Third-party notices
 
 This port is built on the work of other projects. Their licenses apply to their code and to the parts of this repository
-derived from it. New code written for this port is copyright (c) 2026 ChanseyIsTheBest and is under the license of the
-folder it is in (see below).
+derived from it. The base's code (renut_nx_ultimate_base) is copyright (c) 2026 ChanseyIsTheBest; the Naughty Bear
+port's own code is copyright (c) 2026 HolyJoey. Both are under the license of the folder they are in (see below).
 
 ## Projects this port is derived from
 
