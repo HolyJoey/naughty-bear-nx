@@ -147,9 +147,10 @@ of the scripts this port uses. The SDK configures with the linux-amd64 preset an
   unhooked D3D code writes after a KickOff, was never set up by this CreateDevice (size 0, write pointer 8, limit
   0xFFFFFFFC): the game wrote upward from guest address 0 and faulted at 0x00200000. It is pointed at the ring sink at
   every KickOff (`RewindSegmentBuffer`, hooks/device.cpp).
-- The corner TV that shows the other bears: the screen went black but for that view. The renderer's clears kept to
-  the viewport but not to the scissor (D3D's keep to both): `renut_clear_scissor` (render/draw.cpp), logged to
-  deko3d.log on the console. Not yet seen working at that spot.
+- The corner TV that shows the other bears: the screen went black but for that view. Its frames end with EndTiling
+  and pResolveRects holding only the TV's rect (sub_82F37798 resolves each array rect to its own place); the renderer
+  resolved the whole tiles instead. EndTilingImpl (hooks/draw.cpp) takes the rects now; seen working on the console.
+  (The scissor-limited clear, `renut_clear_scissor`, was the first guess and stays: D3D's clear keeps to both.)
 - The Xbox LIVE prompt is no longer seen: the display keeps its last frame while it is answered
   (`RenutHoldPresentation`, present.cpp), and A goes down from the first read.
 - Frame generation: no longer off with the frame cap at 30 (the game's rate, what x2 wants); Off / On (2x) in the menu,
