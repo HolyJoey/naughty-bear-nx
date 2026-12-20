@@ -17,11 +17,42 @@ struct ComboAlso {
 
 // The buttons the game gets: 'held' without the set's buttons while they are held back. 'also' = 0 (key empty) or a set of fewer than two
 // buttons changes nothing. wait_ms <= 0: a button pressed alone reaches the game at once.
+//
+// naughty-bear-nx (2026-12-20, the user: a pickup's prompt "tells us to press a button but i think our port menu bind
+// blocks that"; the prompt is the 360's Back, the Switch's -): one button alone (input_menu_combo_also = "MINUS") opens
+// the menu when held kSingleHoldMs (mode 3: the menu's; ComboAlsoMenuHeld), and a shorter press reaches the game when
+// it is let go, held for kSingleTapMs (mode 4).
+constexpr int64_t kSingleHoldMs = 500;
+constexpr int64_t kSingleTapMs = 120;
+
 inline uint64_t ApplyComboAlso(ComboAlso& state, uint64_t held, uint64_t also, int64_t now_ms, int32_t wait_ms) {
-  if (also == 0 || (also & (also - 1)) == 0) {
+  if (also == 0) {
     state.mode = 0;
-    // naughty-bear-nx (2026-12-19): one button alone (input_menu_combo_also = "MINUS") is the menu's and never the game's.
-    return also == 0 ? held : (held & ~also);
+    return held;
+  }
+  if ((also & (also - 1)) == 0) {  // one button
+    const bool down = (held & also) != 0;
+    if (state.mode == 4) {  // a tap, reaching the game for a moment after it was let go
+      if (now_ms - state.since_ms < kSingleTapMs)
+        return held | also;
+      state.mode = 0;
+    }
+    if (!down) {
+      if (state.mode == 1) {  // let go before the hold: the game's press
+        state.mode = 4;
+        state.since_ms = now_ms;
+        return held | also;
+      }
+      state.mode = 0;
+      return held;
+    }
+    if (state.mode == 0) {
+      state.mode = 1;
+      state.since_ms = now_ms;
+    } else if (state.mode == 1 && now_ms - state.since_ms >= kSingleHoldMs) {
+      state.mode = 3;
+    }
+    return held & ~also;
   }
   const uint64_t part = held & also;
   if (part == 0) {
@@ -35,6 +66,11 @@ inline uint64_t ApplyComboAlso(ComboAlso& state, uint64_t held, uint64_t also, i
     state.mode = 2;
   }
   return (state.mode == 1 || state.mode == 3) ? (held & ~also) : held;
+}
+
+// One button alone: held long enough to be the menu's (it opens the menu).
+inline bool ComboAlsoMenuHeld(const ComboAlso& state, uint64_t also) {
+  return also != 0 && (also & (also - 1)) == 0 && state.mode == 3;
 }
 
 }  // namespace rex::input::switchpad

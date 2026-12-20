@@ -1071,8 +1071,8 @@ X_STATUS SwitchInputDriver::Setup() {
   }
   // Port 934 (mua2-nx): the second set (input_menu_combo_also), read at start.
   if (const std::string also = REXCVAR_GET(input_menu_combo_also); !also.empty()) {
-    // naughty-bear-nx (2026-12-19): one button is enough here ("MINUS": Naughty Bear has no use for the 360's Back, and
-    // its first port's menu opened on - alone); it never reaches the game then.
+    // naughty-bear-nx (2026-12-19): one button is enough here ("MINUS": its first port's menu opened on - alone); held
+    // half a second it opens the menu, a tap is the game's (the 360's Back: the tutorials' "know more?" prompts).
     const uint64_t mask = ParseMenuCombo(also, 1);
     g_game_menu_combo_also.store(mask, std::memory_order_relaxed);
     if (mask)
@@ -1611,8 +1611,11 @@ void SwitchInputDriver::DispatchMenuShortcuts(Slot& slot, uint64_t held) {
   const uint64_t kBitGameMenu = uint64_t(1) << 10;
   const uint64_t kGameMenu = g_game_menu_combo.load(std::memory_order_relaxed);  // input_menu_combo
   const uint64_t kGameMenuAlso = g_game_menu_combo_also.load(std::memory_order_relaxed);  // port 934 (mua2-nx)
+  // naughty-bear-nx (2026-12-20): one button alone opens it when held (combo_also.h's kSingleHoldMs), as a tap is the game's.
+  const bool also_single = kGameMenuAlso != 0 && (kGameMenuAlso & (kGameMenuAlso - 1)) == 0;
   const bool game_menu_now = (kGameMenu != 0 && (held & kGameMenu) == kGameMenu) ||
-                             (kGameMenuAlso != 0 && (held & kGameMenuAlso) == kGameMenuAlso);
+                             (kGameMenuAlso != 0 && !also_single && (held & kGameMenuAlso) == kGameMenuAlso) ||
+                             (also_single && rex::input::switchpad::ComboAlsoMenuHeld(slot.combo_also, kGameMenuAlso));
   const bool game_menu_before = (slot.menu_shortcuts & kBitGameMenu) != 0;
   // Port 182 (from blur-nx, its b3108d23 of 2026-11-18; RR6's finding in Ryujinx with three pads connected): one press
   // of the combo seen by several slots at once (the same buttons on more than one pad) sent F8 once per slot in the same

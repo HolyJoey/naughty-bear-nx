@@ -72,6 +72,7 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
     int default_choice = 0;
     std::string custom;            // the raw value when value is -1
     bool dirty = false;
+    int page = 0;                  // naughty-bear-nx (2026-12-20): its tab, 0 Game or 1 Graphics
   };
 
  protected:
@@ -80,7 +81,9 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
  private:
   enum class State { kClosed, kOpening, kOpen, kClosing };
   // naughty-bear-nx (2026-12-19): one player's controls; Naughty Bear has no second player (P2 to P4 were tabs).
-  enum Tab { kSettings, kAchievements, kP1, kTabCount };
+  // naughty-bear-nx (2026-12-20, the user: "the port options settings page is overwhelming ... maybe use multiple
+  // tabs"): the settings on two tabs, Game and Graphics (Setting::page), then Controls and Achievements.
+  enum Tab { kGame, kGraphics, kP1, kAchievements, kTabCount };
 
   void Open();
   void BeginClose();
@@ -95,7 +98,8 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
   int RowCount() const;
 
   void DrawTabs(float width);
-  void DrawSettingsRows(std::vector<Setting>& rows, bool controls, int player);
+  void DrawSettingsRows(const std::vector<Setting*>& rows, bool controls, int player);
+  std::vector<Setting*> TabRows(int tab);  // a tab's rows as shown (none for Achievements)
   void DrawAchievements();
   void DrawFooter(float height);
   float FooterHeight(float width) const;
@@ -107,7 +111,7 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
   std::unique_ptr<rex::ui::AchievementIconCache> icons_;
 
   State state_ = State::kClosed;
-  int tab_ = kSettings;
+  int tab_ = kGame;
   int row_[kTabCount] = {};
   bool scroll_to_row_ = false;
   std::vector<Setting> settings_;

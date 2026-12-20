@@ -1,5 +1,6 @@
 // Port 934: rex/input/switch/combo_also.h, input_menu_combo_also (mua2-nx).
-//  - a key that is empty (0) changes nothing; one that names one button holds that button back from the game always;
+//  - a key that is empty (0) changes nothing; one that names one button: held 500 ms it is the menu's, a shorter press reaches
+//    the game for 120 ms when let go;
 //  - the whole set held: none of its buttons reaches the game, until every one is up;
 //  - one button pressed alone: held back for wait_ms, then it reaches the game; if the rest follows inside the wait it never does;
 //  - wait_ms 0: a single button reaches the game at once; other buttons are never touched.
@@ -18,7 +19,17 @@ int main() {
   {
     ComboAlso s;
     if (ApplyComboAlso(s, PLUS | A, 0, 0, 80) != (PLUS | A)) fail("empty key changes buttons");
-    if (ApplyComboAlso(s, PLUS | A, PLUS, 0, 80) != A) fail("one-button set reaches the game");
+  }
+  {  // one button: a tap reaches the game when let go, a hold is the menu's
+    ComboAlso s;
+    if (ApplyComboAlso(s, MINUS | A, MINUS, 1000, 80) != A) fail("single: press reached the game at once");
+    if (ApplyComboAlso(s, A, MINUS, 1200, 80) != (MINUS | A)) fail("single: tap not given to the game");
+    if (ApplyComboAlso(s, A, MINUS, 1300, 80) != (MINUS | A)) fail("single: tap too short");
+    if (ApplyComboAlso(s, A, MINUS, 1321, 80) != A || s.mode != 0) fail("single: tap not over");
+    if (ComboAlsoMenuHeld(s, MINUS)) fail("single: tap opened the menu");
+    ApplyComboAlso(s, MINUS, MINUS, 2000, 80);
+    if (ApplyComboAlso(s, MINUS, MINUS, 2500, 80) != 0 || !ComboAlsoMenuHeld(s, MINUS)) fail("single: hold not the menu's");
+    if (ApplyComboAlso(s, 0, MINUS, 2600, 80) != 0 || s.mode != 0) fail("single: hold reached the game when let go");
   }
   {  // plus alone: held back 80 ms, then reaches the game
     ComboAlso s;

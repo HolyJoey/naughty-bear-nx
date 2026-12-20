@@ -932,6 +932,24 @@ void StagePresentCall(const void *a);
 uint64_t g_last_present_call = 0;
 bool g_present_staged = false;  // PresentLocked made the present a stage call (Video::Present: the fence is its)
 bool g_keyboard_presentation_paused = false;  // port 717: guarded by VideoState::mutex
+// naughty-bear-nx (2026-12-20, the user: "You still didnt remove that plain ok screen popup"): while a game hook holds
+// the picture (RenutHoldPresentation: the Xbox LIVE prompt, answered at once, naughtybear_live.cpp), nothing is
+// presented and the display keeps the last frame; the guest's work goes on, as in port 717's pause. A deadline (ms of
+// the steady clock) so that a hold never outlives 3 seconds.
+std::atomic<int64_t> g_hold_present_until_ms{0};
+extern "C" void RenutHoldPresentation(int ms) {  // 0: let go now
+  const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(
+                          std::chrono::steady_clock::now().time_since_epoch()).count();
+  g_hold_present_until_ms.store(ms > 0 ? now + std::min(ms, 3000) : 0, std::memory_order_relaxed);
+}
+static bool PresentationHeld() {
+  const int64_t until = g_hold_present_until_ms.load(std::memory_order_relaxed);
+  if (!until)
+    return false;
+  const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(
+                          std::chrono::steady_clock::now().time_since_epoch()).count();
+  return now < until;
+}
 
 // pgr4-nx (2026-12-07, renut_present_cpu_acquire, A/B 488): the image taken on the CPU, its queue wait at the submit.
 bool PresentCpuAcquireOn() {
@@ -1106,7 +1124,7 @@ void PresentLocked(VideoState &s, const PresentImage *image, uint64_t swap = 0) 
   g_present_staged = false;
   // Logs, once, why the GPU stopped if an earlier submission faulted.
   ReportDeviceLost(s.device.get());
-  if (g_keyboard_presentation_paused) {
+  if (g_keyboard_presentation_paused || PresentationHeld()) {  // naughty-bear-nx: or a held picture
     // Port 717: the keyboard applet has the display. The guest's work goes on; the swap chain is left alone.
     if (s.list_open)
       detail::SubmitAndAdvance(s, nullptr, nullptr);
@@ -1526,7 +1544,7 @@ void Video::PresentOverlayOnly() {
   // overlay, so never block on it here.
   std::unique_lock lock(s.mutex, std::try_to_lock);
   if (!lock.owns_lock() || !s.host_ready || s.shutting_down.load(std::memory_order_acquire) ||
-      g_keyboard_presentation_paused)  // port 717
+      g_keyboard_presentation_paused || PresentationHeld())  // port 717; naughty-bear-nx: a held picture
     return;
   // banjo-nx (2026-10-19, the colour flash): while the guest stalls (loading) with nothing of the overlay to show,
   // nothing is presented: the display keeps the last frame, as the console's does. The re-present of the last front

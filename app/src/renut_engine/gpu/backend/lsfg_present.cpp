@@ -17,6 +17,11 @@
 #include <deko3d.h>
 #include <lsfg/backend/binding.hpp>
 #include <lsfg/backend/cache_load.hpp>
+// naughty-bear-nx (2026-12-20, the user: Status Monitor shows 30 with frame generation on): its state in deko3d.log
+// too, which the console writes (the game's own log is off there).
+namespace plume { void deko3dLog(const char *fmt, ...); }
+extern "C" void RexSwitchPerfGeneratedFrame();  // sdk/src/ui/switch_perf.cpp
+#define LSFG_D3DLOG(...) ::plume::deko3dLog("%s", ("lsfg: " + fmt::format(__VA_ARGS__)).c_str())
 #include <lsfg/backend/layout.hpp>
 #include <lsfg/backend/schedule.hpp>
 #include <lsfg/common/cache_format.hpp>
@@ -336,6 +341,7 @@ class FrameGen {
       code = ::lsfg::cache::read(dir.c_str(), cache_);
       if (::lsfg::succeeded(code)) {
         REXLOG_INFO("[lsfg] shader cache from {}", dir);
+        LSFG_D3DLOG("shader cache from {}", dir);
         read = true;
         break;
       }
@@ -1101,6 +1107,7 @@ void PresentWorker() {
     for (uint32_t g = 0; g < job.gens; ++g) {
       show(job.gen ? *job.gen : st.disp_gen[k][g]->image, job.gen ? job.gen_w : w, job.gen ? job.gen_h : h, job.gen_blit,
            job.interval_gen, true);
+      RexSwitchPerfGeneratedFrame();  // naughty-bear-nx (2026-12-20): Status Monitor's FPS counts it too
       // prototype-nx (2026-12-05, the user: "the fps stop doubling under 30"): under 30 real the half interval falls
       // between two refreshes and the swap interval rounds it down to one, so the generated frame stayed 16.7 ms and the
       // real one the rest (22 real: 16.7 + 28.8 ms, which reads as 22, not 44). The next image waits here until its
@@ -1156,6 +1163,7 @@ uint32_t Planned(bool, uint32_t swap_images) {
   if (!logged) {
     logged = true;
     REXLOG_INFO("[lsfg] mode {}, {} swap images", mode, swap_images);
+    LSFG_D3DLOG("mode {}, {} swap images", mode, swap_images);
   }
   if (mode <= 0 || blur::g_renut_game_menu_open.load(std::memory_order_relaxed)) {
     g_renut_lsfg_hold_fps.store(0, std::memory_order_relaxed);  // port 742
@@ -1164,17 +1172,16 @@ uint32_t Planned(bool, uint32_t swap_images) {
   // pgr4-nx (2026-12-11, the user: "Make framegen apply when its turnes on in the settings it will be off by default and
   // when framerate cap is set to 40fps or above so both conditions must be met"): the frame cap 40 frames a second or
   // more, or none ("Off": up to the display's 60). "Game" is the game's own 30: no frame generation.
-  const int cap = BlurFrameCapNow();
-  if (cap > 0 && cap < 40) {
-    g_renut_lsfg_hold_fps.store(0, std::memory_order_relaxed);  // port 742
-    return 0;
-  }
+  // naughty-bear-nx (2026-12-20, the user: "when i do 2x frame gen, it stays 30 with the 30 fps cap enabled"): not
+  // here. This game runs at 30, which is what x2 wants (30 real, 60 shown); the cap does not turn it off.
+  (void)&BlurFrameCapNow;
   // Port 750 (blacklight_reswitch's run91): its 2D engine blits into swap images with hardware compression came with
   // the console's hang at the first generated frames: none without ssasr_present_uncompressed.
   if (plume::Deko3DGetOptions().swapchainCompression) {
     static bool said = false;
     if (!said)
       REXLOG_WARN("[lsfg] off: it needs ssasr_present_uncompressed = true (swap images without hardware compression)");
+      LSFG_D3DLOG("off: the swap images are compressed (ssasr_present_uncompressed)");
     said = true;
     g_renut_lsfg_hold_fps.store(0, std::memory_order_relaxed);
     return 0;
@@ -1368,6 +1375,7 @@ void SubmitFrame(plume::Deko3DSwapChain *swap, const DkImage &real, const FrameI
     } catch (const std::exception &e) {
       st.failed_key = key;
       REXLOG_WARN("[lsfg] unavailable: {} (real frames only)", e.what());
+      LSFG_D3DLOG("unavailable: {} (real frames only)", e.what());
     }
     st.history_refused = false;
   }
@@ -1657,6 +1665,7 @@ void SubmitFrame(plume::Deko3DSwapChain *swap, const DkImage &real, const FrameI
     const double sec = double(now - st.report_ns) / 1e9;
     REXLOG_INFO("[lsfg] last {:.0f} s: {:.1f} real fps, {:.1f} shown (generated frame interval {})", sec,
                 double(st.real) / sec, double(st.shown) / sec, job.interval_gen);
+    LSFG_D3DLOG("last {:.0f} s: {:.1f} real fps, {:.1f} shown", sec, double(st.real) / sec, double(st.shown) / sec);
     st.real = st.shown = 0;
     st.report_ns = now;
   }

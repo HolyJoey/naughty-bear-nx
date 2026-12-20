@@ -61,6 +61,8 @@ void HideLiveTexts(uint8_t* data, uint32_t size, uint32_t before) {
 }
 
 // The prompt's text key, and when it came up (0: none up)
+// present.cpp: the display keeps its last frame while held (3 s at most).
+extern "C" void RenutHoldPresentation(int ms);  // 0: let go
 constexpr char kLivePrompt[] = "$$sharedmenu_trc_leaderboards_disclaimer";
 std::atomic<int64_t> g_live_prompt_at{0};
 
@@ -76,6 +78,7 @@ void OnTextKey(const uint8_t* text) {
     if (text[2 * i] != 0 || text[2 * i + 1] != static_cast<uint8_t>(kLivePrompt[i]))
       return;
   g_live_prompt_at = NowNs();
+  RenutHoldPresentation(3000);  // 2026-12-20: not seen at all, the last frame stays until it is gone
   REXLOG_INFO("naughty bear: answering the Xbox LIVE prompt");
 }
 
@@ -91,9 +94,10 @@ constexpr uint16_t kButtonA = 0x1000;  // XINPUT_GAMEPAD_A
     const int64_t now = NowNs();
     if (now - seen > 3'000'000'000) {
       g_live_prompt_at = 0;
+      RenutHoldPresentation(0);
       return;
     }
-    if ((now / 100'000'000) % 2) {
+    if (((now - seen) / 100'000'000) % 2 == 0) {  // 2026-12-20: down from the first read on
       state->gamepad.buttons = uint16_t(state->gamepad.buttons | kButtonA);
       state->packet_number = state->packet_number + 1;  // a new state: the game reads it as a change
     }
@@ -130,6 +134,7 @@ REX_HOOK_RAW(sub_829DF6C0) {
 
 // The scripts' PopUserPrompt: a prompt has been answered and is going away
 REX_HOOK_RAW(sub_8259BD38) {
-  g_live_prompt_at = 0;
+  if (g_live_prompt_at.exchange(0))
+    RenutHoldPresentation(250);  // its fade-out too
   __imp__sub_8259BD38(ctx, base);
 }

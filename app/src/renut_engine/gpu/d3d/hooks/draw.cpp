@@ -13,6 +13,8 @@
  * command buffer records its draws, clears and resolves (command_buffers.h)
  * instead. Neither takes State().mutex here.
  */
+#include <chrono>
+#include <thread>
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -61,6 +63,15 @@ using namespace renut::gpu;
 // A float argument also takes the GPR (or stack) slot of its position, which
 // the marshaling does not skip: the u32 after each double in the hooks'
 // parameters stands in for it.
+
+// naughty-bear-nx (2026-12-20): the game held still while Renut's menu is open (D3DDevice_Present_hook).
+namespace blur {
+extern std::atomic<bool> g_renut_game_menu_open;  // game_menu.cpp
+}
+REXCVAR_DEFINE_BOOL(renut_menu_pauses_game, true, "Renut",
+                    "naughty-bear-nx: the game waits between two frames while the port menu is open (the picture "
+                    "stays, the menu over it). false: the game runs on behind the menu, as before")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 namespace {
 
@@ -640,6 +651,15 @@ void D3DDevice_Present_hook(u32 device) {
   // time, the Switch profiler's frame marks, the stall watchdog. blur-nx (2026-11-17): g_banjo_game_frames is counted
   // in the Swap hook (device.cpp) that native::Swap above runs: Blur swaps without Present.
   banjo::profiler::FrameBoundary();
+  // naughty-bear-nx (2026-12-20, the user: "freezing / pausing the game when port menu is open"): the game's thread
+  // waits here, between two frames, while Renut's menu is open; the overlay goes on showing the last frame with the
+  // menu over it (Video::PresentOverlayOnly, as during a load), and the menu reads its buttons itself. The game's
+  // clock goes on, so the frame after the wait is one long step, as after a load.
+  static const bool pause = REXCVAR_GET(renut_menu_pauses_game);
+  if (pause && blur::g_renut_game_menu_open.load(std::memory_order_relaxed)) {
+    while (blur::g_renut_game_menu_open.load(std::memory_order_relaxed))
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
 }
 
 // void D3DDevice_SetVertexShader(D3DDevice*, D3DVertexShader*) [0x821F90D8]

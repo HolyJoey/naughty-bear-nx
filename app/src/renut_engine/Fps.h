@@ -16,6 +16,12 @@ namespace blur {
 bool DrawFeltFps(const ImGuiIO& io, float fps);  // game_menu.cpp (naughty-bear-nx): the Game style's counter
 int FpsCounterCorner();                          // game_menu.cpp: 0 top right, 1 top left, 2 bottom left, 3 bottom right
 }
+bool ShaderPrepShowing();  // shader_prep_screen.cpp (naughty-bear-nx): no counter over that screen
+#if defined(__SWITCH__)
+namespace renut::gpu::lsfg_present {
+bool Active();  // lsfg_present.cpp: frame generation presenting (one made frame between every two)
+}
+#endif
 
 inline double cpuMS;
 inline double gpuMS;
@@ -83,6 +89,7 @@ public:
         else{ flock++; }
 
         if (!fpsManager || !fpsManager->showFPS) return;
+        if (ShaderPrepShowing()) return;
         if (!AppImGuiReady()) return;  // renut-ultimate (port 66)
 
         // deadpool-nx (2026-11-19, v1.0.0): no window when there is nothing to show in it (no counter yet, no host or
@@ -96,6 +103,11 @@ public:
         // naughty-bear-nx (2026-12-19): the felt look's counter, the first port's (the game's rate, top right)
         {
             float fps = fpsManager->counters.empty() ? hostFps : fpsManager->counters.front()->averageFps;
+#if defined(__SWITCH__)
+            // 2026-12-20 (the user: "with the 2x frame gen enabled the fps counter still shows 30"): the frames on
+            // screen, two for each of the game's while frame generation runs.
+            if (renut::gpu::lsfg_present::Active()) fps *= 2.0f;
+#endif
             if (blur::DrawFeltFps(io, fps)) return;
         }
 

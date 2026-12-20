@@ -1790,10 +1790,18 @@ if(REXGLUE_PLATFORM_SWITCH)
     # 2026-11-24 (the user: "make nro 1.0.2"): version 1.0.2, the H.265 / Opus / LZ4-ZXC media, the installer's VFS
     # index, the DLC read in place and the collection screen's tile fix.
     # 2026-12-14 (the user): version 1.0.3, the same settings as 1.0.2 on the base's ports up to 765, trained anew.
+    # naughty-bear-nx (2026-12-20, the user: "why still say ult and which is the normal ... and which pgo"): 0.2.0, and
+    # the PGO recording build named apart on the Homebrew Menu's tile.
+    set(RENUT_NRO_NAME "${RENUT_GAME_NAME}")
+    set(RENUT_NRO_VERSION "0.2.0")
+    if(BANJO_PGO STREQUAL "generate")
+        set(RENUT_NRO_NAME "${RENUT_GAME_NAME} (PGO recording)")
+        set(RENUT_NRO_VERSION "0.2.0-pgo-recording")
+    endif()
     rexglue_switch_add_nro(renut
-        NAME "${RENUT_GAME_NAME}"  # port 193: set once, above
+        NAME "${RENUT_NRO_NAME}"  # port 193: set once, above
         AUTHOR "Artificial Mind & Movement - port by HolyJoey"
-        VERSION "0.2.0-ult"  # naughty-bear-nx: the first build on the ultimate base, told apart from the main project's 0.1.0
+        VERSION "${RENUT_NRO_VERSION}"
         ${RENUT_ICON_ARG})
 endif()
 

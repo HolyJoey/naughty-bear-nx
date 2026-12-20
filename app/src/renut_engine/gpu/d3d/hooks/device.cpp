@@ -613,10 +613,44 @@ void KickDevice(d3d::Device *device, u32 device_va) {
 // recording a command buffer (N&B records on worker threads with no-hardware
 // devices) would chain its segment into the buffer; its draws are recorded on
 // the host (command_buffers.h), so it only rewinds.
+// naughty-bear-nx (2026-12-20, the console's crash in the first level past the gate, twice): the game's segment buffer
+// in the device at +0x3500 (head, segment, size, write pointer, limit) is written by its D3D code that is not hooked
+// here (sub_82F376D0, sub_82F37C50, after a KickOff), and nothing reads it. This CreateDevice never set it up: size 0,
+// so its grow (sub_82F3B130) left the write pointer at 8 and the limit at 0xFFFFFFFC. The game then wrote upward from
+// guest address 0 and never grew it; on the console the first 2 MB there are mapped, and at 0x00200000 it faulted. The
+// PC run showed the same state (write 8, limit FFFFFFFC). Rewound at every KickOff into the ring sink, as the main ring
+// is (the margin far more than a frame's packets there), so the grow is never reached.
+static void RewindSegmentBuffer(u32 device_va) {
+  native::Device d = native::DeviceAt(device_va);
+  if (!d || !g_ring_sink)
+    return;
+  constexpr u32 b = 0x3500;
+  const u32 wp = d.W(b + 12), lim = d.W(b + 16);
+  if (wp < 0x40000000u || lim < 0x40000000u || wp > lim) {
+    static std::atomic<u32> said{0};
+    if (said.fetch_add(1, std::memory_order_relaxed) < 3)
+      REXLOG_INFO("[d3d] segment buffer +3500 of device {:08X} (segment {:08X} size {:X} write {:08X} limit {:08X}): "
+                  "into the ring sink from here on",
+                  device_va, d.W(b + 4), d.W(b + 8), wp, lim);
+  }
+  if (wp >= g_ring_sink && wp < g_ring_sink + RingSinkSize()) {
+    static u32 most = 0;  // the game's thread
+    if (wp - g_ring_sink > most * 2 + 64) {
+      most = wp - g_ring_sink;
+      REXLOG_INFO("[d3d] segment buffer +3500: {} bytes between two KickOffs, the most so far", most);
+    }
+  }
+  d.SetW(b + 4, 0);
+  d.SetW(b + 12, g_ring_sink);
+  d.SetW(b + 16, g_ring_sink + RingSinkSize() - kRingSinkGuaranteeMargin);
+}
+
 u32 KickOff_hook(u32 device_va) {
   auto *device = GuestPtr<d3d::Device>(device_va);
   if (!device)
     return 0;
+  if (!IsRecordingCommandBuffer(device_va))
+    RewindSegmentBuffer(device_va);  // naughty-bear-nx (2026-12-20)
   if (!IsRecordingCommandBuffer(device_va)) {
     RunReadyCallbacks();
     KickDevice(device, device_va);
@@ -630,6 +664,8 @@ void KickOffSegment_hook(u32 device_va) {
   auto *device = GuestPtr<d3d::Device>(device_va);
   if (!device)
     return;
+  if (!IsRecordingCommandBuffer(device_va))
+    RewindSegmentBuffer(device_va);  // naughty-bear-nx (2026-12-20)
   if (!IsRecordingCommandBuffer(device_va))
     KickDevice(device, device_va);
   native::RewindRing(native::DeviceAt(device_va));

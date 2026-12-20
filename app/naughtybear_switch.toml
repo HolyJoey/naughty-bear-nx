@@ -11,39 +11,13 @@ frame_cap = "Off"
 # Language: 1 = English, 2 = Japanese.
 user_language = 1
 
-# The DLC packs that only unlock what the game itself unlocks (Accessory Sets A-D, Character Sets A-D, Special Accessory).
-# false keeps them from the game; true loads them too. The stage packs always load.
-
 # Face buttons by position, as on an Xbox pad (bottom = A). false = by letter.
 input_xbox_layout = true
 
-# Single Joy-Cons are held sideways, one per player.
-input_joycon_sideways = true
-# With it, a single Joy-Con's stick is turned for the sideways grip.
-input_joycon_sideways_stick = true
-
-# Button mapping for each player: the Switch buttons that press each Xbox button. Empty = default.
+# Button mapping: the Switch buttons that press each Xbox button. Empty = default.
 # Buttons: A B X Y L R ZL ZR PLUS MINUS LSTICK RSTICK UP DOWN LEFT RIGHT SL SR NONE. Example: a = "B, ZR"
 
 [input_p1]
-a = ""
-b = ""
-x = ""
-y = ""
-lb = ""
-rb = ""
-lt = ""
-rt = ""
-start = ""
-back = ""
-ls = ""
-rs = ""
-up = ""
-down = ""
-left = ""
-right = ""
-
-[input_p2]
 a = ""
 b = ""
 x = ""

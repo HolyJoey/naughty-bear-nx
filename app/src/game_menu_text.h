@@ -56,7 +56,7 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "30 fps keeps a steady pace. 60 fps lets the game go faster where it can (uneven in busy scenes). Off: no cap. 35-55: caps in between (on the 60 Hz screen they pace a little less evenly).",
         "The size of the 3D image in handheld mode while handheld dynamic resolution is off. Lower is faster; the HUD "
         "and text stay sharp.",
-        "The size of the 3D image on the TV while docked dynamic resolution is off. Lower is faster; the HUD and text "
+        "The size of the 3D image when docked, while docked dynamic resolution is off. Lower is faster; the HUD and text "
         "are drawn at 1080p.",
         "Controller vibration.",
         "Edge smoothing on the 3D image after the game's own picture (costs a little GPU time).",
@@ -87,7 +87,7 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "Docked dynamic resolution",
         "On: the 3D image in handheld mode goes between %d and %d lines, lower while the GPU is busy. Off: the fixed "
         "handheld resolution.",
-        "On: the 3D image on the TV goes between %d and %d lines, lower while the GPU is busy. Off: the fixed docked "
+        "On: the 3D image when docked goes between %d and %d lines, lower while the GPU is busy. Off: the fixed docked "
         "resolution.",
         // ssasr-nx (2026-11-28): T_BRIGHTNESS, H_BRIGHTNESS
         "Brightness",
@@ -97,12 +97,12 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         "Docked anti-aliasing",
         "Upscaling",
         "Edge smoothing on the 3D image in handheld mode. SMAA: the smoothest. FXAA: cheaper, a little softer. Off: the game's own picture.",
-        "Edge smoothing on the 3D image on the TV. SMAA: the smoothest. FXAA: cheaper, a little softer. Off: the game's own picture.",
-        "How the 3D image is scaled to the screen when it is drawn below 720p (handheld) or 1080p (TV). Nearest: the cheapest, blocky. Bilinear: cheap and smooth. FSR Full: AMD's edge-aware upscale and sharpening, the sharpest, costs the most GPU time. FSR Lite: the same upscale without the sharpening, cheaper. MAKO: a sharpened upscale in one pass that keeps halos off edges.",
+        "Edge smoothing on the 3D image when docked. SMAA: the smoothest. FXAA: cheaper, a little softer. Off: the game's own picture.",
+        "How the 3D image is scaled to the screen when it is drawn below 720p (handheld) or 1080p (docked). Nearest: the cheapest, blocky. Bilinear: cheap and smooth. FSR Full: AMD's edge-aware upscale and sharpening, the sharpest, costs the most GPU time. FSR Lite: the same upscale without the sharpening, cheaper. MAKO: a sharpened upscale in one pass that keeps halos off edges.",
         // pgr4-nx (2026-12-11): T_LSFG, T_LSFGQ, H_LSFG, H_LSFGQ, C_LSFG_PERF, C_LSFG_QUAL
         "Frame generation (LSFG)",
         "LSFG quality",
-        "One generated frame between every two real ones (Lossless Scaling's network, see LSFG quality): twice the frames on screen, the game held at 30, 25 or 20 real frames a second (60, 50 or 40 on screen; 25 x2 and 20 x2 pace a little less evenly on the 60 Hz screen). Needs the shader cache made from your own Lossless.dll. Paused while this menu is open. Off: real frames only. Works only with the frame cap at 40 fps or more (or Off).",
+        "One generated frame between every two real ones (Lossless Scaling's network, see LSFG quality): the game held at 30 real frames a second, 60 on screen. Needs the shader cache made from your own Lossless.dll. Paused while this menu is open. Off: real frames only. Any frame cap.",
         "The network that makes the generated frames. Performance: the light one, less GPU work. Quality: the full one, a cleaner picture in motion, more GPU work. Changes at once.",
         "Performance",
         "Quality",

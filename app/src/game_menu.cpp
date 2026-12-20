@@ -72,6 +72,9 @@ REXCVAR_DEFINE_STRING(menu_font, "System", "UI",
 REXCVAR_DEFINE_INT32(game_menu_test_s, 0, "UI",
                      "Test automation: the game menu opens by itself this many seconds after start, on the Frame rate "
                      "row, which then changes once a second; 0: never (the default)");
+REXCVAR_DEFINE_INT32(game_menu_test_tab, -1, "UI",
+                     "Test automation: with game_menu_test_s, the tab shown every 4 seconds goes 0 Game, 1 Graphics, 2 "
+                     "Controls, 3 Achievements from this one in turn (-1: stays on Game and changes the Frame rate)");
 // naughty-bear-nx (2026-12-19, the user: "the port settings menu on ultimate to have look of our customized port settings
 // on main"): Felt, its first port's menu: a red felt patch with white stitches, the title on a yellow patch, a star by
 // the chosen row, the values on pills between gold arrows, the buttons as the game's prompts, the game's fonts.
@@ -526,7 +529,7 @@ struct ModeText {
   const char *handheld, *docked;
 };
 inline const ModeText kModeText[blur::kMenuLanguages] = {
-    {"handheld", "TV"},          {"portable", "TV"},        {"Handheld", "TV"},        {"portatile", "TV"},
+    {"handheld", "docked"},          {"portable", "TV"},        {"Handheld", "TV"},        {"portatile", "TV"},
     {"portátil", "TV"},          {"przenośny", "TV"},       {"портативный", "ТВ"},     {"portátil", "TV"},
     {"携帯モード", "TVモード"}, {"휴대 모드", "TV 모드"}, {"掌机模式", "电视模式"}, {"掌機模式", "TV模式"},
 };
@@ -753,18 +756,11 @@ std::vector<Setting> MakeSettings(const std::string& file) {
       {C("1280x720", "720", "720"), C("1408x792", "792", "792"), C("1536x864", "864", "864"),
        C("1600x900", "900", "900"), C("1664x936", "936", "936"), C("1728x972", "972", "972"),
        C("1792x1008", "1008", "1008"), C("1920x1080", "1080", "1080")},
-      5, Tr(H_DOCKED));
-  add(T_DYN_DOCKED, "banjo_renut_dynamic_resolution_docked", false, on_off(), 0,
+      7, Tr(H_DOCKED));  // naughty-bear-nx (2026-12-20): full resolution by default, docked as handheld
+  add(T_DYN_DOCKED, "banjo_renut_dynamic_resolution_docked", false, on_off(), 1,  // naughty-bear-nx: off
       TrDD(H_DYN_DOCKED, lines("banjo_renut_dynamic_docked_low"), lines("banjo_renut_dynamic_docked_high")));
-  // ssasr-nx (2026-11-28, the user: "could we also add an option in the games config in game menu to adjust the gamma
-  // or something like that because it's so bright"): ssasr_brightness (present.cpp), -5 darker to +3 brighter, live.
-  // Only where the key is defined (the add above skips it elsewhere).
-  {
-    std::vector<Choice> steps;
-    for (int b = -5; b <= 3; ++b)
-      steps.push_back(C(b > 0 ? "+" + std::to_string(b) : std::to_string(b), std::to_string(b), std::to_string(b)));
-    add(T_BRIGHTNESS, "ssasr_brightness", false, std::move(steps), 5, Tr(H_BRIGHTNESS));  // 0
-  }
+  // naughty-bear-nx (2026-12-20): no Brightness row: ssasr_brightness works on the game's gamma ramp, which this port
+  // does not apply (banjo_renut_game_gamma off), so it changed nothing.
   add(T_RUMBLE, "input_rumble", false, on_off(), 0, Tr(H_RUMBLE), /*always_in_file=*/false);
   // pgr4-nx (2026-12-11, the user: "instead of SMAA handheld/docked it will say Handheld anti-aliasing with No SMAA or
   // FXAA as an option", "also in the ingame config let users choose between a Bilinear upscale like we have now or
@@ -799,36 +795,11 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   // default) and its network, both at once; a build without them keeps no rows.
   if (rex::cvar::GetFlagInfo("renut_lsfg_mode") && rex::cvar::GetFlagInfo("renut_lsfg_performance")) {
     add(T_LSFG, "renut_lsfg_mode", false,
-        {C("30 x2", "1", "1"), C("25 x2", "2", "2"), C("20 x2", "3", "3"), C(Tr(C_OFF), "0", "0")}, 3, Tr(H_LSFG));
+        {C(Tr(C_OFF), "0", "0"), C("On (2x)", "1", "1")}, 0, Tr(H_LSFG));  // naughty-bear-nx (2026-12-20, the user:
+    // "would just want a way to 2x frames"): 30 shown as 60 only; the base's 25 x2 and 20 x2 are no rows here
     add(T_LSFGQ, "renut_lsfg_performance", false,
         {C(Tr(C_LSFG_PERF), "true", "true"), C(Tr(C_LSFG_QUAL), "false", "false")}, 0, Tr(H_LSFGQ));
-    // The user (2026-12-17): the flow scale, and the generated frame's size for each console mode on its own
-    // (kLsfgRowsText). The defaults are the keys' (quarter; the size renut_lsfg_max_height gives, 1280x720), and a
-    // row at its default writes no line, so a file that never had these keys keeps none until a player picks
-    // another value. All three are taken when the menu closes (frame generation pauses while it is open, and makes
-    // its generator anew for what it finds). Rows only where the build has the keys.
-    const int lang = g_lang >= 0 && g_lang < kMenuLanguages ? g_lang : 0;
-    const LsfgRowsText& lt = kLsfgRowsText[lang];
-    const ModeText& mode = kModeText[lang];
-    const auto row = [&](std::string label, const char* key, std::vector<Choice> choices, int def, const char* help) {
-      if (!rex::cvar::GetFlagInfo(key))
-        return;
-      Setting x;
-      x.label = std::move(label);
-      x.key = key;
-      x.choices = std::move(choices);
-      x.default_choice = def;
-      x.help = help;
-      x.always_in_file = false;
-      s.push_back(std::move(x));
-    };
-    row(lt.flow, "renut_lsfg_flow", {C(lt.full, "1", "1"), C(lt.half, "2", "2"), C(lt.quarter, "4", "4")}, 2, lt.flow_help);
-    row(std::string(lt.size) + " (" + mode.handheld + ")", "renut_lsfg_height_handheld",
-        {C("640x360", "360", "360"), C("960x540", "540", "540"), C("1280x720", "720", "720")}, 2, lt.size_help);
-    row(std::string(lt.size) + " (" + mode.docked + ")", "renut_lsfg_height_docked",
-        {C("640x360", "360", "360"), C("960x540", "540", "540"), C("1280x720", "720", "720"),
-         C("1920x1080", "1080", "1080")},
-        2, lt.size_help);
+    // naughty-bear-nx (2026-12-20): the flow scale and the generated frame's sizes are not rows (their keys' defaults).
   }
   // katamari-nx (2026-11-24, the user: "Make sure 4xmsaa is on by default"): Katamari's default is 4x (its toml and
   // built-in settings), so the menu's reset gives 4x there; the base's default stays off (port 118).
@@ -850,21 +821,7 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   // reccomended to be left on").
   add(T_FOURCORE, "four_core_mode", true, on_off(), 0, Tr(H_FOURCORE));
   add(T_XBOXLAYOUT, "input_xbox_layout", false, on_off(), 0, Tr(H_XBOXLAYOUT));
-  add(T_SIDEWAYS, "input_joycon_sideways", false, on_off(), 0, Tr(H_SIDEWAYS));
-  add(T_SIDEWAYS_STICK, "input_joycon_sideways_stick", false, on_off(), 0, Tr(H_SIDEWAYS_STICK));
-  // Port 540 (pgr3-nx): the right stick as the accelerator (input_right_stick_throttle; off by default; live). Only where
-  // the key is defined (the Switch's input driver).
-  if (rex::cvar::GetFlagInfo("input_right_stick_throttle")) {
-    const ThrottleText& tt = kThrottleText[g_lang >= 0 && g_lang < kMenuLanguages ? g_lang : 0];
-    Setting x;
-    x.label = tt.label;
-    x.key = "input_right_stick_throttle";
-    x.help = tt.help;
-    x.choices = {C(Tr(C_OFF), "false", "false"), C(Tr(C_ON), "true", "true")};
-    x.default_choice = 0;
-    x.always_in_file = false;
-    s.push_back(std::move(x));
-  }
+  // naughty-bear-nx (2026-12-20): no rows for the sideways Joy-Con and the right stick as a racing game's throttle.
   // blur-nx (2026-11-18, the user: "add an option to the config please exposed to the user to change the button config
   // combo to open the menu"): input_menu_combo; any other set in the file shows as it is written.
   add(T_MENUBUTTONS, "input_menu_combo", false,
@@ -898,6 +855,14 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   }
   if (g_game_rows)  // banjo-nx (2026-11-19): the game's own rows (game_menu.h)
     g_game_rows(s, g_lang, file);
+  // naughty-bear-nx (2026-12-20): the picture's rows on the Graphics tab, the rest on Game.
+  for (Setting& x : s) {
+    const std::string& k = x.key;
+    if (k.rfind("banjo_renut_render_height_", 0) == 0 || k.rfind("banjo_renut_dynamic_resolution", 0) == 0 ||
+        k.rfind("renut_aa_", 0) == 0 || k == "banjo_renut_upscale_filter" || k == "renut_mako_sharpness" ||
+        k.rfind("banjo_renut_smaa", 0) == 0 || k.rfind("msaa_level", 0) == 0 || k.rfind("renut_lsfg_", 0) == 0)
+      x.page = 1;
+  }
   return s;
 }
 
@@ -1004,8 +969,9 @@ bool Pressed(ImGuiKey a, ImGuiKey b = ImGuiKey_None, ImGuiKey c = ImGuiKey_None,
 
 // The tabs' names in the menu's language (DrawTabs).
 std::string TabName(int i) {
-  if (i == 0) return Tr(T_TAB_SETTINGS);
-  if (i == 1) return Tr(T_TAB_ACHIEVEMENTS);
+  if (i == 0) return "Game";      // naughty-bear-nx (2026-12-20): the settings' two tabs
+  if (i == 1) return "Graphics";
+  if (i == 3) return Tr(T_TAB_ACHIEVEMENTS);
   // naughty-bear-nx: one player, so "Controls" alone: the word that carries the player's number ("P%d", "J%d") and a
   // space beside it taken out (the numbered name where that leaves nothing).
   std::string f = Tr(T_TAB_CONTROLS);
@@ -1017,7 +983,7 @@ std::string TabName(int i) {
     if (!out.empty())
       return out;
   }
-  return TrD(T_TAB_CONTROLS, i - 1);
+  return TrD(T_TAB_CONTROLS, 1);
 }
 
 }  // namespace
@@ -1228,6 +1194,98 @@ bool DrawFeltFps(const ImGuiIO& io, float fps) {
   return true;
 }
 
+// naughty-bear-nx (2026-12-20, the user chose the mockups' hybrid, "but should state the stitching things up"): the
+// shader preparation's screen in the felt look. A red patch with two sewing buttons; on it a blue strip where a yellow
+// thread is sewn along a dotted line by a needle, as far as the preparation has come; the title "Stitching things up"
+// on a yellow patch, the percent on a green one (as the FPS counter's) pinned to the corner, a star. Drawn on a
+// 1280x720 canvas scaled to the screen, over black (the user, 2026-12-20). False (nothing drawn) in the Classic look.
+bool DrawFeltShaderPrep(const ImGuiIO& io, unsigned done, unsigned total) {
+  if (!g_felt)
+    return false;
+  ImFont* chewy = InAtlas(io, io.DisplaySize.y > 900.0f ? g_felt_title_large : g_felt_title_small);
+  ImFont* big = InAtlas(io, g_font_large);
+  ImFont* text = InAtlas(io, io.DisplaySize.y > 900.0f ? g_font_large_text : g_font_small_text);
+  if (!chewy || !big || !text)
+    return false;
+  total = std::max(1u, total);
+  done = std::min(done, total);
+  const float f = float(done) / float(total);
+  const float s = FeltScale(io);
+  const ImVec2 o((io.DisplaySize.x - 1280.0f * s) * 0.5f, (io.DisplaySize.y - 720.0f * s) * 0.5f);
+  const auto P = [&](float x, float y) { return ImVec2(o.x + x * s, o.y + y * s); };
+  ImDrawList* dl = ImGui::GetBackgroundDrawList();
+  dl->AddRectFilled(ImVec2(0.0f, 0.0f), io.DisplaySize, Rgba(0, 0, 0));  // the user: "fully black"
+  const auto centred = [&](ImFont* font, float px, ImVec2 c, ImU32 col, const char* t) {
+    const ImVec2 m = font->CalcTextSizeA(px, FLT_MAX, 0.0f, t);
+    dl->AddText(font, px, ImVec2(c.x - m.x * 0.5f, c.y - m.y * 0.5f), col, t);
+  };
+
+  // The red patch and what is sewn on it, turned a degree together
+  int first = dl->VtxBuffer.Size;
+  FeltPatch(dl, P(220, 190), P(1060, 560), 28.0f * s, Rgba(229, 88, 78), s, Rgba(0, 0, 0, 64));
+  for (float bx : {257.0f, 1023.0f}) {  // the sewing buttons
+    const ImVec2 c = P(bx, 523);
+    dl->AddCircleFilled(c, 14.5f * s, Rgba(217, 169, 44), 24);
+    dl->AddCircleFilled(c, 11.5f * s, Rgba(247, 201, 72), 24);
+    for (float hx : {-4.0f, 4.0f})
+      for (float hy : {-4.0f, 4.0f})
+        dl->AddCircleFilled(ImVec2(c.x + hx * s, c.y + hy * s), 2.0f * s, Rgba(122, 90, 18), 8);
+  }
+  FeltText(dl, big, 34.0f * s, P(290, 266), Rgba(255, 255, 255), "Preparing shaders");
+  // The blue strip: its shadow, the cloth, its stitched edge
+  dl->AddRectFilled(P(260, 355), P(1020, 439), Rgba(44, 93, 143), 14.0f * s);
+  dl->AddRectFilled(P(260, 350), P(1020, 434), Rgba(58, 111, 166), 14.0f * s);
+  FeltStitch(dl, P(266, 358), P(1014, 426), 9.0f * s, Rgba(0, 0, 0, 70), s);
+  const float x0 = 300.0f, x1 = 980.0f, y = 392.0f, sewn = (x1 - x0) * f;
+  for (float x = x0 + sewn + 6.0f; x < x1; x += 10.0f)  // the holes still to sew
+    dl->AddCircleFilled(P(x, y), 2.0f * s, Rgba(255, 255, 255, 90), 6);
+  for (float x = x0; x < x0 + sewn; x += 34.0f) {  // the thread
+    const float e = std::min(x + 24.0f, x0 + sewn);
+    if (e - x < 4.0f)
+      break;
+    dl->AddRectFilled(P(x, y - 6.0f), P(e, y + 10.0f), Rgba(184, 144, 42), 8.0f * s);
+    dl->AddRectFilled(P(x, y - 8.0f), P(e, y + 8.0f), Rgba(247, 201, 72), 8.0f * s);
+  }
+  {  // the needle at the end of the thread, the thread's end running from its eye
+    const float k = 130.0f / 150.0f, nx = x0 + sewn - 14.0f, ny = 350.0f - 22.0f;
+    const auto N = [&](float x, float yy) { return P(nx + x * k, ny + yy * k); };
+    dl->AddBezierCubic(N(112, 26), N(132, 50), N(140, 70), N(118, 86), Rgba(247, 201, 72), 5.0f * k * s, 24);
+    const ImVec2 needle[4] = {N(14, 72), N(120, 18), N(134, 17), N(126, 28)};
+    dl->AddConvexPolyFilled(needle, 4, Rgba(232, 238, 245));
+    dl->AddPolyline(needle, 4, Rgba(44, 93, 143), ImDrawFlags_Closed, 3.0f * k * s);
+    dl->AddCircleFilled(N(112, 26), 2.6f * k * s, Rgba(58, 111, 166), 8);
+  }
+  char line[48];
+  std::snprintf(line, sizeof(line), "%u of %u", done, total);
+  FeltText(dl, text, 22.0f * s, P(290, 470), Rgba(255, 225, 221), line);
+  {  // the tag
+    const char* kTag = "Only on the first start";
+    const float px = 18.0f * s;
+    const ImVec2 m = text->CalcTextSizeA(px, FLT_MAX, 0.0f, kTag);
+    const int tag_first = dl->VtxBuffer.Size;
+    const ImVec2 b = P(990, 498), a(b.x - m.x - 32.0f * s, b.y - m.y - 12.0f * s);
+    dl->AddRectFilled(a, b, Rgba(44, 93, 143), 14.0f * s);
+    dl->AddText(text, px, ImVec2(a.x + 16.0f * s, a.y + 6.0f * s), Rgba(255, 255, 255), kTag);
+    FeltTurn(dl, tag_first, ImVec2((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f), 1.5f);
+  }
+  FeltTurn(dl, first, P(640, 375), -1.0f);
+
+  // The title, askew
+  first = dl->VtxBuffer.Size;
+  FeltPatch(dl, P(256, 138), P(776, 238), 24.0f * s, Rgba(245, 220, 110), s, Rgba(44, 93, 143, 96));
+  centred(chewy, 54.0f * s, P(516, 188), Rgba(44, 93, 143), "Stitching things up");
+  FeltTurn(dl, first, P(516, 188), -3.0f);
+
+  // The percent, pinned to the corner
+  first = dl->VtxBuffer.Size;
+  FeltPatch(dl, P(900, 146), P(1080, 230), 22.0f * s, Rgba(185, 220, 120), s, Rgba(0, 0, 0, 72), Rgba(134, 181, 76));
+  std::snprintf(line, sizeof(line), "%u%%", unsigned(f * 100.0f));
+  centred(chewy, 50.0f * s, P(990, 188), Rgba(44, 93, 143), line);
+  FeltTurn(dl, first, P(990, 188), 4.0f);
+  FeltStar(dl, P(1088, 138), 56.0f * s, 14.0f, Rgba(246, 196, 69));
+  return true;
+}
+
 void GameMenuDialog::Open() {
   // The menu's language: the game's (the language key's choice, "System" the console's), as the game shows it: its own
   // data's language for that one (English when the game lacks it). The rows take it at their first open, and again
@@ -1406,13 +1464,29 @@ bool GameMenuDialog::AnyButtonDown() const {
 }
 
 int GameMenuDialog::RowCount() const {
-  if (tab_ == kSettings)
-    return int(settings_.size());
   if (tab_ == kAchievements) {
     rex::system::AchievementManager* manager = Achievements();
     return manager ? int(manager->ListAchievements().size()) : 0;
   }
-  return int(controls_[tab_ - kP1].size());
+  return int(const_cast<GameMenuDialog*>(this)->TabRows(tab_).size());
+}
+
+std::vector<GameMenuDialog::Setting*> GameMenuDialog::TabRows(int tab) {
+  std::vector<Setting*> rows;
+  if (tab == kP1) {
+    for (Setting& s : controls_[0])
+      rows.push_back(&s);
+  } else if (tab == kGame || tab == kGraphics) {
+    // MAKO's sharpness only while MAKO is the upscaler
+    bool mako = false;
+    for (const Setting& s : settings_)
+      if (s.key == "banjo_renut_upscale_filter" && s.value >= 0 && size_t(s.value) < s.choices.size())
+        mako = s.choices[size_t(s.value)].raw == "6";
+    for (Setting& s : settings_)
+      if (s.page == tab && (mako || s.key != "renut_mako_sharpness"))
+        rows.push_back(&s);
+  }
+  return rows;
 }
 
 void GameMenuDialog::OnDraw(ImGuiIO& io) {
@@ -1422,12 +1496,15 @@ void GameMenuDialog::OnDraw(ImGuiIO& io) {
     if (test_step < 0 && now >= test_s && state_ == State::kClosed) {
       Open();
       test_step = 0;
-      for (size_t i = 0; i < settings_.size(); ++i)
-        if (settings_[i].key == "frame_cap")
-          row_[kSettings] = int(i);
+      const std::vector<Setting*> game = TabRows(kGame);
+      for (size_t i = 0; i < game.size(); ++i)
+        if (game[i]->key == "frame_cap")
+          row_[kGame] = int(i);
+    } else if (test_step >= 0 && state_ == State::kOpen && REXCVAR_GET(game_menu_test_tab) >= 0) {
+      tab_ = (REXCVAR_GET(game_menu_test_tab) + std::max(0, now - test_s) / 4) % kTabCount;
     } else if (test_step >= 0 && state_ == State::kOpen && now >= test_s + 1 + test_step &&
-               size_t(row_[kSettings]) < settings_.size()) {
-      Change(settings_[size_t(row_[kSettings])], +1);
+               size_t(row_[kGame]) < TabRows(kGame).size()) {
+      Change(*TabRows(kGame)[size_t(row_[kGame])], +1);
       ++test_step;
     }
   }
@@ -1490,7 +1567,7 @@ void GameMenuDialog::OnDraw(ImGuiIO& io) {
       }
       row = std::clamp(row, 0, rows - 1);
       if (tab_ != kAchievements) {
-        Setting& s = tab_ == kSettings ? settings_[size_t(row)] : controls_[tab_ - kP1][size_t(row)];
+        Setting& s = *TabRows(tab_)[size_t(row)];
         // Confirm by the layout, as ImGui's own (ApplyEntry): the bottom button with the Xbox layout, else A.
         const ImGuiKey confirm = io.ConfigNavSwapGamepadButtons ? ImGuiKey_GamepadFaceRight : ImGuiKey_GamepadFaceDown;
         if (Pressed(ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft, ImGuiKey_LeftArrow))
@@ -1578,12 +1655,10 @@ void GameMenuDialog::OnDraw(ImGuiIO& io) {
                       ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollbar);
     if (!font)
       ImGui::SetWindowFontScale(scale);
-    if (tab_ == kSettings)
-      DrawSettingsRows(settings_, false, 0);
-    else if (tab_ == kAchievements)
+    if (tab_ == kAchievements)
       DrawAchievements();
     else
-      DrawSettingsRows(controls_[tab_ - kP1], true, tab_ - kP1);
+      DrawSettingsRows(TabRows(tab_), tab_ == kP1, 0);
     ImGui::EndChild();
     DrawFooter(footer_here);
   }
@@ -1724,7 +1799,7 @@ void GameMenuDialog::DrawTabs(float width) {
   ImGui::Dummy(ImVec2(width, 0.0f));
 }
 
-void GameMenuDialog::DrawSettingsRows(std::vector<Setting>& rows, bool controls, int player) {
+void GameMenuDialog::DrawSettingsRows(const std::vector<Setting*>& rows, bool controls, int player) {
   ImDrawList* dl = ImGui::GetWindowDrawList();
   const float width = ImGui::GetContentRegionAvail().x;
   const float font = ImGui::GetFontSize();
@@ -1735,7 +1810,7 @@ void GameMenuDialog::DrawSettingsRows(std::vector<Setting>& rows, bool controls,
   const bool by_position = rex::cvar::GetFlagByName("input_xbox_layout") == "true";
   int& selected = row_[tab_];
   for (size_t i = 0; i < rows.size(); ++i) {
-    Setting& s = rows[i];
+    Setting& s = *rows[i];
     const bool sel = int(i) == selected;
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImGui::PushID(int(i));
@@ -2023,18 +2098,14 @@ namespace {
 }  // namespace
 
 // The chosen row's help (and whether it is the four-core warning).
-static const std::string* HelpOf(int tab, const int* rows, const std::vector<GameMenuDialog::Setting>& settings,
-                                 const std::vector<GameMenuDialog::Setting>* controls, bool* warning) {
+static const std::string* HelpOf(const std::vector<GameMenuDialog::Setting*>& rows, int row, bool* warning) {
   if (warning)
     *warning = false;
-  if (tab == 0 && rows[0] < int(settings.size())) {
-    if (warning)
-      *warning = settings[size_t(rows[0])].key == "four_core_mode";
-    return &settings[size_t(rows[0])].help;
-  }
-  if (tab >= 2 && tab < 6 && rows[tab] < int(controls[tab - 2].size()))
-    return &controls[tab - 2][size_t(rows[tab])].help;
-  return nullptr;
+  if (row < 0 || size_t(row) >= rows.size())
+    return nullptr;
+  if (warning)
+    *warning = rows[size_t(row)]->key == "four_core_mode";
+  return &rows[size_t(row)]->help;
 }
 
 // The footer: the chosen row's help, then the * note (the Settings tab) and the buttons, on one line when they fit
@@ -2073,12 +2144,12 @@ void GameMenuDialog::DrawFooter(float height) {
       dl->AddLine(ImVec2(lx, ly), ImVec2(std::min(lx + dash, p.x + width - 4.0f), ly), Rgba(255, 255, 255, 205),
                   std::max(2.0f, font * 0.1f));
     bool warning = false;
-    const std::string* help = HelpOf(tab_, row_, settings_, controls_, &warning);
+    const std::string* help = HelpOf(TabRows(tab_), row_[tab_], &warning);
     if (help && !help->empty())
       FeltText(dl, g_text_font, g_text_size, ImVec2(p.x + font * 0.3f, p.y + font * 0.45f),
                warning ? Rgba(255, 214, 120) : Rgba(255, 233, 227), help->c_str(), width - font * 0.6f, false);
     const float cy = p.y + height - line * 0.5f, ball = g_text_size * 0.68f;
-    if (tab_ == kSettings)
+    if (tab_ == kGame)
       FeltText(dl, g_text_font, g_text_size, ImVec2(p.x + font * 0.3f, cy - g_text_size * 0.6f), Rgba(255, 224, 102), kNote);
     const char* change = "Change";
     const char* back = "Back";
@@ -2101,13 +2172,13 @@ void GameMenuDialog::DrawFooter(float height) {
   }
   dl->AddLine(ImVec2(p.x - 4.0f, p.y + font * 0.2f), ImVec2(p.x + width + 4.0f, p.y + font * 0.2f), U32(kAccentDim), 2.0f);
   bool warning = false;
-  const std::string* help = HelpOf(tab_, row_, settings_, controls_, &warning);
+  const std::string* help = HelpOf(TabRows(tab_), row_[tab_], &warning);
   if (help && !help->empty())
     dl->AddText(g_text_font, g_text_size, ImVec2(p.x + font * 0.3f, p.y + font * 0.45f),
                 U32(warning ? kWarn : kTextDim), help->c_str(), nullptr, width - font * 0.6f);
   // The * note and the buttons, at the bottom.
   const char* keys = tab_ == kAchievements ? kKeysScroll : kKeysList;
-  const bool note = tab_ == kSettings;
+  const bool note = tab_ == kGame;
   const bool one_line = TextSize(kNote).x + TextSize(kKeysList).x + font * 1.5f <= width;
   const float keys_y = p.y + height - line + (line - g_text_size) * 0.5f;
   dl->AddText(g_text_font, g_text_size, ImVec2(p.x + width - TextSize(keys).x - font * 0.3f, keys_y), U32(kTextDim),

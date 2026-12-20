@@ -1322,6 +1322,10 @@ void Report(u64 elapsed_ticks, u64 tick_freq, u64 counters_last[kCounterCount],
  * It is cheap: two counter reads and a few bytes in shared memory. Update also re-attaches the
  * block if it is missing, so the overlay can be opened at any time.
  */
+// naughty-bear-nx (2026-12-20, the user: Status Monitor showed 29 with frame generation on, the game's counter 58): the
+// frames frame generation made and presented (RexSwitchPerfGeneratedFrame, lsfg_present.cpp's present thread). Status
+// Monitor's FPS counts them with the game's presents; counter 0 (the profiler's "game N fps") stays the game's own.
+std::atomic<u64> g_generated_frames{0};
 struct TicOverlay {
   u64 tic = 0;
   u64 presented = 0;
@@ -1330,7 +1334,7 @@ struct TicOverlay {
 
   void Boot(u64 now) {
     tic = now;
-    presented = CounterRead(0);
+    presented = CounterRead(0) + g_generated_frames.load(std::memory_order_relaxed);
     // Publish what is known right away: the resolution is valid from the first instant (g_resolution
     // starts at 1280x720 and the game corrects it when choosing the video mode), so the overlay's RES
     // row can show up even before the first frame.
@@ -1345,7 +1349,7 @@ struct TicOverlay {
       return;
     }
     const double seconds = double(now - tic) / double(freq);
-    const u64 presented_now = CounterRead(0);
+    const u64 presented_now = CounterRead(0) + g_generated_frames.load(std::memory_order_relaxed);  // naughty-bear-nx
     const double fps = seconds > 0.0 ? double(presented_now - presented) / seconds : 0.0;
     media[pos] = fps;
     pos = (pos + 1) % 10;
@@ -2250,6 +2254,12 @@ void RexSwitchPerfResolution(unsigned w, unsigned h) {
 // See g_interval_swap, next to the nwindowQueueBuffer wrapper. 0 = touch nothing (the normal case).
 void RexSwitchPerfIntervalSwap(unsigned vblanks) {
   g_interval_swap.store(vblanks, std::memory_order_relaxed);
+}
+
+void RexSwitchPerfGeneratedFrame() {  // naughty-bear-nx: see g_generated_frames
+  g_generated_frames.fetch_add(1, std::memory_order_relaxed);
+  const uint32_t res = g_resolution.load(std::memory_order_relaxed);
+  rex::ui::switch_saltynx::Beat(res >> 16, res & 0xFFFF);
 }
 
 void RexSwitchPerfCount(unsigned id) {

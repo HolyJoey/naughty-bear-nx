@@ -53,3 +53,6 @@ pgo-inplace/*
 # (tools/linux/README.md); the base ships none for any platform.
 app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin/bin/
 app/thirdparty/reblue-XenosRecomp/thirdparty/dxc-bin/lib/
+
+# naughty-bear-nx: local work files (backups, downloads), never committed
+/work/

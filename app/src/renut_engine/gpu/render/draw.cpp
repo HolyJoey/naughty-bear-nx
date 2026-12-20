@@ -670,6 +670,9 @@ REXCVAR_DECLARE(bool, banjo_renut_neon_compare);  // banjo-nx (2026-10-20, from 
 REXCVAR_DECLARE(bool, banjo_renut_diag_resolve_trace);  // pgr4-nx (A/B 555): banjo_renut_tuning.cpp
 REXCVAR_DECLARE(int32_t, prototype_report_seconds);  // port 744: banjo_renut_tuning.cpp
 
+#if defined(__SWITCH__)
+namespace plume { void deko3dLog(const char *fmt, ...); }  // naughty-bear-nx: deko3d.log, which the console writes
+#endif
 namespace renut::gpu {
 
 // pgr4-nx (2026-12-09, A/B 548): the back end from the switch table (fixed once resolved): IsDeko3D read a byte of its
@@ -30039,10 +30042,51 @@ void HandOverBeforeWholeWriteLocked(HostSurface *surface) {
   DepthHandOverBeforeBindLocked(surface, &whole, 1u);
 }
 
+// naughty-bear-nx (2026-12-20, the user's screenshots: while the TV in the corner plays what the other bears do, the
+// screen went black but for that view, and the TV stayed empty): D3D's Clear keeps to the scissor too, while it is
+// enabled (d3d_native_state.cpp's Clear, the device's own: the viewport, then the scissor). The renderer's kept to the
+// viewport only, so a clear the game kept to the TV's rect with the scissor cleared the whole picture. The scissor,
+// when enabled, is folded into the viewport the clear reads (nothing at all when they do not meet).
+REXCVAR_DEFINE_BOOL(renut_clear_scissor, true, "Renut",
+                    "naughty-bear-nx: a clear keeps to the scissor rect while the scissor test is enabled, as D3D's "
+                    "does (the TV in the corner). false: to the viewport only, as before")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+constexpr u32 kClearScissorEnableOffset = 0x2F00;  // d3d_native_state.cpp's kScissorTestEnable
+constexpr u32 kClearScissorRectOffset = 0x3234;    // d3d_native.h's off::ScissorRect
+
 void ReadClearViewport(const u8 *device_state, float viewport[4]) {  // blur-nx (2026-11-13, #55)
   const GuestDevice device(device_state);
   for (u32 i = 0; i < 4; ++i)
     viewport[i] = device.F32(kClearViewportOffset + i * 4);
+  static const bool scissor = REXCVAR_GET(renut_clear_scissor);
+  if (!scissor || !device.U32(kClearScissorEnableOffset) || viewport[2] <= 0.0f || viewport[3] <= 0.0f)
+    return;
+  const float sx1 = float(int32_t(device.U32(kClearScissorRectOffset))),
+              sy1 = float(int32_t(device.U32(kClearScissorRectOffset + 4))),
+              sx2 = float(int32_t(device.U32(kClearScissorRectOffset + 8))),
+              sy2 = float(int32_t(device.U32(kClearScissorRectOffset + 12)));
+  const float x1 = std::max(viewport[0], sx1), y1 = std::max(viewport[1], sy1);
+  const float x2 = std::min(viewport[0] + viewport[2], sx2), y2 = std::min(viewport[1] + viewport[3], sy2);
+  if (x2 <= x1 || y2 <= y1) {
+    viewport[0] = viewport[1] = 0.0f;  // a rect that ends at 0: nothing is cleared
+    viewport[2] = viewport[3] = 0.5f;
+    return;
+  }
+  static uint32_t logged = 0;
+  if ((x1 > viewport[0] || y1 > viewport[1] || x2 < viewport[0] + viewport[2] || y2 < viewport[1] + viewport[3]) &&
+      LogLimited(logged, 4))
+  {
+    RGPU_INFO("[renut] clear kept to the scissor {} {} {} {} inside the viewport {} {} {} {} (renut_clear_scissor)", sx1,
+              sy1, sx2, sy2, viewport[0], viewport[1], viewport[2], viewport[3]);
+#if defined(__SWITCH__)
+    ::plume::deko3dLog("clear kept to the scissor %.0f %.0f %.0f %.0f inside the viewport %.0f %.0f %.0f %.0f", sx1, sy1,
+                       sx2, sy2, viewport[0], viewport[1], viewport[2], viewport[3]);
+#endif
+  }
+  viewport[0] = x1;
+  viewport[1] = y1;
+  viewport[2] = x2 - x1;
+  viewport[3] = y2 - y1;
 }
 
 void ClearStateLocked(const u8 *device_state, u32 flags, const ClearRect *rect,

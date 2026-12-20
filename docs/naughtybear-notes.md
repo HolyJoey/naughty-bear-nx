@@ -112,3 +112,52 @@ of the scripts this port uses. The SDK configures with the linux-amd64 preset an
 - Four cores: `banjo_forwarder_program_id = "auto"`. Started from a forwarder of this NRO (Sphaira's, or any id outside
   01...), the game writes `sdmc:/atmosphere/contents/<id>/exefs/main.npdm` (CPU 0-3, 39-bit); the forwarder's next
   start gets the fourth core. `banjo_system_core = 1`: audio, XMA and the mixer on core 3.
+
+## The shader screen in the felt look (2026-12-20)
+
+- The "Preparing shaders" screen at the first start is drawn in the menu's felt look (`blur::DrawFeltShaderPrep`,
+  game_menu.cpp): "Stitching things up" on a yellow patch, a red patch with two sewing buttons, a blue strip on it where
+  a yellow thread is sewn by a needle as far as the preparation has come, the count, the percent on a green patch (as
+  the FPS counter's) and a star. The Classic look keeps the base's bar. The FPS counter is not drawn over it.
+- `shader_prep_test_s = N` shows the screen for N seconds with a made-up count (on the PC too) to look at it.
+
+## The menu on tabs, fewer rows, defaults (2026-12-20)
+
+- The settings on two tabs: Game (language, frame rate, the FPS counter's three rows, rumble, Xbox layout, the menu's
+  buttons, four cores) and Graphics (each mode's resolution and dynamic resolution, anti-aliasing, upscaling, MSAA,
+  frame generation); then Controls (the button mapping) and Achievements. `game_menu_test_tab` steps through the tabs
+  in the PC test.
+- Rows taken out: Brightness (the game's gamma ramp is not applied in this port, so it changed nothing), the sideways
+  Joy-Con and its stick, the right stick as a racing game's throttle, frame generation's flow scale and frame sizes.
+  MAKO's sharpness shows only while MAKO is the upscaler.
+- Defaults: full resolution in both modes (1280x720 handheld, 1920x1080 docked) and dynamic resolution off in both;
+  the FPS counter off, Game style, top right. "Docked" for "TV" in the English rows.
+- Dynamic resolution needs no restart on the Switch: it is taken when the menu closes (the render targets are made
+  again then); only the PC's back ends read it at start.
+- The player's file (`app/naughtybear_switch.toml`) keeps no sideways Joy-Con lines and one player's mapping.
+
+## The - button: a tap is the game's, a hold opens the menu (2026-12-20)
+
+- `input_menu_combo_also = "MINUS"` held 0.5 s opens the menu; a shorter press reaches the game when it is let go (for
+  0.12 s): the tutorials' "Do you want to know more?" prompts want the 360's Back, which the menu kept before.
+
+## Console fixes of 2026-12-20
+
+- The crash in the first level after the gate (twice): the device's segment buffer at +0x3500, which the game's
+  unhooked D3D code writes after a KickOff, was never set up by this CreateDevice (size 0, write pointer 8, limit
+  0xFFFFFFFC): the game wrote upward from guest address 0 and faulted at 0x00200000. It is pointed at the ring sink at
+  every KickOff (`RewindSegmentBuffer`, hooks/device.cpp).
+- The corner TV that shows the other bears: the screen went black but for that view. The renderer's clears kept to
+  the viewport but not to the scissor (D3D's keep to both): `renut_clear_scissor` (render/draw.cpp), logged to
+  deko3d.log on the console. Not yet seen working at that spot.
+- The Xbox LIVE prompt is no longer seen: the display keeps its last frame while it is answered
+  (`RenutHoldPresentation`, present.cpp), and A goes down from the first read.
+- Frame generation: no longer off with the frame cap at 30 (the game's rate, what x2 wants); Off / On (2x) in the menu,
+  Quality mode by default (`renut_lsfg_performance = false`), the cache only from the game's `lsfg/Cache`
+  (`renut_lsfg_folder = ""`). It needs a Lossless.dll that still carries the SPIR-V shaders (Lossless Scaling 3.2.2;
+  3.3.0 has only DXBC, which lsfg-deko3d cannot read). Its state is in deko3d.log ("lsfg: ... real fps, ... shown").
+- The FPS counter (Game style) and Status Monitor (SaltyNX) count the generated frames too
+  (`RexSwitchPerfGeneratedFrame`, switch_perf.cpp; the profiler's "game N fps" stays the game's own).
+- The game waits between two frames while the port menu is open (`renut_menu_pauses_game`, hooks/draw.cpp).
+- The tiles: "Naughty Bear" 0.2.0, and "Naughty Bear (PGO recording)" for the instrumented build. The card's folder is
+  `switch/naughty-bear` with `naughty-bear.nro`.
