@@ -23,7 +23,6 @@ port's own code is copyright (c) 2026 HolyJoey. Both are under the license of th
 | [edge_of_time_nx](https://github.com/boraeskicioglu/edge_of_time_nx) by boraeskicioglu (Spider-Man: Edge of Time's Switch port) | Four fixes written anew after its patches: deko3d's vertex buffer bind, the XMA context's word updates (after its `xma_fields.h`, BSD-3-Clause), the images of the renderer's own passes in the barrier tracking, emptied slots (ports 774-777) | GPL-3.0-or-later |
 | [N_PLUS-NX](https://github.com/JediSolar1/N_PLUS-NX) by JediSolar1 | The hook signature table of XDK 2.0.6274 (`tools/xdk_2.0.6274_renut_sigs.json`) with its notes (renut_nx_ultimate_base's docs/xdk-notes.md), and a tool fix (ports 747 and 748) | GPL-3.0 |
 | [Project G.E.C.K.](https://github.com/robzilla10001/Project_G.E.C.K.) by robzilla10001 | Fixes to this base's own files, from its overlay (ports 739, 740, 743, 747 and 748); early depth for listed shaders and the drawn multisampled resolve with its two shaders (ports 751 and 752); one idea written anew (port 746). Used with its author's permission | Its own files AGPL-3.0, used here by permission; the rest GPL-3.0 and, in the SDK, BSD-3-Clause |
-| [blacklight_reswitch](https://github.com/lemasterxar5/blacklight_reswitch) by lemasterxar5 | Its hand-written natives in `natives/blacklight`. `natives/` also lists the natives of [F3NX](https://github.com/YottaImoto/F3NX) by YottaImoto and [nier-nx](https://github.com/LoLrD/nier-nx) by LoLrD, whose code is this base's own (port 754) | GPL-3.0 |
 
 Ports 471-477 (2026-12-01) are this repository's own code after ideas from these ports (GPL-3.0; no code taken): VasilkovND's ds2-nx, ramonDias07's Budokai3-nx, VibePorter's Dunwall, malinkin-s's naruto-rise-of-a-ninja-nx, ipungsx's condemnedCOx360-Port-Switch and Thorhax's usf4-nx; renut_nx_ultimate_base's docs/ultimate-fixes.md credits each.
 
@@ -99,15 +98,7 @@ Catch2 (BSL-1.0).
 Everything needed to rebuild and relink the NRO with a modified version of either library is in this repository and in
 [docs/building.md](docs/building.md).
 
-## The installer page
-
-The installer page is its own repository, [katamari-nx-installer](https://github.com/ChanseyIsTheBest/katamari-nx-installer).
-Its WebAssembly shader translator is built from `app/thirdparty/reblue-XenosRecomp` and `tools/renut_hlsl_frontend.cpp` of
-this repository (with [Emscripten](https://emscripten.org): MIT and the University of Illinois/NCSA license); its other
-components are listed in its `NOTICES.md`.
-
 ## Trademarks
 
-Beautiful Katamari is a trademark of Bandai Namco Entertainment; the icon (`tools/switch/icon/katamari_icon.jpg`,
-`app/icon/app.ico`) is its cover artwork, © Bandai Namco. Nintendo Switch is a trademark of Nintendo. Xbox 360 is a
+Naughty Bear is a trademark of its owners; no artwork of the game is in this repository. Nintendo Switch is a trademark of Nintendo. Xbox 360 is a
 trademark of Microsoft. This project is not affiliated with or endorsed by any of them.

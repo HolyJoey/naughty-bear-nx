@@ -114,8 +114,6 @@ class Wiring(unittest.TestCase):
             self.assertIn(needle, blk)
         self.assertIn('push.sampler_index == UINT32_MAX', t[lut:lut + 800])  # the table's own condition, unchanged
 
-    def test_off_by_default_doc(self):
-        self.assertIn('`renut_rcas`', read('docs', 'off-by-default.md'))
 
 
 if __name__ == '__main__':

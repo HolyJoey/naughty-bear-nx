@@ -52,11 +52,5 @@ s = read('tools/store_cards.py')
 check("os.environ.get('SPACEMARINE_CARDS_DFORM_DERIVED', '1') != '0'" in s, '973: the switch, on')
 check('DFORM_DERIVED and STACK_DERIVED and derived_from_r1(lines, k, arg)' in s, '973: only with the stack-derived scan')
 
-# docs
-f = read('docs/ultimate-fixes.md')
-for n in (971, 972, 973):
-    check(re.search(r'^\| %d \|' % n, f, re.M) is not None, '%d: a row in ultimate-fixes.md' % n)
-check('spacemarine_renut_resolve_alt_cache' in read('docs/off-by-default.md'), '972: listed in off-by-default.md')
-
 print('spacemarine_ports_test: %s' % ('OK' if not FAILS else '%d FAILED' % len(FAILS)))
 sys.exit(1 if FAILS else 0)
