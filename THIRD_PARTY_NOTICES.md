@@ -15,7 +15,7 @@ port's own code is copyright (c) 2026 HolyJoey. Both are under the license of th
 | NFSMW-Renut by [StevensND](https://github.com/StevensND) | Its hand-off of 2026-12-13, written for this base: the shared fourth core, Status Monitor's thread, the learned chunks, changed constants in every delta, the interval memo, the notes on XDK 2.0.2135 (ports 758-762) | GPL-3.0 |
 | [NFSMW Recompiled](https://github.com/madelrandel-blip/NFSMW-Recompiled) by madelrandel-blip | The recompilation project the ports above started from | GPL-3.0 |
 | [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk) by Tom Clay, with portions from [Xenia](https://xenia.jp) (Ben Vanik and the Xenia contributors) | `sdk/` | BSD-3-Clause (`sdk/LICENSE`) |
-| [XenosRecomp](https://github.com/hedge-dev/XenosRecomp) by hedge-dev and contributors, with the changes of the ports above and this one | `shaders/`, `app/thirdparty/reblue-XenosRecomp` | MIT |
+| [XenosRecomp](https://github.com/hedge-dev/XenosRecomp) by hedge-dev and contributors, with the changes of the ports above and this one | `app/thirdparty/reblue-XenosRecomp` | MIT |
 | [culdcept-nx](https://github.com/ChanseyIsTheBest/culdcept-nx) and [culdcept-nx-installer](https://github.com/ChanseyIsTheBest/culdcept-nx-installer) by ChanseyIsTheBest | The audio and movie re-encodes' method: NAME.xmo (`sdk/include/rex/filesystem/xmo.h`, `sdk/src/filesystem/xmo.cpp`), the XMA emulation's Opus frames (`sdk/src/audio/xma_context.cpp` DecodeXmoFrame, `sdk/src/audio/xmo_opus.*`), `tools/switch/nxvideo` (base port 259) | GPL-3.0 |
 | rr6-nx and rr6-nx-installer (Ridge Racer 6's Switch port), sasrt-nx (Sonic & All-Stars Racing Transformed's) | The LZ4 / ZXC block files (`sdk/src/filesystem/lz4_blocks.cpp`), the H.265 movies' container and reader (`sdk/include/rex/filesystem/sfd_hevc.h`, `sdk/src/filesystem/sfd_hevc.cpp`), NAME.opcm (`sdk/include/rex/filesystem/opus_pcm.h`, `sdk/src/filesystem/opus_pcm.cpp`), sasrt-nx's NAME.xmop (in `xmo.*`), the lookup of re-encoded files (`sdk/src/filesystem/devices/host_path_*`) (base port 259) | GPL-3.0 |
 | Ridge Racer 6 Recomp by Sirhalo23 | XMASetLoopData's loop data read as the caller passes it, the loop fields written one atomic word at a time (its `src/xma_loop_fix.cpp`, through rr6-nx: `rex::audio::SetContextLoopFields` in `sdk/include/rex/audio/xma/context.h`, base port 463) | BSD-3-Clause (`docs/licenses/RidgeRacer6-Recompilation-BSD-3-Clause.txt`) |
@@ -36,7 +36,7 @@ Ports 509-510 (2026-12-02) take their changes from ssasr-nx (Sonic & SEGA All-St
 
 Naughty Bear's port (2026-12-19) takes Renut's Direct3D device layout for XDK 2.0.9328 from ssasr-nx (ChanseyIsTheBest/ssasr-nx f96b8fa1, GPL-3.0): its `(ssasr-nx: old->new)` offsets, by tools/apply_ssasr_layout.py; docs/naughtybear-notes.md lists what was checked against the game.
 
-The Horizon (Switch) layer added to `sdk/` is under the SDK's BSD-3-Clause license, and the changes in `shaders/` and
+The Horizon (Switch) layer added to `sdk/` is under the SDK's BSD-3-Clause license, and the changes in
 `app/thirdparty/reblue-XenosRecomp` under XenosRecomp's MIT license, so they can be reused by other ports. The rest of
 this repository (`app/`, `tools/`, `docs/`) is GPL-3.0 (`LICENSE`).
 
