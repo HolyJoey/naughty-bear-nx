@@ -5,8 +5,7 @@ recompiled ahead of time into ARM64 code for the Switch, and its graphics are dr
 homebrew graphics API. It is not an emulator.
 
 The port is built on [renut_nx_ultimate_base](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base): the Renut
-renderer for Switch ports of Xbox 360 games, with the fixes and optimisations of the other ports in one place. Its own
-README is kept in [docs/ultimate-base-readme.md](docs/ultimate-base-readme.md).
+renderer for Switch ports of Xbox 360 games, with the fixes and optimisations of the other ports in one place.
 
 > **Work in progress.** There is nothing to install yet. This page will change as the port does.
 
@@ -104,7 +103,7 @@ Only for developers so far, on 64-bit Linux. Everything made from the game stays
 5. The Switch build: `tools/linux/build_switch.sh`, with devkitA64, libnx and deko3d from devkitPro. The NRO is
    `app/out/switch/renut.nro`.
 
-[docs/building.md](docs/building.md) has the base's full steps. [docs/naughtybear-notes.md](docs/naughtybear-notes.md)
+[docs/building.md](docs/building.md) has the full steps. [docs/naughtybear-notes.md](docs/naughtybear-notes.md)
 has what is special to this game.
 
 ## Credits

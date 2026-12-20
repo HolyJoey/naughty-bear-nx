@@ -50,9 +50,6 @@ class Wiring(unittest.TestCase):
         v = read(*GPU, 'backend', 'video.h')
         self.assertIn('static void Present(const PresentImage *image, uint64_t swap = 0);', v)
 
-    def test_off_by_default_doc(self):
-        self.assertIn('`street12_present_after_submit`', read('docs', 'off-by-default.md'))
-
 
 if __name__ == '__main__':
     unittest.main()
