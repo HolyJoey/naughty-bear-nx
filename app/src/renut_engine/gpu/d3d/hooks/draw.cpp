@@ -513,7 +513,7 @@ static void BeginTilingImpl(u32 device, u32 count, u32 rects_va, u32 color_va, u
 // surface is (+0x30A0), BeginTiling's clear values (+0x3380 colour, +0x3390 Z, +0x3394 stencil) and no parameters;
 // the last with ResolveFlags, the caller's colour, Z, stencil and parameters. The dest point is each tile's origin
 // in both. (N&B's update dropped these arguments: always 0x300, then Z 1.0, stencil 0.) The game passes no
-// pResolveRects (all three calls at 0x8272F2E0..0x8272F384): a non-null one is logged and the tiles used.
+// pResolveRects (all three calls at 0x8272F2E0..0x8272F384); Naughty Bear does for its corner TV (below).
 static u32 EndTilingImpl(u32 device, bool katamari, u32 resolve_flags, u32 rects_va, u32 dest_texture, u32 color_va,
                          float clear_z, u32 clear_stencil, u32 params);
 u32 D3DDevice_EndTiling_hook(u32 device, u32 dest_texture, u32 color_va) {
@@ -524,18 +524,20 @@ static u32 EndTilingImpl(u32 device, bool katamari, u32 resolve_flags, u32 rects
   native::Device d = native::DeviceAt(device);
   if (!d)
     return 0;
-  if (rects_va) {
-    static bool once = false;
-    if (!once) {
-      once = true;
-      RGPU_WARN("[katamari] EndTiling with pResolveRects 0x{:08X}: resolving the tiles' rects instead", rects_va);
-    }
-  }
+  // naughty-bear-nx (2026-12-20, the corner TV): with pResolveRects each tile resolves its own rect of that array, to
+  // the same place (sub_82F37798: r5 is the array or the device's tile rects at +0x3280, the source rect a copy of it
+  // and the dest point the rect itself). The corner TV's frames pass only the TV's rect; resolving the whole tiles
+  // instead put the rest of the cleared target, black, over the frame.
+  const be_u32 *resolve_rects = rects_va ? GuestPtr<const be_u32>(rects_va) : nullptr;
   const u32 count = d.W(native::off::TileCount);
   if (dest_texture) {
     for (u32 i = 0; i < count; ++i) {
       const u32 tile = native::off::TileRects + i * 16;
       ClearRect rect{i32(d.W(tile)), i32(d.W(tile + 4)), i32(d.W(tile + 8)), i32(d.W(tile + 12))};
+      if (resolve_rects)
+        rect = ClearRect{i32(u32(resolve_rects[i * 4])), i32(u32(resolve_rects[i * 4 + 1])),
+                         i32(u32(resolve_rects[i * 4 + 2])), i32(u32(resolve_rects[i * 4 + 3]))};
+      const i32 dest_x = rect.x1, dest_y = rect.y1;
       // A tile at the surface's edge resolves to a multiple of 8.
       const u32 surface = d.W(0x3264);  // katamari-nx: 0x31BC->0x31AC (ssasr-nx: 0x31AC->0x3264)
       const auto *s = surface ? GuestPtr<const be_u32>(surface) : nullptr;
@@ -547,7 +549,6 @@ static u32 EndTilingImpl(u32 device, bool katamari, u32 resolve_flags, u32 rects
       native::SetPredication(d, 3u << (i * 2));
       native::SetRenderState(d, kRenderStateHiZWriteEnable,
                              (d.B(native::off::Flags3) & 0x20) ? 0 : 2);
-      const i32 dest_x = i32(d.W(tile)), dest_y = i32(d.W(tile + 4));
       if (i + 1 < count) {
         u32 flags = resolve_flags;
         if (katamari) {
