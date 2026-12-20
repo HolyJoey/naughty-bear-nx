@@ -29,6 +29,8 @@ enum MenuText : int {
   T_LSFG, T_LSFGQ, H_LSFG, H_LSFGQ, C_LSFG_PERF, C_LSFG_QUAL,
   // the user (2026-12-18, "add an option to change mako sharpness in the config"): renut_mako_sharpness
   T_MAKO_SHARP, H_MAKO_SHARP,
+  // naughty-bear-nx (2026-12-20, the user: the camera turns too fast): nb_camera_speed
+  T_CAMSPEED, H_CAMSPEED,
   kMenuTextCount
 };
 
@@ -109,6 +111,9 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         // the user (2026-12-18): T_MAKO_SHARP, H_MAKO_SHARP
         "MAKO sharpness",
         "How strongly MAKO sharpens the upscaled 3D image, from 0.0 (none) to 1.0. Used when Upscaling is MAKO; 0.8 by default. Changes at once.",
+        // naughty-bear-nx (2026-12-20): T_CAMSPEED, H_CAMSPEED
+        "Camera speed",
+        "How fast the right stick turns the camera. 100% is the game's own speed; lower turns slower, higher faster. Changes at once.",
     },
     {  // French
         "Paramètres", "Succès", "Commandes J%d",
@@ -177,6 +182,9 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         // the user (2026-12-18): T_MAKO_SHARP, H_MAKO_SHARP
         "Netteté MAKO",
         "L'intensité de l'accentuation de MAKO sur l'image 3D agrandie, de 0.0 (aucune) à 1.0. Utilisée quand l'agrandissement est MAKO ; 0.8 par défaut. Prend effet immédiatement.",
+        // naughty-bear-nx (2026-12-20): T_CAMSPEED, H_CAMSPEED
+        "Vitesse de la caméra",
+        "La vitesse à laquelle le stick droit tourne la caméra. 100 % est la vitesse du jeu ; moins tourne plus lentement, plus tourne plus vite. Prend effet immédiatement.",
     },
     {  // German
         "Einstellungen", "Erfolge", "Steuerung S%d",
@@ -246,6 +254,9 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         // the user (2026-12-18): T_MAKO_SHARP, H_MAKO_SHARP
         "MAKO-Schärfe",
         "Wie stark MAKO das hochskalierte 3D-Bild schärft, von 0.0 (keine) bis 1.0. Gilt, wenn die Hochskalierung MAKO ist; Standard 0.8. Wirkt sofort.",
+        // naughty-bear-nx (2026-12-20): T_CAMSPEED, H_CAMSPEED
+        "Kamerageschwindigkeit",
+        "Wie schnell der rechte Stick die Kamera dreht. 100 % ist das Tempo des Spiels; weniger dreht langsamer, mehr schneller. Wirkt sofort.",
     },
     {  // Italian
         "Impostazioni", "Obiettivi", "Comandi G%d",
@@ -315,6 +326,9 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         // the user (2026-12-18): T_MAKO_SHARP, H_MAKO_SHARP
         "Nitidezza MAKO",
         "Quanto MAKO rende nitida l'immagine 3D ingrandita, da 0.0 (nessuna) a 1.0. Si applica quando l'ingrandimento è MAKO; 0.8 di predefinito. Ha effetto subito.",
+        // naughty-bear-nx (2026-12-20): T_CAMSPEED, H_CAMSPEED
+        "Velocità della telecamera",
+        "Quanto velocemente la levetta destra ruota la telecamera. 100% è la velocità del gioco; meno ruota più piano, di più più in fretta. Ha effetto subito.",
     },
     {  // Spanish
         "Ajustes", "Logros", "Controles J%d",
@@ -383,6 +397,9 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         // the user (2026-12-18): T_MAKO_SHARP, H_MAKO_SHARP
         "Nitidez de MAKO",
         "Cuánto enfoca MAKO la imagen 3D escalada, de 0.0 (nada) a 1.0. Se usa cuando el escalado es MAKO; 0.8 por defecto. Se aplica al instante.",
+        // naughty-bear-nx (2026-12-20): T_CAMSPEED, H_CAMSPEED
+        "Velocidad de la cámara",
+        "Lo rápido que el stick derecho gira la cámara. 100 % es la velocidad del juego; menos gira más despacio, más gira más rápido. Se aplica al instante.",
     },
     {  // Polish
         "Ustawienia", "Osiągnięcia", "Sterowanie G%d",
@@ -450,6 +467,9 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         // the user (2026-12-18): T_MAKO_SHARP, H_MAKO_SHARP
         "Ostrość MAKO",
         "Jak mocno MAKO wyostrza przeskalowany obraz 3D, od 0.0 (wcale) do 1.0. Działa, gdy skalowanie to MAKO; domyślnie 0.8. Zmienia się od razu.",
+        // naughty-bear-nx (2026-12-20): T_CAMSPEED, H_CAMSPEED
+        "Szybkość kamery",
+        "Jak szybko prawa gałka obraca kamerę. 100% to szybkość gry; mniej obraca wolniej, więcej szybciej. Zmienia się od razu.",
     },
     {  // Russian
         "Настройки", "Достижения", "Управление И%d",
@@ -517,6 +537,9 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         // the user (2026-12-18): T_MAKO_SHARP, H_MAKO_SHARP
         "Резкость MAKO",
         "Насколько MAKO повышает резкость масштабированного 3D-изображения, от 0.0 (нет) до 1.0. Действует, когда масштабирование — MAKO; по умолчанию 0.8. Применяется сразу.",
+        // naughty-bear-nx (2026-12-20): T_CAMSPEED, H_CAMSPEED
+        "Скорость камеры",
+        "Как быстро правый стик поворачивает камеру. 100% — скорость самой игры; меньше — медленнее, больше — быстрее. Действует сразу.",
     },
     {  // Portuguese
         "Configurações", "Conquistas", "Controles J%d",
@@ -585,6 +608,9 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         // the user (2026-12-18): T_MAKO_SHARP, H_MAKO_SHARP
         "Nitidez MAKO",
         "A intensidade da nitidez do MAKO na imagem 3D ampliada, de 0.0 (nenhuma) a 1.0. Usada quando a ampliação é MAKO; 0.8 por omissão. Aplica-se de imediato.",
+        // naughty-bear-nx (2026-12-20): T_CAMSPEED, H_CAMSPEED
+        "Velocidade da câmara",
+        "A rapidez com que o manípulo direito roda a câmara. 100% é a velocidade do jogo; menos roda mais devagar, mais roda mais depressa. Aplica-se de imediato.",
     },
     {  // Japanese
         "設定", "実績", "P%d 操作",
@@ -645,6 +671,9 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         // the user (2026-12-18): T_MAKO_SHARP, H_MAKO_SHARP
         "MAKOのシャープネス",
         "拡大した3D画像にMAKOがかけるシャープ化の強さ。0.0（なし）〜1.0。アップスケールがMAKOのときに使われます。既定は0.8。すぐに反映されます。",
+        // naughty-bear-nx (2026-12-20): T_CAMSPEED, H_CAMSPEED
+        "カメラ速度",
+        "右スティックでカメラを回す速さ。100%はゲーム本来の速さで、下げると遅く、上げると速くなります。すぐに反映されます。",
     },
     {  // Korean
         "설정", "도전 과제", "P%d 조작",
@@ -705,6 +734,9 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         // the user (2026-12-18): T_MAKO_SHARP, H_MAKO_SHARP
         "MAKO 선명도",
         "업스케일된 3D 화면에 MAKO가 적용하는 선명화 강도입니다. 0.0(없음)부터 1.0까지. 업스케일이 MAKO일 때 사용되며 기본값은 0.8입니다. 즉시 적용됩니다.",
+        // naughty-bear-nx (2026-12-20): T_CAMSPEED, H_CAMSPEED
+        "카메라 속도",
+        "오른쪽 스틱으로 카메라를 돌리는 속도입니다. 100%는 게임 본래 속도이며, 낮추면 느리게, 높이면 빠르게 돕니다. 바로 적용됩니다.",
     },
     {  // Chinese (Simplified)
         "设置", "成就", "P%d 操作",
@@ -762,6 +794,9 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         // the user (2026-12-18): T_MAKO_SHARP, H_MAKO_SHARP
         "MAKO 锐度",
         "MAKO 对放大后 3D 画面的锐化强度，0.0（无）到 1.0。在放大方式为 MAKO 时生效；默认 0.8。立即生效。",
+        // naughty-bear-nx (2026-12-20): T_CAMSPEED, H_CAMSPEED
+        "镜头速度",
+        "右摇杆转动镜头的速度。100% 为游戏原本的速度；调低转得更慢，调高转得更快。立即生效。",
     },
     {  // Chinese (Traditional)
         "設定", "成就", "P%d 操作",
@@ -819,6 +854,9 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
         // the user (2026-12-18): T_MAKO_SHARP, H_MAKO_SHARP
         "MAKO 銳利度",
         "MAKO 對放大後 3D 畫面的銳化強度，0.0（無）到 1.0。在放大方式為 MAKO 時生效；預設 0.8。立即生效。",
+        // naughty-bear-nx (2026-12-20): T_CAMSPEED, H_CAMSPEED
+        "鏡頭速度",
+        "右搖桿轉動鏡頭的速度。100% 為遊戲原本的速度；調低轉得更慢，調高轉得更快。立即生效。",
     },
 };
 

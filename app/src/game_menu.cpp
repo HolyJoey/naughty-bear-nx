@@ -762,6 +762,14 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   // naughty-bear-nx (2026-12-20): no Brightness row: ssasr_brightness works on the game's gamma ramp, which this port
   // does not apply (banjo_renut_game_gamma off), so it changed nothing.
   add(T_RUMBLE, "input_rumble", false, on_off(), 0, Tr(H_RUMBLE), /*always_in_file=*/false);
+  // naughty-bear-nx (2026-12-20, the user: the camera turns too fast): the right stick's speed (naughtybear_live.cpp),
+  // 25 % to 150 %, 100 % the game's own; live.
+  {
+    std::vector<Choice> speeds;
+    for (int pct : {25, 40, 50, 60, 70, 80, 90, 100, 110, 125, 150})
+      speeds.push_back(C(std::to_string(pct) + "%", std::to_string(pct), std::to_string(pct)));
+    add(T_CAMSPEED, "nb_camera_speed", false, std::move(speeds), 7, Tr(H_CAMSPEED), /*always_in_file=*/false);
+  }
   // pgr4-nx (2026-12-11, the user: "instead of SMAA handheld/docked it will say Handheld anti-aliasing with No SMAA or
   // FXAA as an option", "also in the ingame config let users choose between a Bilinear upscale like we have now or
   // FSR1"): each console mode's anti-aliasing (renut_aa_handheld / _docked: Off, SMAA, or FXAA, the cheaper one), and the

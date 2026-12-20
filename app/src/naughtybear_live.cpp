@@ -6,6 +6,7 @@
 //     before each episode to a player signed in on the console only, is answered: it has one answer, OK (A).
 // The three game functions are the same as in the main project (the same default.xex).
 
+#include <rex/cvar.h>
 #include <rex/hook.h>
 #include <rex/input/input.h>
 #include <rex/input/input_system.h>
@@ -16,6 +17,12 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+
+// naughty-bear-nx (2026-12-20, the user: the camera turns too fast): the right stick's speed in percent, read live.
+REXCVAR_DEFINE_INT32(nb_camera_speed, 100, "Input",
+                     "How fast the right stick turns the camera, in percent of the game's own (25 to 150; 100: "
+                     "unchanged). Scales the stick the game reads")
+    .range(25, 150);
 
 namespace {
 
@@ -88,6 +95,15 @@ constexpr uint16_t kButtonA = 0x1000;  // XINPUT_GAMEPAD_A
 
 [[maybe_unused]] const bool kInstalled = [] {
   rex::input::SetStateFilter([](uint32_t user_index, rex::input::X_INPUT_STATE* state) {
+    // 2026-12-20 (the user: the camera turns too fast): the right stick scaled by nb_camera_speed (100: unchanged).
+    if (const int32_t pct = REXCVAR_GET(nb_camera_speed); pct != 100) {
+      auto scale = [pct](int16_t v) {
+        const int32_t s = int32_t(v) * pct / 100;
+        return int16_t(s > 32767 ? 32767 : s < -32768 ? -32768 : s);
+      };
+      state->gamepad.thumb_rx = scale(state->gamepad.thumb_rx);
+      state->gamepad.thumb_ry = scale(state->gamepad.thumb_ry);
+    }
     const int64_t seen = g_live_prompt_at.load(std::memory_order_relaxed);
     if (user_index != 0 || !seen)
       return;
