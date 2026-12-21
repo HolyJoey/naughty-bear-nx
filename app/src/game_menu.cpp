@@ -1490,7 +1490,13 @@ std::vector<GameMenuDialog::Setting*> GameMenuDialog::TabRows(int tab) {
   return rows;
 }
 
+// naughty-bear-nx (2026-12-21): the main menu's "Port options" entry (naughtybear_live.cpp) opens the menu.
+static std::atomic<bool> g_open_request{false};
+extern "C" void NbRequestGameMenu() { g_open_request.store(true, std::memory_order_relaxed); }
+
 void GameMenuDialog::OnDraw(ImGuiIO& io) {
+  if (g_open_request.exchange(false, std::memory_order_relaxed) && state_ == State::kClosed)
+    Open();
   if (const int test_s = REXCVAR_GET(game_menu_test_s); test_s > 0) {  // naughty-bear-nx: game_menu_test_s
     static int test_step = -1;
     const int now = int(ImGui::GetTime());

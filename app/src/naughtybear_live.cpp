@@ -65,11 +65,31 @@ void HideLiveTexts(uint8_t* data, uint32_t size, uint32_t before) {
       from = found + t.length;
     }
   }
+  // 2026-12-21: the main menu's entry renamed (its text the whole string: a 32-bit length before it, 21 with the zero), spaces after it
+  // so the table's lengths stay. Choosing it opens the port menu (OnTextKey).
+  static constexpr LiveText kDlcText = MakeLiveText("Downloadable Content");
+  static constexpr char kPortOptions[] = "Port options";
+  for (uint8_t* from = lo;;) {
+    uint8_t* found = std::search(from, hi, kDlcText.bytes.data(), kDlcText.bytes.data() + kDlcText.length);
+    if (found == hi)
+      break;
+    if (found - lo >= 4 && found[-4] == 0 && found[-3] == 0 && found[-2] == 0 &&
+        found[-1] == kDlcText.length / 2 + 1 && found + kDlcText.length + 2 <= hi && found[kDlcText.length] == 0 &&
+        found[kDlcText.length + 1] == 0) {
+      for (size_t i = 0; i < kDlcText.length / 2; i++) {
+        found[2 * i] = 0;
+        found[2 * i + 1] = i < sizeof kPortOptions - 1 ? static_cast<uint8_t>(kPortOptions[i]) : ' ';
+      }
+      REXLOG_INFO("naughty bear: the main menu's \"Downloadable Content\" is \"Port options\"");
+    }
+    from = found + kDlcText.length;
+  }
 }
 
 // The prompt's text key, and when it came up (0: none up)
 // present.cpp: the display keeps its last frame while held (3 s at most).
 extern "C" void RenutHoldPresentation(int ms);  // 0: let go
+extern "C" void NbRequestGameMenu();          // game_menu.cpp
 constexpr char kLivePrompt[] = "$$sharedmenu_trc_leaderboards_disclaimer";
 std::atomic<int64_t> g_live_prompt_at{0};
 
@@ -78,12 +98,26 @@ int64_t NowNs() {
       .count();
 }
 
+// 2026-12-21 (the user: the main menu's "Downloadable Content" only says to join Xbox LIVE; the Gold Edition has its
+// episodes 8 to 10 built in): the entry is "Port options" instead, and choosing it answers the game's Xbox LIVE
+// Marketplace message (as the leaderboard prompt) and opens the port menu once that message is gone.
+constexpr char kDlcPrompt[] = "$$sharedmenu_trc_downloadable_content_requirements_join";
+std::atomic<bool> g_dlc_prompt{false};
+
+bool IsKey(const uint8_t* text, const char* key, size_t size) {  // size: with the terminating zero
+  for (size_t i = 0; i < size; i++)
+    if (text[2 * i] != 0 || text[2 * i + 1] != static_cast<uint8_t>(key[i]))
+      return false;
+  return true;
+}
+
 void OnTextKey(const uint8_t* text) {
   if (text[0] != 0 || text[1] != '$')
     return;
-  for (size_t i = 0; i < sizeof kLivePrompt; i++)  // the terminating zero too
-    if (text[2 * i] != 0 || text[2 * i + 1] != static_cast<uint8_t>(kLivePrompt[i]))
-      return;
+  const bool dlc = IsKey(text, kDlcPrompt, sizeof kDlcPrompt);
+  if (!dlc && !IsKey(text, kLivePrompt, sizeof kLivePrompt))
+    return;
+  g_dlc_prompt = dlc;
   g_live_prompt_at = NowNs();
   RenutHoldPresentation(3000);  // 2026-12-20: not seen at all, the last frame stays until it is gone
   REXLOG_INFO("naughty bear: answering the Xbox LIVE prompt");
@@ -152,5 +186,7 @@ REX_HOOK_RAW(sub_829DF6C0) {
 REX_HOOK_RAW(sub_8259BD38) {
   if (g_live_prompt_at.exchange(0))
     RenutHoldPresentation(250);  // its fade-out too
+  if (g_dlc_prompt.exchange(false))
+    NbRequestGameMenu();  // game_menu.cpp: opens at its next frame
   __imp__sub_8259BD38(ctx, base);
 }
