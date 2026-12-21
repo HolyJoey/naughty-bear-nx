@@ -50,12 +50,12 @@ inline const char* const kMenuLanguageKeys[kMenuLanguages] = {
 inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     {  // English
         "Settings", "Achievements", "P%d Controls",
-        "Language", "Framerate cap", "Fixed handheld resolution", "Fixed docked resolution", "Rumble", "SMAA", "MSAA",
+        "Language", "30 fps cap", "Fixed handheld resolution", "Fixed docked resolution", "Rumble", "SMAA", "MSAA",
         "4-core mode", "Xbox button layout", "Joy-Con sideways", "Joy-Con sideways stick", "Menu buttons",
         "Menu colour", "Menu font",
         "Background opacity",
         "The game's language. System follows the console's language; a language the game does not have shows English.",
-        "30 fps keeps a steady pace. 60 fps lets the game go faster where it can (uneven in busy scenes). Off: no cap. 35-55: caps in between (on the 60 Hz screen they pace a little less evenly).",
+        "On: the game runs at 30 fps, as on the Xbox 360 (60 with frame generation). Off: no cap, the game runs as fast as it can (uneven in busy scenes).",
         "The size of the 3D image in handheld mode while handheld dynamic resolution is off. Lower is faster; the HUD "
         "and text stay sharp.",
         "The size of the 3D image when docked, while docked dynamic resolution is off. Lower is faster; the HUD and text "
@@ -117,13 +117,12 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // French
         "Paramètres", "Succès", "Commandes J%d",
-        "Langue", "Limite d'images/s", "Résolution portable fixe", "Résolution TV fixe", "Vibrations", "SMAA", "MSAA",
+        "Langue", "Limite à 30 i/s", "Résolution portable fixe", "Résolution TV fixe", "Vibrations", "SMAA", "MSAA",
         "Mode 4 cœurs", "Disposition Xbox", "Joy-Con à l'horizontale", "Stick Joy-Con à l'horizontale",
         "Boutons du menu", "Couleur du menu", "Police du menu",
         "Opacité du fond",
         "La langue du jeu. Système suit la langue de la console ; une langue absente du jeu s'affiche en anglais.",
-        "30 i/s garde un rythme régulier. 60 i/s laisse le jeu aller plus vite quand il le peut (irrégulier sur les "
-        "circuits chargés). Désactivé : aucune limite. 35-55 : des limites intermédiaires (un peu moins régulières sur l'écran à 60 Hz).",
+        "Activé : le jeu tourne à 30 i/s, comme sur Xbox 360 (60 avec la génération d'images). Désactivé : aucune limite, le jeu va aussi vite qu'il peut (irrégulier dans les scènes chargées).",
         "La taille de l'image 3D en mode portable quand la résolution portable dynamique est désactivée. Plus bas est "
         "plus rapide ; l'interface et le texte restent nets.",
         "La taille de l'image 3D sur la TV quand la résolution TV dynamique est désactivée. Plus bas est plus rapide "
@@ -188,14 +187,13 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // German
         "Einstellungen", "Erfolge", "Steuerung S%d",
-        "Sprache", "Bildratenlimit", "Feste Handheld-Auflösung", "Feste TV-Auflösung", "Vibration", "SMAA", "MSAA",
+        "Sprache", "30-fps-Limit", "Feste Handheld-Auflösung", "Feste TV-Auflösung", "Vibration", "SMAA", "MSAA",
         "4-Kern-Modus", "Xbox-Tastenbelegung", "Joy-Con quer", "Joy-Con-Stick quer", "Menütasten", "Menüfarbe",
         "Menüschrift",
         "Hintergrund-Deckkraft",
         "Die Sprache des Spiels. System folgt der Sprache der Konsole; eine Sprache, die das Spiel nicht hat, wird "
         "auf Englisch angezeigt.",
-        "30 fps hält ein gleichmäßiges Tempo. 60 fps lässt das Spiel schneller laufen, wo es kann (ungleichmäßig auf "
-        "vollen Strecken). Aus: keine Begrenzung. 35-55: Grenzen dazwischen (auf dem 60-Hz-Bildschirm etwas ungleichmäßiger).",
+        "An: Das Spiel läuft mit 30 fps wie auf der Xbox 360 (60 mit Bildgenerierung). Aus: keine Grenze, das Spiel läuft so schnell es kann (ungleichmäßig in vollen Szenen).",
         "Die Größe des 3D-Bildes im Handheld-Modus, wenn die dynamische Handheld-Auflösung aus ist. Niedriger ist "
         "schneller; HUD und Text bleiben scharf.",
         "Die Größe des 3D-Bildes am Fernseher, wenn die dynamische TV-Auflösung aus ist. Niedriger ist schneller; HUD "
@@ -260,14 +258,13 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // Italian
         "Impostazioni", "Obiettivi", "Comandi G%d",
-        "Lingua", "Limite fotogrammi", "Risoluzione portatile fissa", "Risoluzione TV fissa", "Vibrazione", "SMAA", "MSAA",
+        "Lingua", "Limite a 30 fps", "Risoluzione portatile fissa", "Risoluzione TV fissa", "Vibrazione", "SMAA", "MSAA",
         "Modalità 4 core", "Layout pulsanti Xbox", "Joy-Con orizzontale", "Levetta Joy-Con orizzontale",
         "Pulsanti menu", "Colore menu", "Carattere menu",
         "Opacità sfondo",
         "La lingua del gioco. Sistema segue la lingua della console; una lingua che il gioco non ha viene mostrata in "
         "inglese.",
-        "30 fps mantiene un ritmo costante. 60 fps lascia il gioco andare più veloce dove può (irregolare sui circuiti "
-        "affollati). No: nessun limite. 35-55: limiti intermedi (un po' meno regolari sullo schermo a 60 Hz).",
+        "Attivo: il gioco gira a 30 fps, come su Xbox 360 (60 con la generazione di fotogrammi). Disattivo: nessun limite, il gioco va più veloce che può (irregolare nelle scene affollate).",
         "La dimensione dell'immagine 3D in modalità portatile quando la risoluzione portatile dinamica è disattivata. "
         "Più bassa è più veloce; HUD e testo restano nitidi.",
         "La dimensione dell'immagine 3D sulla TV quando la risoluzione TV dinamica è disattivata. Più bassa è più "
@@ -332,14 +329,13 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // Spanish
         "Ajustes", "Logros", "Controles J%d",
-        "Idioma", "Límite de fotogramas", "Resolución portátil fija", "Resolución TV fija", "Vibración", "SMAA", "MSAA",
+        "Idioma", "Límite de 30 fps", "Resolución portátil fija", "Resolución TV fija", "Vibración", "SMAA", "MSAA",
         "Modo 4 núcleos", "Distribución Xbox", "Joy-Con en horizontal", "Stick del Joy-Con en horizontal",
         "Botones del menú", "Color del menú", "Fuente del menú",
         "Opacidad del fondo",
         "El idioma del juego. Sistema sigue el idioma de la consola; un idioma que el juego no tiene se muestra en "
         "inglés.",
-        "30 fps mantiene un ritmo estable. 60 fps deja que el juego vaya más rápido donde puede (irregular en "
-        "circuitos concurridos). No: sin límite. 35-55: límites intermedios (algo menos regulares en la pantalla de 60 Hz).",
+        "Activado: el juego va a 30 fps, como en Xbox 360 (60 con generación de fotogramas). Desactivado: sin límite, el juego va tan rápido como puede (irregular en escenas cargadas).",
         "El tamaño de la imagen 3D en modo portátil cuando la resolución portátil dinámica está desactivada. Más bajo "
         "es más rápido; el HUD y el texto siguen nítidos.",
         "El tamaño de la imagen 3D en la TV cuando la resolución TV dinámica está desactivada. Más bajo es más "
@@ -403,13 +399,12 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // Polish
         "Ustawienia", "Osiągnięcia", "Sterowanie G%d",
-        "Język", "Limit klatek", "Stała rozdzielczość przenośna", "Stała rozdzielczość TV", "Wibracje", "SMAA", "MSAA",
+        "Język", "Limit 30 kl./s", "Stała rozdzielczość przenośna", "Stała rozdzielczość TV", "Wibracje", "SMAA", "MSAA",
         "Tryb 4 rdzeni", "Układ przycisków Xbox", "Joy-Con poziomo", "Gałka Joy-Con poziomo", "Przyciski menu",
         "Kolor menu", "Czcionka menu",
         "Krycie tła",
         "Język gry. System podąża za językiem konsoli; język, którego gra nie ma, wyświetla się po angielsku.",
-        "30 kl./s utrzymuje równe tempo. 60 kl./s pozwala grze działać szybciej, gdy może (nierówno na zatłoczonych "
-        "trasach). Wył.: bez limitu. 35-55: limity pośrednie (na ekranie 60 Hz nieco mniej równe).",
+        "Wł.: gra działa w 30 kl./s, jak na Xbox 360 (60 z generowaniem klatek). Wył.: bez limitu, gra działa tak szybko, jak może (nierówno w ruchliwych scenach).",
         "Rozmiar obrazu 3D w trybie przenośnym, gdy dynamiczna rozdzielczość przenośna jest wyłączona. Niższy jest "
         "szybszy; HUD i tekst pozostają ostre.",
         "Rozmiar obrazu 3D na telewizorze, gdy dynamiczna rozdzielczość TV jest wyłączona. Niższy jest szybszy; HUD i "
@@ -473,13 +468,12 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // Russian
         "Настройки", "Достижения", "Управление И%d",
-        "Язык", "Ограничение кадров", "Фикс. разрешение (портативный)", "Фикс. разрешение (ТВ)", "Вибрация", "SMAA", "MSAA",
+        "Язык", "Ограничение 30 к/с", "Фикс. разрешение (портативный)", "Фикс. разрешение (ТВ)", "Вибрация", "SMAA", "MSAA",
         "Режим 4 ядер", "Раскладка Xbox", "Joy-Con горизонтально", "Стик Joy-Con горизонтально", "Кнопки меню",
         "Цвет меню", "Шрифт меню",
         "Непрозрачность фона",
         "Язык игры. «Система» следует языку консоли; язык, которого нет в игре, отображается на английском.",
-        "30 к/с держит ровный темп. 60 к/с позволяет игре идти быстрее, где получается (неровно на загруженных "
-        "трассах). Выкл.: без ограничения. 35-55: промежуточные ограничения (на экране 60 Гц чуть менее ровно).",
+        "Вкл.: игра идёт с 30 к/с, как на Xbox 360 (60 с генерацией кадров). Выкл.: без ограничения, игра идёт так быстро, как может (неровно в насыщенных сценах).",
         "Размер 3D-изображения в портативном режиме, когда динамическое разрешение (портативный) выключено. Ниже — "
         "быстрее; интерфейс и текст остаются чёткими.",
         "Размер 3D-изображения на телевизоре, когда динамическое разрешение (ТВ) выключено. Ниже — быстрее; интерфейс "
@@ -543,13 +537,12 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // Portuguese
         "Configurações", "Conquistas", "Controles J%d",
-        "Idioma", "Limite de quadros", "Resolução portátil fixa", "Resolução TV fixa", "Vibração", "SMAA", "MSAA",
+        "Idioma", "Limite de 30 fps", "Resolução portátil fixa", "Resolução TV fixa", "Vibração", "SMAA", "MSAA",
         "Modo 4 núcleos", "Layout de botões Xbox", "Joy-Con na horizontal", "Analógico do Joy-Con na horizontal",
         "Botões do menu", "Cor do menu", "Fonte do menu",
         "Opacidade do fundo",
         "O idioma do jogo. Sistema segue o idioma do console; um idioma que o jogo não tem aparece em inglês.",
-        "30 fps mantém um ritmo estável. 60 fps deixa o jogo ir mais rápido onde puder (irregular em pistas cheias). "
-        "Não: sem limite. 35-55: limites intermédios (um pouco menos regulares no ecrã de 60 Hz).",
+        "Ligado: o jogo corre a 30 fps, como na Xbox 360 (60 com geração de fotogramas). Desligado: sem limite, o jogo corre o mais rápido que pode (irregular em cenas cheias).",
         "O tamanho da imagem 3D no modo portátil quando a resolução portátil dinâmica está desligada. Menor é mais "
         "rápido; o HUD e o texto continuam nítidos.",
         "O tamanho da imagem 3D na TV quando a resolução TV dinâmica está desligada. Menor é mais rápido; o HUD e o "
@@ -614,12 +607,12 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // Japanese
         "設定", "実績", "P%d 操作",
-        "言語", "フレームレート上限", "携帯モード固定解像度", "TVモード固定解像度", "振動", "SMAA", "MSAA", "4コアモード",
+        "言語", "30fps上限", "携帯モード固定解像度", "TVモード固定解像度", "振動", "SMAA", "MSAA", "4コアモード",
         "Xboxボタン配置", "Joy-Con横持ち", "Joy-Con横持ちスティック", "メニューボタン", "メニューの色",
         "メニューのフォント",
         "背景の不透明度",
         "ゲームの言語。「システム」は本体の言語に従います。ゲームにない言語は英語で表示されます。",
-        "30fpsは安定したペースを保ちます。60fpsは可能な場面でより速く動きます（混雑したコースでは不安定）。オフ：上限なし。35～55：中間の上限（60 Hzの画面ではやや不均一）。",
+        "オン：Xbox 360と同じく30fpsで動きます（フレーム生成で60）。オフ：上限なし、できるだけ速く動きます（混雑した場面では不安定）。",
         "携帯モードの動的解像度がオフのときの、携帯モードでの3D画像のサイズ。低いほど速くなります。HUDと文字は鮮明なままです。",
         "TVモードの動的解像度がオフのときの、TVでの3D画像のサイズ。低いほど速くなります。HUDと文字は1080pで描画されます。",
         "コントローラーの振動。",
@@ -677,12 +670,11 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // Korean
         "설정", "도전 과제", "P%d 조작",
-        "언어", "프레임 제한", "휴대 모드 고정 해상도", "TV 모드 고정 해상도", "진동", "SMAA", "MSAA", "4코어 모드",
+        "언어", "30fps 제한", "휴대 모드 고정 해상도", "TV 모드 고정 해상도", "진동", "SMAA", "MSAA", "4코어 모드",
         "Xbox 버튼 배치", "Joy-Con 가로", "Joy-Con 가로 스틱", "메뉴 버튼", "메뉴 색상", "메뉴 글꼴",
         "배경 불투명도",
         "게임 언어. '시스템'은 본체 언어를 따릅니다. 게임에 없는 언어는 영어로 표시됩니다.",
-        "30fps는 일정한 속도를 유지합니다. 60fps는 가능한 곳에서 더 빠르게 실행됩니다(혼잡한 코스에서는 고르지 않음). "
-        "끔: 제한 없음. 35~55: 중간 제한(60Hz 화면에서는 조금 덜 고릅니다).",
+        "켜기: Xbox 360처럼 30fps로 실행됩니다(프레임 생성 시 60). 끄기: 제한 없이 최대한 빠르게 실행됩니다(복잡한 장면에서는 고르지 않음).",
         "휴대 모드 동적 해상도가 꺼져 있을 때 휴대 모드의 3D 화면 크기. 낮을수록 빠릅니다. HUD와 글자는 선명하게 유지됩니다.",
         "TV 모드 동적 해상도가 꺼져 있을 때 TV의 3D 화면 크기. 낮을수록 빠릅니다. HUD와 글자는 1080p로 그려집니다.",
         "컨트롤러 진동.",
@@ -740,11 +732,11 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // Chinese (Simplified)
         "设置", "成就", "P%d 操作",
-        "语言", "帧率上限", "掌机模式固定分辨率", "电视模式固定分辨率", "震动", "SMAA", "MSAA", "四核模式", "Xbox 按键布局",
+        "语言", "30 帧上限", "掌机模式固定分辨率", "电视模式固定分辨率", "震动", "SMAA", "MSAA", "四核模式", "Xbox 按键布局",
         "Joy-Con 横握", "Joy-Con 横握摇杆", "菜单按键", "菜单颜色", "菜单字体",
         "背景不透明度",
         "游戏语言。“系统”跟随主机语言；游戏没有的语言会显示为英语。",
-        "30 帧保持稳定节奏。60 帧让游戏在能跑快时更快（拥挤的赛道上不均匀）。关：不限制。35–55：中间的上限（在 60 Hz 屏幕上稍不均匀）。",
+        "开：游戏以 30 帧运行，与 Xbox 360 相同（开启帧生成时为 60）。关：不限制，游戏尽可能快地运行（复杂场景中不均匀）。",
         "掌机模式动态分辨率关闭时，掌机模式下 3D 画面的大小。越低越快；HUD 和文字保持清晰。",
         "电视模式动态分辨率关闭时，电视上 3D 画面的大小。越低越快；HUD 和文字以 1080p 绘制。",
         "手柄震动。",
@@ -800,11 +792,11 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // Chinese (Traditional)
         "設定", "成就", "P%d 操作",
-        "語言", "影格率上限", "掌上模式固定解析度", "電視模式固定解析度", "震動", "SMAA", "MSAA", "四核心模式",
+        "語言", "30 fps 上限", "掌上模式固定解析度", "電視模式固定解析度", "震動", "SMAA", "MSAA", "四核心模式",
         "Xbox 按鍵配置", "Joy-Con 橫握", "Joy-Con 橫握搖桿", "選單按鍵", "選單顏色", "選單字型",
         "背景不透明度",
         "遊戲語言。「系統」會跟隨主機語言；遊戲沒有的語言會以英文顯示。",
-        "30 fps 保持穩定節奏。60 fps 讓遊戲在可以時跑得更快（擁擠的賽道上不平均）。關：不限制。35–55：中間的上限（在 60 Hz 螢幕上稍不平均）。",
+        "開：遊戲以 30 fps 執行，與 Xbox 360 相同（開啟影格生成時為 60）。關：不限制，遊戲盡可能快地執行（複雜場景中不平均）。",
         "掌上模式動態解析度關閉時，掌上模式下 3D 畫面的大小。越低越快；HUD 和文字保持清晰。",
         "電視模式動態解析度關閉時，電視上 3D 畫面的大小。越低越快；HUD 和文字以 1080p 繪製。",
         "控制器震動。",

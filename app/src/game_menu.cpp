@@ -706,16 +706,9 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   for (int i = 0; i < kMenuLanguages; ++i)
     languages.push_back(Q(kMenuLanguageNames[i], kMenuLanguageKeys[i]));
   add(T_LANGUAGE, "language", true, languages, 0, Tr(H_LANGUAGE));
-  // pgr3-nx (2026-12-01): "Game" first, the default: the game's own presentation interval (katamari_keys.cpp).
-  // pgr4-nx (2026-12-11, the user: "make sure you can change the frame cap in increments of 5 from 30 to 60 please in
-  // the user menu"): 30 to 60 in steps of 5 (katamari_keys.cpp's limiter paces any rate).
-  {
-    std::vector<Choice> caps{Q("Game", "Game")};
-    for (int fps = 30; fps <= 60; fps += 5)
-      caps.push_back(Q(std::to_string(fps) + " fps", std::to_string(fps)));
-    caps.push_back(Q(Tr(C_OFF), "Off"));
-    add(T_FRAMERATE, "frame_cap", false, std::move(caps), 0, Tr(H_FRAMERATE));
-  }
+  // naughty-bear-nx (2026-12-21, the user: "an on by default 30 fps cap that also can be unlocked when untoggled. I dont
+  // want all the other options"): frame_cap "30" (On, the game's own: it asks for 30) or "Off" (no cap).
+  add(T_FRAMERATE, "frame_cap", false, {Q(Tr(C_ON), "30"), Q(Tr(C_OFF), "Off")}, 0, Tr(H_FRAMERATE));
   // naughty-bear-nx (2026-12-19, its first port's menu had it): the FPS counter (banjo_show_fps, read at start).
   if (rex::cvar::GetFlagInfo("banjo_show_fps")) {
     Setting x;
