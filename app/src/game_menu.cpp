@@ -1207,7 +1207,9 @@ bool DrawPortCredit(const ImGuiIO& io) {
   static constexpr char kText[] = "Port by HolyJoey";
   const float size = 26.0f * s;
   const ImVec2 m = font->CalcTextSizeA(size, FLT_MAX, 0.0f, kText);
-  const ImVec2 p(o.x + 302.0f * s - m.x * 0.5f, o.y + 126.0f * s);
+  // Placed on the game's own 1280x720 frame (the logo x 160 to 545, "Gold Edition" down to y 157), as the Switch
+  // shows it; the PC's window shows that frame a little zoomed, so there it sits a bit off.
+  const ImVec2 p(o.x + 352.0f * s - m.x * 0.5f, o.y + 162.0f * s);
   ImDrawList* dl = ImGui::GetBackgroundDrawList();
   const float e = std::max(1.0f, 2.0f * s);
   for (int dx = -1; dx <= 1; ++dx)
@@ -2166,6 +2168,11 @@ void GameMenuDialog::DrawFooter(float height) {
   const float font = ImGui::GetFontSize();
   const float line = g_text_size * 1.3f;
   const ImVec2 p = ImGui::GetCursorScreenPos();
+  // naughty-bear-nx (2026-12-21, the user: the note looked bogus with nothing to restart for): the * note only once a
+  // setting read at start has been changed.
+  bool restart_pending = false;
+  for (const Setting& s : settings_)
+    restart_pending = restart_pending || (s.restart && s.value != s.running);
   if (g_felt) {
     // naughty-bear-nx: stitches, the help in the first port's pale pink, the * note, and the buttons as the game's
     // prompts: Change (the D-pad's left and right, and A), Back (B).
@@ -2179,7 +2186,7 @@ void GameMenuDialog::DrawFooter(float height) {
       FeltText(dl, g_text_font, g_text_size, ImVec2(p.x + font * 0.3f, p.y + font * 0.45f),
                warning ? Rgba(255, 214, 120) : Rgba(255, 233, 227), help->c_str(), width - font * 0.6f, false);
     const float cy = p.y + height - line * 0.5f, ball = g_text_size * 0.68f;
-    if (tab_ == kGame)
+    if (tab_ == kGame && restart_pending)
       FeltText(dl, g_text_font, g_text_size, ImVec2(p.x + font * 0.3f, cy - g_text_size * 0.6f), Rgba(255, 224, 102), kNote);
     const char* change = "Change";
     const char* back = "Back";
@@ -2208,7 +2215,7 @@ void GameMenuDialog::DrawFooter(float height) {
                 U32(warning ? kWarn : kTextDim), help->c_str(), nullptr, width - font * 0.6f);
   // The * note and the buttons, at the bottom.
   const char* keys = tab_ == kAchievements ? kKeysScroll : kKeysList;
-  const bool note = tab_ == kGame;
+  const bool note = tab_ == kGame && restart_pending;
   const bool one_line = TextSize(kNote).x + TextSize(kKeysList).x + font * 1.5f <= width;
   const float keys_y = p.y + height - line + (line - g_text_size) * 0.5f;
   dl->AddText(g_text_font, g_text_size, ImVec2(p.x + width - TextSize(keys).x - font * 0.3f, keys_y), U32(kTextDim),
