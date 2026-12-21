@@ -38,6 +38,13 @@ are not tested for this game.
   makes the recording build ("Naughty Bear (PGO recording)"). Play it for 20 to 30 minutes, close it from HOME, merge
   the recording with `python3 tools/pgo_merge.py`, and build again with `-DBANJO_PGO=use`.
 
+## The installer
+
+`site/` (the web installer, for the repo's GitHub page), `tools/builder/` (the same builder as scripts) and
+`tools/web/` (Clang, lld and the recompiler for the browser) make the NRO from a player's own copy of the game. They
+come from the port's first base and are not yet updated for this one. Before the first release they get updated, and
+their NRO must be byte-identical to `tools/linux/build_switch.sh`'s.
+
 ## Relinking FFmpeg or libmspack
 
 Both are LGPL. To use a changed version, build it for devkitA64, put it where devkitPro's portlibs are, and run the
