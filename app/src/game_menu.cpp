@@ -1195,6 +1195,29 @@ bool DrawFeltFps(const ImGuiIO& io, float fps) {
   return true;
 }
 
+// naughty-bear-nx (2026-12-21, the user chose the mockup's "Port by HolyJoey" under the logo): on the game's main
+// menu (naughtybear_live.cpp says when), centred under "Gold Edition", cream with a brown edge. Background draw list:
+// under the port menu when that opens over it.
+bool DrawPortCredit(const ImGuiIO& io) {
+  ImFont* font = InAtlas(io, io.DisplaySize.y > 900.0f ? g_felt_title_large : g_felt_title_small);
+  if (!font)
+    font = ImGui::GetFont();
+  const float s = FeltScale(io);
+  const ImVec2 o((io.DisplaySize.x - 1280.0f * s) * 0.5f, (io.DisplaySize.y - 720.0f * s) * 0.5f);
+  static constexpr char kText[] = "Port by HolyJoey";
+  const float size = 26.0f * s;
+  const ImVec2 m = font->CalcTextSizeA(size, FLT_MAX, 0.0f, kText);
+  const ImVec2 p(o.x + 302.0f * s - m.x * 0.5f, o.y + 126.0f * s);
+  ImDrawList* dl = ImGui::GetBackgroundDrawList();
+  const float e = std::max(1.0f, 2.0f * s);
+  for (int dx = -1; dx <= 1; ++dx)
+    for (int dy = -1; dy <= 1; ++dy)
+      if (dx || dy)
+        dl->AddText(font, size, ImVec2(p.x + dx * e, p.y + dy * e), Rgba(90, 58, 26), kText);
+  dl->AddText(font, size, p, Rgba(255, 246, 216), kText);
+  return true;
+}
+
 // naughty-bear-nx (2026-12-20, the user chose the mockups' hybrid, "but should state the stitching things up"): the
 // shader preparation's screen in the felt look. A red patch with two sewing buttons; on it a blue strip where a yellow
 // thread is sewn along a dotted line by a needle, as far as the preparation has come; the title "Stitching things up"

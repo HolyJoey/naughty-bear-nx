@@ -156,6 +156,8 @@ public:
         fpsManager.showFPS = REXCVAR_GET(banjo_show_fps);  // banjo-nx (2026-10-21)
         fpsManager.GetCreateCounter("Shown");  // port 196 (S4ep1-nx's): made here, before the display thread ticks it
         drawer->AddDialog(fps_dialog_.get());
+        credit_dialog_ = std::make_unique<PortCreditDialog>(drawer);  // naughty-bear-nx (2026-12-21)
+        drawer->AddDialog(credit_dialog_.get());
         drawer->AddDialog(new RenuLogOverlayDialog(drawer));
 #if REX_PLATFORM_SWITCH
         // S4ep2-XBLA-nx (s4ep2_capture_combo): L3 + R3 asks for a frame capture (nothing without s4ep2_frame_capture).
@@ -341,6 +343,7 @@ public:
         game_menu_.reset();
         profiler_dialog_.reset();
         fps_dialog_.reset();
+        credit_dialog_.reset();
         // Port 395 (Gears-NX): the census reporter and the APM thread (both empty unless started).
         census_stop_.store(true, std::memory_order_relaxed);
         if (census_reporter_.joinable()) census_reporter_.join();
@@ -432,6 +435,7 @@ private:
     std::unique_ptr<MnkControlsDialog> mnk_dialog_;
 #endif
     std::unique_ptr<FpsOverlayDialog> fps_dialog_;
+    std::unique_ptr<PortCreditDialog> credit_dialog_;  // naughty-bear-nx (2026-12-21)
     std::unique_ptr<ProfilerOverlayDialog> profiler_dialog_;
     std::unique_ptr<blur::GameMenuDialog> game_menu_;  // blur-nx (2026-11-18)
     std::thread census_reporter_;  // port 395 (Gears-NX): the census under the emulated GPU (OnPostSetup)

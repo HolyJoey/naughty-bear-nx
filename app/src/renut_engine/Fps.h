@@ -15,7 +15,9 @@ REXCVAR_DECLARE(bool, banjo_show_fps);  // profiler/profiler.cpp
 namespace blur {
 bool DrawFeltFps(const ImGuiIO& io, float fps);  // game_menu.cpp (naughty-bear-nx): the Game style's counter
 int FpsCounterCorner();                          // game_menu.cpp: 0 top right, 1 top left, 2 bottom left, 3 bottom right
+bool DrawPortCredit(const ImGuiIO& io);          // game_menu.cpp (naughty-bear-nx, 2026-12-21)
 }
+extern "C" bool NbMainMenuShowing();  // naughtybear_live.cpp: the game's main menu is up
 bool ShaderPrepShowing();  // shader_prep_screen.cpp (naughty-bear-nx): no counter over that screen
 #if defined(__SWITCH__)
 namespace renut::gpu::lsfg_present {
@@ -147,5 +149,16 @@ public:
         }
 
         ImGui::End();
+    }
+};
+
+// naughty-bear-nx (2026-12-21, the user): "Port by HolyJoey" under the logo while the game's main menu is up.
+class PortCreditDialog : public rex::ui::ImGuiDialog {
+public:
+    explicit PortCreditDialog(rex::ui::ImGuiDrawer* drawer) : rex::ui::ImGuiDialog(drawer) {}
+    bool WantsFrame() const override { return NbMainMenuShowing(); }
+    void OnDraw(ImGuiIO& io) override {
+        if (!NbMainMenuShowing() || ShaderPrepShowing() || !AppImGuiReady()) return;
+        blur::DrawPortCredit(io);
     }
 };

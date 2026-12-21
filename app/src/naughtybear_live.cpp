@@ -111,9 +111,36 @@ bool IsKey(const uint8_t* text, const char* key, size_t size) {  // size: with t
   return true;
 }
 
+// 2026-12-21 (the user: "Port by HolyJoey" on the main menu): whether the game's main menu is up. Its entries' keys are
+// set each time it comes up, "Play Game" last; any other screen's key takes it down. A message over it (an Xbox LIVE
+// one, the "Port options" entry's) takes it down until the message goes.
+std::atomic<bool> g_main_menu{false};
+std::atomic<bool> g_main_menu_under_prompt{false};
+
+bool StartsWith(const uint8_t* text, const char* key) {
+  for (size_t i = 0; key[i]; i++)
+    if (text[2 * i] != 0 || text[2 * i + 1] != static_cast<uint8_t>(key[i]))
+      return false;
+  return true;
+}
+
+void NoteMainMenu(const uint8_t* text) {
+  static constexpr char kPlayGame[] = "$$startmenu_playgame";
+  if (IsKey(text, kPlayGame, sizeof kPlayGame)) {
+    g_main_menu = true;
+  } else if (StartsWith(text, "$$sharedmenu_trc_")) {
+    if (g_main_menu.exchange(false))
+      g_main_menu_under_prompt = true;
+  } else if (!StartsWith(text, "$$startmenu_") && !StartsWith(text, "$$pausemenu_select")) {
+    g_main_menu = false;
+    g_main_menu_under_prompt = false;
+  }
+}
+
 void OnTextKey(const uint8_t* text) {
   if (text[0] != 0 || text[1] != '$')
     return;
+  NoteMainMenu(text);
   const bool dlc = IsKey(text, kDlcPrompt, sizeof kDlcPrompt);
   if (!dlc && !IsKey(text, kLivePrompt, sizeof kLivePrompt))
     return;
@@ -157,6 +184,8 @@ constexpr uint16_t kButtonA = 0x1000;  // XINPUT_GAMEPAD_A
 
 }  // namespace
 
+extern "C" bool NbMainMenuShowing() { return g_main_menu.load(std::memory_order_relaxed); }
+
 extern "C" REX_FUNC(__imp__sub_82B63988);
 extern "C" REX_FUNC(__imp__sub_829DF6C0);
 extern "C" REX_FUNC(__imp__sub_8259BD38);
@@ -186,6 +215,8 @@ REX_HOOK_RAW(sub_829DF6C0) {
 REX_HOOK_RAW(sub_8259BD38) {
   if (g_live_prompt_at.exchange(0))
     RenutHoldPresentation(250);  // its fade-out too
+  if (g_main_menu_under_prompt.exchange(false))
+    g_main_menu = true;
   if (g_dlc_prompt.exchange(false))
     NbRequestGameMenu();  // game_menu.cpp: opens at its next frame
   __imp__sub_8259BD38(ctx, base);
