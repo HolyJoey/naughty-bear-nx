@@ -60,11 +60,17 @@ The plan (2026-12-22):
 - **`.lu` packages:** the header is at 0x20. The word at +0x14 gives a table's place (kind 0 stored or 2 LZX, unpacked
   size, chunk size, chunk count, place of the packed sizes); the word at +0x20 gives the data's. LZX has a 1 MB window
   and no padding byte after an odd stored block (libmspack expects one).
-- **Clang:** the game's files need `-ffixed-x27` (`rex/ppc/fixed_ctx.h`). `renut_register.cpp` becomes a loop over
+- **Clang:** the game's files need `-ffixed-x27` (`rex/ppc/fixed_ctx.h`), but take the guest registers from their argument
+  (`fixed_ctx_on.h`): Clang reads x27 anew at every use, which made the code 12 % bigger and turned small whole numbers
+  copied as floats into 0 (a black screen, 2026-12-22: the game's own shader compiler made other shaders). `renut_register.cpp` becomes a loop over
   `PPCFuncMappings`: its 71,038 calls take Clang over ten minutes. lld needs a PT_TLS segment, `.tdata` at 64 bytes
   and `.main.tls` as NOLOAD in the linker script.
 - **The recompiler** runs without the runtime, as WebAssembly (`tools/web/recompiler`, `tools/web/build-recompiler.sh`):
   the same output as `sdk/`'s, in Node on every system and in the browser.
+- **Before a release, run the made NRO in an emulator too**, into episode 1: identical files only prove that the builders
+  agree. Ryujinx needs the fixes of ChanseyIsTheBest/ryujinx, a newer system version than its 3.0.0 (16.1.0 works), and in the toml
+  `renut_prefetch_selftest = false` and, without firmware, `menu_shared_fonts = false`; the NRO goes in
+  `sdmc:/switch/katamari-nx/katamari-nx.nro`. The speed only shows on a console.
 - **The optimising step** (`tools/post_codegen.py`, half an hour and more) is not run by the website: it applies a patch
   to the player's own recompiled code instead (`tools/builder/patch_make.cpp` makes it, `site/lib/patch.js` applies it,
   about a second). The patch holds words of the port's own source code (`tools/builder/patch_words.py`) and places in the
