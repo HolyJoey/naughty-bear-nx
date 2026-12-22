@@ -4,6 +4,7 @@
 //
 // Messages in:  { type: 'init', modules: { name: WebAssembly.Module }, files: [[path, bytes]] }
 //               { type: 'files', files: [[path, bytes]] }                       (more base files)
+//               { type: 'code', id, project, xex, patch }            (the game's code: lib/recompile.js, then lib/patch.js)
 //               { type: 'run', id, module, args, env, inputs: [[path, bytes]], outputs: [path], collect: folder }
 // Messages out: { type: 'ready' } after init and files; { type: 'done', id, code, log, outputs: [[path, bytes]] }
 
@@ -18,7 +19,22 @@ function remove(path) {
   dir?.entries?.delete(parts.at(-1));
 }
 
+async function makeCode({ id, project, xex, patch }, reply) {
+  try {
+    const [{ recompile }, { applyPatch }, { readXexImage }, { lzxStep }, lzx, recompiler] = await Promise.all([
+      import('./lib/recompile.js'), import('./lib/patch.js'), import('./shaders/lib/xex.js'), import('./shaders/lib/sources.js'),
+      import('./shaders/wasm/lzx.mjs'), import('./recompiler/recompiler.mjs')]);
+    const read = await readXexImage(xex, lzxStep(await lzx.default({ print: () => {}, printErr: () => {} })));
+    const { files, image } = await recompile(recompiler.default, { project, xex, image: read.image ?? read });
+    const outputs = [...applyPatch(patch, files, image)].map(([name, bytes]) => [name, bytes.slice()]);
+    reply({ type: 'done', id, outputs, image }, [image.buffer, ...outputs.map(([, b]) => b.buffer)]);
+  } catch (e) {
+    reply({ type: 'done', id, error: `${e.name}: ${e.message}` });
+  }
+}
+
 function handle(msg, reply) {
+  if (msg.type === 'code') return void makeCode(msg, reply);
   if (msg.type === 'init' || msg.type === 'files') {
     if (msg.modules) modules = msg.modules;
     for (const [path, bytes] of msg.files) fs.writeFile(path, bytes);

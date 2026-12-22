@@ -37,10 +37,10 @@ VERSION = "21.1.8"
 
 # Folders of this computer and where they go in the kit. The first that fits wins.
 PLACES = [
+    (BUILD, "{kit}/include/build"),
     (ROOT / "app/generated", "{game}/app/generated"),
     (ROOT / "app/src", "{game}/app/src"),
     (ROOT / "app", "{game}/app"),
-    (BUILD, "{kit}/include/build"),
     (ROOT / "sdk", "{kit}/include/sdk"),
     (DKP, "{kit}/include/devkitpro"),
     (ROOT / "tools", "{kit}/include/tools"),

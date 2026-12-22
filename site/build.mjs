@@ -1,13 +1,17 @@
-// The builder in the page: the steps of tools/builder/build_pack.py, in Web Workers, with the files in memory.
+// The builder in the page: the same program as tools/builder/build_pack.py makes, in Web Workers, with the files in
+// memory. The game's code is optimised with the patch (lib/patch.js) and not by running the tools.
 //
 //   const game = await findGame(files)              // files: [{ path, size, read(offset, length) }] from a folder
 //   const tools = await loadTools(getAsset, onProgress)
-//   const result = await buildNro(game, tools, { workers, log, onStep })
-//     -> { nro, sha256, icon, entries: the game files to copy }
+//   const result = await buildAll(game, tools, { workers, makeWorker, makeShaderWorker, onStep })
+//     -> { nro, sha256, shaders: deko3d_glsl.bin }
 
 import { openGoD } from './god.mjs';
 import { iconFromNxeart } from './icon.mjs';
 import { makeNacp, elfToNro } from './nro.mjs';
+import { unpackLu } from './lib/lu.js';
+import { menuShaders } from './lib/menu_shaders.js';
+import { ShaderSet } from './lib/shaders.js';
 
 // The copies the port is made for: sha256 of default.xex
 export const KNOWN = {
@@ -113,10 +117,9 @@ export async function loadTools(getAsset, onProgress = () => {}) {
   const total = Object.values(manifest.files).reduce((n, f) => n + f.unpacked, 0);
   const done = {};
   const tick = (name) => (n) => { done[name] = n; onProgress(Object.values(done).reduce((a, b) => a + b, 0) / total); };
-  const [kitTar, llvm, lite] = await Promise.all(['kit.tar.gz', 'llvm.wasm.gz', 'rexglue-lite.wasm.gz']
+  const [kitTar, llvm, patch] = await Promise.all(['kit.tar.gz', 'llvm.wasm.gz', 'code.patch.gz']
     .map(async (name) => gunzip(await getAsset(name), tick(name))));
-  const [llvmModule, liteModule] = await Promise.all([WebAssembly.compile(llvm), WebAssembly.compile(lite)]);
-  return { info: manifest.kit, files: untar(kitTar), modules: { llvm: llvmModule, lite: liteModule } };
+  return { info: manifest.kit, files: untar(kitTar), modules: { llvm: await WebAssembly.compile(llvm) }, patch };
 }
 
 async function gunzipless(stream) {
@@ -151,92 +154,125 @@ class Pool {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      w.postMessage({ type: 'run', id, ...job });
+      w.postMessage({ type: 'run', ...job, id });
     });
   }
   close() { for (const w of this.workers) w.terminate(); }
 }
 
-/**
- * Recompiles, compiles and links the game; returns the NRO. makeWorker() gives a new worker running worker.mjs.
- * onStep(name, done, total) reports progress; log(text) the tools' messages.
- */
-export async function buildNro(game, tools, { workers = 2, makeWorker, onStep = () => {}, log = () => {} }) {
-  const { info, files } = tools;
-  const kit = new Map(files.filter(([p]) => p.startsWith('kit/')).map(([p, b]) => [p.slice(4), b]));
-  const text = (b) => new TextDecoder().decode(b);
-  const flags = ['-nostdinc++', ...info.flags.map((f) => f.replaceAll('{kit}', '/kit').replaceAll('{game}', '/project'))];
-  const fail = (what, r) => { throw new BuildError(`${what} failed:\n${r.log.slice(-40).join('\n')}`); };
+/** The game's code: recompiled from default.xex, then as the port has it (in one worker). { files, image } */
+async function makeCode(pool, tools, xex) {
+  const project = {};
+  for (const [p, b] of tools.files) if (/^kit\/source\/app\/([^/]+\.toml|config\/[^/]+)$/.test(p)) project[p.slice('kit/source/'.length)] = b;
+  const r = await pool.run({ type: 'code', project, xex, patch: tools.patch });
+  if (r.error) throw new BuildError(`The game's code could not be made:\n${r.error}`);
+  return { files: new Map(r.outputs), image: r.image };
+}
 
-  // Each worker: the kit's headers and game code, and Clang's own headers in /usr/include
-  const base = [];
-  for (const [p, b] of files) {
-    if (p.startsWith('kit/include/') || p.startsWith('kit/game/')) base.push([`/${p}`, b]);
+/** The game's code compiled and linked with the port: the program (ELF) */
+async function makeProgram(pool, tools, files, onStep) {
+  const { info } = tools, encoder = new TextEncoder();
+  const fail = (what, r) => { throw new BuildError(`${what} failed:\n${r.log.slice(-40).join('\n')}`); };
+  // As build_pack.py: one function of 71,038 calls takes Clang over ten minutes, so the table is read instead
+  files.set('renut_register.cpp', encoder.encode(`#include "renut_init.h"
+#include <rex/system/function_dispatcher.h>
+void renut_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
+  for (const PPCFuncMapping* f = PPCFuncMappings; f->host; ++f) registrar->SetFunction(uint32_t(f->guest), f->host);
+}
+`));
+  const generated = '/project/app/generated', cpu = 'kit/source/app/src/cpu/';
+  await pool.broadcast({ type: 'files', files: [...files].filter(([n]) => !n.endsWith('.cpp')).map(([n, b]) => [`${generated}/${n}`, b]) });
+  const number = (n) => Number(/(\d+)\D*$/.exec(n)[1]);
+  const code = [...files.keys()].filter((n) => /^renut_recomp\.\d+\.cpp$/.test(n)).sort((a, b) => number(a) - number(b));
+  const hot = tools.files.map(([p]) => p).filter((p) => p.startsWith(cpu) && /banjo_hot_shard_\d+\.cpp$/.test(p)).sort((a, b) => number(a) - number(b));
+  const sources = [...['renut_init.cpp', 'renut_register.cpp', ...code].map((n) => ['code', `${generated}/${n}`, files.get(n)]),
+    ...[`${cpu}banjo_hot_guest.cpp`, ...hot].map((p) => ['hot', `/project/${p.slice('kit/source/'.length)}`, null])];
+  const names = ['-ffile-prefix-map=/project/=', '-ffile-prefix-map=/kit/include/sdk/=sdk/', '-ffile-prefix-map=/kit/include/=', '-ffile-reproducible'];
+  const flags = Object.fromEntries(Object.entries(info.flags).map(([kind, list]) =>
+    [kind, [...list.map((f) => f.replaceAll('{kit}', '/kit').replaceAll('{game}', '/project')), ...names]]));
+  let done = 0;
+  onStep('compile', 0, sources.length);
+  // the big ones first, so that no worker is left alone with one at the end
+  const order = sources.map((s, i) => i).sort((a, b) => (sources[b][2]?.length ?? 0) - (sources[a][2]?.length ?? 0));
+  const objects = new Array(sources.length);
+  await Promise.all(order.map(async (i) => {
+    const [kind, path, bytes] = sources[i], out = `/build/objects/${path.split('/').at(-1).replace(/\.cpp$/, '')}.o`;
+    const r = await pool.run({ module: 'llvm', args: ['clang++', ...flags[kind], '-c', path, '-o', out], inputs: bytes ? [[path, bytes]] : [], outputs: [out] });
+    if (r.code !== 0 || !r.outputs.length) fail(`Compiling ${path.split('/').at(-1)}`, r);
+    if (bytes) files.delete(path.slice(generated.length + 1));
+    objects[i] = r.outputs[0];
+    onStep('compile', ++done, sources.length);
+  }));
+
+  onStep('link', 0, 1);
+  const libraries = tools.files.filter(([p]) => p.startsWith('kit/lib/') || p === 'kit/switch.ld').map(([p, b]) => [`/${p}`, b]);
+  const args = ['ld.lld', '-T', '/kit/switch.ld', '-o', '/build/naughty-bear.elf',
+    ...info.link.flatMap((a) => (a === '{game}' ? objects.map(([p]) => p) : [a.replace('{lib}', '/kit/lib')]))];
+  const linked = await pool.run({ module: 'llvm', args, inputs: [...objects, ...libraries], outputs: ['/build/naughty-bear.elf'] });
+  if (linked.code !== 0 || !linked.outputs.length) fail('Linking', linked);
+  onStep('link', 1, 1);
+  return linked.outputs[0][1];
+}
+
+/** The game's shaders for the port: found in its files, translated, with the port's own for the menus */
+async function makeShaders(game, image, { makeShaderWorker, shaderTools, workers, onStep }) {
+  const set = new ShaderSet();
+  await set.add(image);
+  const packages = game.entries.filter((e) => !e.directory && /(^|\/)lu\/[^/]+\.lu$/i.test(e.path));
+  for (const [i, entry] of packages.entries()) {
+    const data = unpackLu(await readAll(entry, game.readFile));
+    if (data) await set.add(data);
+    onStep('find shaders', i + 1, packages.length);
+    if (i % 8 === 0) await new Promise((r) => setTimeout(r));  // let the page draw
+  }
+  const { makeGlsl, packageShaders, glslMaker, workerPool, createTranslator, common } = shaderTools;
+  const made = await Promise.all(Array.from({ length: workers }, () => makeShaderWorker()));
+  try {
+    const glsl = glslMaker(workerPool(made)), seen = [], errors = [];
+    const translator = await createTranslator({ print: () => {}, printErr: () => {} });
+    let done = 0;
+    const { shaders } = await makeGlsl(set.all().map((s) => s.bytes), translator,
+      (name, hlsl) => { if (!seen.some((s) => s.name[0] === name[0])) seen.push({ name, hlsl }); return glsl(name, hlsl); },
+      common, null, () => onStep('shaders', ++done, set.size), (e) => errors.push(e));
+    for (const { name, hlsl, numbers } of menuShaders(seen)) {
+      try { shaders.push({ name, glsl: await glsl(name, hlsl), numbers }); } catch (e) { errors.push(`${name}: ${e.message}`); }
+    }
+    if (errors.length) throw new BuildError(`${errors.length} shaders could not be translated:\n${errors.slice(0, 5).join('\n')}`);
+    shaders.sort((a, b) => (a.name < b.name ? -1 : 1));
+    return packageShaders(shaders);
+  } finally {
+    made.forEach((w) => w.terminate?.());
+  }
+}
+
+/**
+ * Everything the game needs next to its own files. makeWorker() gives a new worker running worker.mjs, makeShaderWorker()
+ * (a promise of) one of the shader translator's; shaderTools: its modules (app.mjs loads them). onStep(name, done, total).
+ */
+export async function buildAll(game, tools, { workers = 2, makeWorker, makeShaderWorker, shaderTools, onStep = () => {}, log = () => {} }) {
+  const { info } = tools;
+  // Each worker: the kit's headers, the port's sources that take part, and Clang's own headers in /usr/include
+  const base = [['/build/objects/.keep', new Uint8Array(0)]];
+  for (const [p, b] of tools.files) {
+    if (p.startsWith('kit/include/')) base.push([`/${p}`, b]);
+    else if (p.startsWith('kit/source/app/src/')) base.push([`/project/${p.slice('kit/source/'.length)}`, b]);
     else if (p.startsWith('clang-include/')) base.push([`/usr/include/${p.slice('clang-include/'.length)}`, b]);
   }
-  base.push(['/build/objects/.keep', new Uint8Array(0)]); // the output folders must exist
   const pool = new Pool(workers, makeWorker);
+  let image, elf;
   try {
     await pool.broadcast({ type: 'init', modules: tools.modules, files: base });
-
-    // 1. Recompile
     onStep('recompile', 0, 1);
-    let manifest = text(kit.get('game/naughtybear_manifest.toml'));
-    manifest = manifest.replace('game_root = "../work/game"', 'game_root = "/game"')
-      .replace('file_path = "../work/game/Default.xex"', 'file_path = "/game/Default.xex"');
-    const inputs = [['/project/naughtybear_manifest.toml', new TextEncoder().encode(manifest)], ['/game/Default.xex', game.xex]];
-    for (const [p, b] of kit) if (p.startsWith('game/src/')) inputs.push([`/project/src/${p.slice('game/src/'.length)}`, b]);
-    const rec = await pool.run({ module: 'lite', args: ['rexglue-lite', 'naughtybear_manifest.toml', '1'],
-      env: { PWD: '/project' }, inputs, collect: '/project/generated' });
-    rec.log.forEach(log);
-    if (rec.code !== 0) fail('Recompiling', rec);
-    const generated = new Map(rec.outputs);
+    const code = await makeCode(pool, tools, game.xex);
+    image = code.image;
     onStep('recompile', 1, 1);
-
-    // 2. Headers to every worker, the precompiled header, then every file
-    const gen = '/project/generated/default';
-    const headers = [...generated].filter(([p]) => p.endsWith('.h'));
-    await pool.broadcast({ type: 'files', files: headers });
-    onStep('compile', 0, 1);
-    const pch = await pool.run({ module: 'llvm', args: ['clang++', ...flags, '-x', 'c++-header', `${gen}/naughtybear_pch.h`,
-      '-o', '/build/naughtybear_pch.pch'], inputs: [], outputs: ['/build/naughtybear_pch.pch'] });
-    if (pch.code !== 0) fail('The precompiled header', pch);
-    await pool.broadcast({ type: 'files', files: pch.outputs });
-    const sources = [...generated.keys()].filter((p) => p.startsWith(`${gen}/`) && p.endsWith('.cpp') && !p.includes('naughtybear_register'))
-      .sort().map((p) => [p, generated.get(p)]);
-    sources.push(['/kit/game/register.cpp', null], ['/kit/game/hooks.cpp', null]);
-    let done = 0;
-    const objects = await Promise.all(sources.map(async ([path, bytes]) => {
-      const stem = path.split('/').at(-1).replace(/\.cpp$/, '');
-      const out = `/build/objects/${stem}.o`;
-      const r = await pool.run({ module: 'llvm', args: ['clang++', ...flags, '-include-pch', '/build/naughtybear_pch.pch', '-c', path, '-o', out],
-        inputs: bytes ? [[path, bytes]] : [], outputs: [out] });
-      if (r.code !== 0 || !r.outputs.length) fail(`Compiling ${stem}`, r);
-      onStep('compile', ++done, sources.length);
-      return r.outputs[0];
-    }));
-    generated.clear();
-
-    // 3. Link, as tools/builder/build_pack.py does
-    onStep('link', 0, 1);
-    const lib = (f) => `/kit/lib/${f}`;
-    const args = ['-EL', '-m', 'aarch64elf', '-T', '/kit/switch.ld', '-pie', '--no-dynamic-linker', '--gc-sections',
-      '-z', 'text', '-z', 'now', '-z', 'nodynamic-undefined-weak', '-z', 'pack-relative-relocs', '--build-id=sha1',
-      '-o', '/build/naughty-bear.elf', ...info.start.map(lib), '--undefined=main', ...info.wrap.map((n) => `--wrap=${n}`),
-      ...objects.map(([p]) => p), '--whole-archive', ...info.whole.map(lib), '--no-whole-archive',
-      '--start-group', ...info.rest.map(lib), '--end-group', ...info.end.map((f) => (f.startsWith('--') ? f : lib(f)))];
-    const libs = [...kit].filter(([p]) => p.startsWith('lib/') || p === 'switch.ld').map(([p, b]) => [`/kit/${p}`, b]);
-    const linked = await pool.run({ module: 'llvm', args: ['ld.lld', ...args], inputs: [...objects, ...libs],
-      outputs: ['/build/naughty-bear.elf'] });
-    if (linked.code !== 0 || !linked.outputs.length) fail('Linking', linked);
-    onStep('link', 1, 1);
-
-    // 4. The NRO, with the icon from the game's own art
-    let icon = new Uint8Array(0);
-    try { if (game.nxeart) icon = iconFromNxeart(game.nxeart) || icon; } catch (e) { log(`No icon: ${e.message}`); }
-    const nro = elfToNro(linked.outputs[0][1], makeNacp(info.name, info.author, info.port_version), icon);
-    return { nro, sha256: await sha256(nro), icon };
+    elf = await makeProgram(pool, tools, code.files, onStep);
   } finally {
     pool.close();
   }
+  const shaders = await makeShaders(game, image, { makeShaderWorker, shaderTools, workers: Math.min(workers, 8), onStep });
+  let icon = new Uint8Array(0);
+  try { if (game.nxeart) icon = iconFromNxeart(game.nxeart) || icon; } catch (e) { log(`No icon: ${e.message}`); }
+  const nro = elfToNro(elf, makeNacp(info.name, info.author, info.port_version), icon);
+  return { nro, sha256: await sha256(nro), shaders, icon };
 }

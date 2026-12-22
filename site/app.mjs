@@ -1,5 +1,5 @@
 // The builder page: pick the game, build, save. Everything runs here; nothing is uploaded.
-import { findGame, loadTools, buildNro, sha256, KNOWN, BuildError } from './build.mjs';
+import { findGame, loadTools, buildAll, sha256, KNOWN, BuildError } from './build.mjs';
 import { ZipWriter } from './zip.mjs';
 
 const $ = (s) => document.querySelector(s);
@@ -8,7 +8,7 @@ const mb = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1
 const minutes = (ms) => { const m = Math.round(ms / 60000); return m <= 1 ? 'a minute' : `${m} minutes`; };
 const ASSETS = new URL('./assets/', import.meta.url);
 
-let game = null, built = null, anyCopy = false;
+let game = null, built = null;
 
 function setStep(n) {
   ['#s1', '#s2', '#s3'].forEach((id, i) => {
@@ -70,10 +70,8 @@ async function pick(files) {
       setStep(1);
     } else {
       show('#s1 .drop');
-      problem('#s1', `This copy's default.xex isn't the one the port is made for (sha256 ${digest}). The port's changes ` +
-        'to the game point at places in one exact version of it; with another version the game would crash or ' +
-        'misbehave. It must be Naughty Bear: Gold Edition from Games on Demand.');
-      $('#s1 .anyway').hidden = false;
+      problem('#s1', `This copy's default.xex isn't the one the port is made for (sha256 ${digest}). The port is made for ` +
+        'one exact version of the game: Naughty Bear: Gold Edition from Games on Demand. Another version can\'t be built.');
     }
   } catch (e) {
     show('#s1 .looking', false);
@@ -81,16 +79,6 @@ async function pick(files) {
     problem('#s1', e instanceof BuildError || e.name === 'GoDError' ? e.message : `Could not read that: ${e.message}`);
   }
 }
-
-$('#s1 .anyway button').onclick = () => {
-  anyCopy = true;
-  $('#s1 .problem').hidden = true;
-  $('#found-name').textContent = 'Naughty Bear (another version)';
-  $('#found-check').textContent = 'not the version the port is made for: it may not work';
-  show('#s1 .found');
-  show('#s1 .drop', false);
-  setStep(1);
-};
 
 const input = $('#pick');
 $('#s1 .drop').onclick = () => input.click();
@@ -118,6 +106,23 @@ function task(name, state, note = '') {
   li.querySelector('.note').textContent = note;
 }
 
+// The shader translator: its modules here, and one worker of it (it says when its tools are loaded)
+async function loadShaderTools() {
+  const [build, pool, translator, common] = await Promise.all([import('./shaders/lib/build.js'), import('./shaders/lib/pool.js'),
+    import('./shaders/wasm/renut_hlsl.mjs'), fetch(new URL('./shaders/release/shader_common.h', import.meta.url)).then((x) => x.arrayBuffer())]);
+  return { ...build, ...pool, createTranslator: translator.default, common: new Uint8Array(common) };
+}
+function makeShaderWorker() {
+  const w = new Worker(new URL('./shaders/glsl_worker.js', import.meta.url), { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onerror = (e) => reject(new BuildError(`The shader translator could not start: ${e.message}`));
+    w.onmessage = () => {
+      w.onmessage = null;
+      resolve({ post: (m, t) => w.postMessage(m, t), onMessage: (f) => w.addEventListener('message', (e) => f(e.data)), terminate: () => w.terminate() });
+    };
+  });
+}
+
 $('#start').onclick = async () => {
   show('#s2 [data-before]', false);
   show('#s2 .running');
@@ -127,7 +132,7 @@ $('#start').onclick = async () => {
   try { wake = await navigator.wakeLock?.request('screen'); } catch { /* not allowed: fine */ }
   const bar = $('#s2 .bar i');
   const setBar = (f) => { bar.style.width = `${Math.round(f * 100)}%`; $('#s2 .bar').setAttribute('aria-valuenow', Math.round(f * 100)); };
-  // Rough shares of the time: download 5%, recompile 10%, compile 80%, link 5%
+  // Rough shares of the time: download 5%, recompile 7%, compile 78%, link 1%, shaders 9%
   let compileStart = 0;
   try {
     task('tools', 'now');
@@ -138,27 +143,31 @@ $('#start').onclick = async () => {
     }, (f) => { setBar(0.05 * f); task('tools', 'now', `${Math.round(f * 100)}%`); });
     task('tools', 'ok', 'done');
     const workers = workerCount();
-    built = await buildNro(game, tools, {
-      workers,
+    built = await buildAll(game, tools, {
+      workers, makeShaderWorker, shaderTools: await loadShaderTools(),
       makeWorker: () => new Worker(new URL('./worker.mjs', import.meta.url), { type: 'module' }),
       onStep: (step, done, total) => {
         if (step === 'recompile') {
           task('recompile', done ? 'ok' : 'now', done ? 'done' : '');
-          setBar(done ? 0.15 : 0.06);
+          setBar(done ? 0.12 : 0.06);
         } else if (step === 'compile') {
           if (!compileStart) compileStart = Date.now();
           task('compile', done === total && total > 1 ? 'ok' : 'now', total > 1 ? `${done} of ${total}` : 'starting');
           if (total > 1) {
-            setBar(0.15 + 0.8 * (done / total));
+            setBar(0.12 + 0.78 * (done / total));
             if (done > 4) {
               const left = ((Date.now() - compileStart) / done) * (total - done);
-              $('#eta').textContent = `About ${minutes(left)} left. Keep this tab open.`;
+              $('#eta').textContent = `About ${minutes(left + 180000)} left. Keep this tab open.`;
             }
           }
         } else if (step === 'link') {
           task('link', done ? 'ok' : 'now', done ? 'done' : '');
-          setBar(done ? 1 : 0.96);
-          $('#eta').textContent = 'Almost done.';
+          setBar(done ? 0.91 : 0.9);
+          $('#eta').textContent = 'A few minutes left. Keep this tab open.';
+        } else if (step === 'find shaders' || step === 'shaders') {
+          const finding = step === 'find shaders';
+          task('shaders', !finding && done === total ? 'ok' : 'now', finding ? 'looking for them' : `${done} of ${total}`);
+          setBar(finding ? 0.91 + 0.01 * (done / total) : 0.92 + 0.08 * (done / total));
         }
       },
     });
@@ -178,7 +187,8 @@ $('#start').onclick = async () => {
 };
 
 // ---------------------------------------------------------------- 3. saving
-// The files for the SD card: switch/naughty-bear/naughty-bear.nro and the game's files in game/
+// The files for the SD card, in switch/naughty-bear/: the port's (the program and the shaders) and the game's in game/
+const portFiles = () => [['naughty-bear.nro', built.nro], ['deko3d_glsl.bin', built.shaders]];
 function* gameFiles() {
   for (const e of game.entries) {
     if (e.path.split('/')[0] === '$SystemUpdate') continue; // an Xbox system update: the port has no use for it
@@ -208,7 +218,7 @@ async function saveTo(root) {
       await w.close();
     };
     const home = await dir(root, 'switch/naughty-bear');
-    await write(home, 'naughty-bear.nro', built.nro);
+    for (const [name, bytes] of portFiles()) await write(home, name, bytes);
     const files = [...gameFiles()];
     const total = files.reduce((n, e) => n + (e.size || 0), 0);
     let done = 0;
@@ -230,7 +240,7 @@ async function saveZip() {
   const status = $('#save-status');
   const zip = new ZipWriter();
   try {
-    await zip.add('switch/naughty-bear/naughty-bear.nro', built.nro);
+    for (const [name, bytes] of portFiles()) await zip.add(`switch/naughty-bear/${name}`, bytes);
     const files = [...gameFiles()];
     const total = files.reduce((n, e) => n + (e.size || 0), 0);
     let done = 0;
@@ -254,10 +264,12 @@ async function saveZip() {
 $('#save-folder').hidden = !window.showDirectoryPicker;
 $('#save-folder').onclick = saveToFolder;
 $('#save-zip').onclick = saveZip;
-$('#save-nro').onclick = () => {
+$('#save-port').onclick = async () => {
+  const zip = new ZipWriter();
+  for (const [name, bytes] of portFiles()) await zip.add(`switch/naughty-bear/${name}`, bytes);
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([built.nro]));
-  a.download = 'naughty-bear.nro';
+  a.href = URL.createObjectURL(zip.finish());
+  a.download = 'naughty-bear-switch-port.zip';
   a.click();
 };
 

@@ -1,7 +1,7 @@
 // Clicks through the real page in headless Chromium: picks the game folder, builds, downloads the zip.
 //   node tools/web/ui-test.mjs <game folder> <work/site-dist> <download folder>
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -24,6 +24,17 @@ ws.addEventListener('message', (e) => {
   if (m.method === 'Runtime.exceptionThrown') console.log('[page exception]', m.params.exceptionDetails.exception?.description);
   if (m.method === 'Runtime.consoleAPICalled') console.log('[page]', m.params.args.map((a) => a.value ?? a.description).join(' '));
 });
+// The browser's memory, all its processes together
+const memory = () => {
+  let total = 0;
+  for (const p of readdirSync('/proc').filter((n) => /^\d+$/.test(n))) {
+    try {
+      if (readFileSync(`/proc/${p}/cmdline`, 'utf8').includes(profile)) total += Number(/^Pss:\s+(\d+)/m.exec(readFileSync(`/proc/${p}/smaps_rollup`, 'utf8'))?.[1] ?? 0);
+    } catch { /* gone, or not ours to read */ }
+  }
+  return total / 1e6;
+};
+let peak = 0;
 const evaluate = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
 const waitFor = async (expression, what, seconds = 3600) => {
   for (let i = 0; i < seconds; i++) { if (await evaluate(expression)) return; await new Promise((r) => setTimeout(r, 1000)); }
@@ -47,14 +58,16 @@ let last = '';
 for (;;) {
   const state = await evaluate(`JSON.stringify({ done: !document.querySelector('#s2 .done').hidden, problem: document.querySelector('#s2 .problem').hidden ? '' : document.querySelector('#s2 .problem').textContent, tasks: [...document.querySelectorAll('#tasks li')].map(l => l.textContent.trim()).join(' | '), eta: document.querySelector('#eta').textContent })`);
   const s = JSON.parse(state);
-  const line = `${s.tasks} -- ${s.eta}`;
+  peak = Math.max(peak, memory());
+  const line = `${s.tasks} -- ${s.eta} -- ${memory().toFixed(1)} GB`;
   if (line !== last && (Date.now() - t0) % 60000 < 5000) { console.log(`${Math.round((Date.now() - t0) / 1000)} s: ${line}`); last = line; }
   if (s.problem) { console.log('BUILD PROBLEM', s.problem); stop(1); }
   if (s.done) break;
   await new Promise((r) => setTimeout(r, 3000));
 }
+console.log(`built in ${Math.round((Date.now() - t0) / 1000)} s, at most ${peak.toFixed(1)} GB of memory`);
 console.log('step 2:', await evaluate(`document.querySelector('#s2 .done').textContent.replace(/\\s+/g, ' ').trim()`));
-console.log('save buttons:', await evaluate(`['#save-folder','#save-zip','#save-nro'].map(s => s + (document.querySelector(s).hidden ? ' hidden' : ' shown')).join(', ')`));
+console.log('save buttons:', await evaluate(`['#save-folder','#save-zip','#save-port'].map(s => s + (document.querySelector(s).hidden ? ' hidden' : ' shown')).join(', ')`));
 await evaluate(`document.querySelector('#save-zip').click()`);
 await waitFor(`/downloads|stopped/.test(document.querySelector('#save-status').textContent)`, 'the zip', 1200);
 console.log('step 3:', await evaluate(`document.querySelector('#save-status').textContent`));
@@ -68,8 +81,7 @@ console.log('saved to a folder:', await evaluate(`(async () => {
   await window.__saveTo(root);
   const walk = async (d) => { let n = 0, size = 0; for await (const [, h] of d.entries()) { if (h.kind === 'file') { n++; size += (await h.getFile()).size; } else { const r = await walk(h); n += r.n; size += r.size; } } return { n, size }; };
   const home = await (await root.getDirectoryHandle('switch')).getDirectoryHandle('naughty-bear');
-  const nro = await (await home.getFileHandle('naughty-bear.nro')).getFile();
-  const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await nro.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return JSON.stringify({ status: document.querySelector('#save-status').textContent, ...(await walk(home)), nro: sha });
+  const sha = async (name) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await (await (await home.getFileHandle(name)).getFile()).arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return JSON.stringify({ status: document.querySelector('#save-status').textContent, ...(await walk(home)), nro: await sha('naughty-bear.nro'), shaders: await sha('deko3d_glsl.bin') });
 })()`));
 stop(0);

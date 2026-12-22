@@ -92,7 +92,7 @@ footer a { color: inherit; }
     <h1>Naughty Bear <span>for the Nintendo Switch</span></h1>
     <p class="lede">Make the Switch version of Naughty Bear from your own copy of the Xbox 360 game, right here in your
       browser. Your copy never leaves your computer: nothing is uploaded.</p>
-    <div class="facts"><span><b>Needs</b> your Naughty Bear: Gold Edition (Games on Demand)</span><span><b>Takes</b> about 15 to 40 minutes</span><span><b>Gives</b> the folder for your SD card</span></div>
+    <div class="facts"><span><b>Needs</b> your Naughty Bear: Gold Edition (Games on Demand)</span><span><b>Takes</b> about 30 minutes to an hour, once</span><span><b>Gives</b> the folder for your SD card</span></div>
   </header>
 
   <section class="steps">
@@ -107,8 +107,7 @@ footer a { color: inherit; }
         <input id="pick" type="file" webkitdirectory hidden>
         <p class="note looking" hidden>Looking at your copy...</p>
         <div class="found" hidden><span class="tick" aria-hidden="true">✓</span><div><b id="found-name"></b><br><span class="note"><span id="found-kind"></span> · <span id="found-check"></span></span></div></div>
-        <div class="problem" hidden><span class="text"></span><details hidden><summary>Details</summary><pre></pre></details>
-          <p class="anyway" hidden><button class="btn small">Build it anyway</button></p></div>
+        <div class="problem" hidden><span class="text"></span><details hidden><summary>Details</summary><pre></pre></details></div>
       </div>
     </article>
 
@@ -117,15 +116,16 @@ footer a { color: inherit; }
         <span class="no">2</span>
         <h2>Build it for the Switch</h2>
         <p data-before>Your browser turns the game's Xbox 360 code into code for the Switch and puts it together with the
-          port. It downloads its tools first (about 50 MB), then takes a while: keep this tab open, the computer can do
-          other things meanwhile.</p>
+          port. It downloads its tools first (about 120 MB), then takes a while: the faster the computer, the shorter. Keep
+          this tab open and the computer awake; you can do other things meanwhile.</p>
         <p data-before><button class="btn" id="start">Start building</button></p>
         <div class="running" hidden>
           <ul class="tasks" id="tasks">
             <li data-task="tools"><span class="state"></span>Downloading the tools<span class="note"></span></li>
             <li data-task="recompile"><span class="state"></span>Recompiling the game's code<span class="note"></span></li>
             <li data-task="compile"><span class="state"></span>Compiling for the Switch<span class="note"></span></li>
-            <li data-task="link"><span class="state"></span>Linking and packing<span class="note"></span></li>
+            <li data-task="link"><span class="state"></span>Linking<span class="note"></span></li>
+            <li data-task="shaders"><span class="state"></span>Translating the game's shaders<span class="note"></span></li>
           </ul>
           <div class="bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"><i></i></div>
           <p class="note" id="eta">Keep this tab open.</p>
@@ -144,13 +144,13 @@ footer a { color: inherit; }
         <div class="saving">
           <button class="btn" id="save-folder">Save to the SD card</button>
           <button class="btn small" id="save-zip">Download a zip</button>
-          <button class="btn small" id="save-nro">Only the .nro</button>
+          <button class="btn small" id="save-port">Only the port, without the game</button>
           <span class="note" id="save-status"></span>
         </div>
         <ol class="howto">
           <li>The files go in <code>switch/naughty-bear/</code> on the SD card (a zip: copy its <code>switch</code> folder to the SD card's top).</li>
           <li>On the Switch, hold <b>R</b> while you start any installed game, so the Homebrew Menu opens with the game's full memory. A forwarder with a 39-bit address space works too; the Album doesn't give it enough memory.</li>
-          <li>Pick Naughty Bear. The first start takes a little longer.</li>
+          <li>Pick Naughty Bear. The first start takes a little longer: it prepares the shaders.</li>
         </ol>
       </div>
     </article>
@@ -158,9 +158,11 @@ footer a { color: inherit; }
 
   <footer>
     A fan port, not made or endorsed by the game's makers. Naughty Bear © 505 Games, made by Artificial Mind &amp; Movement.
-    The port is free software (GPL-3.0): <a href="#">source on GitHub</a>. You need your own copy of the game; this site
-    contains none of it. The tools this page runs (Clang and lld from LLVM, rexglue's recompiler, wasi-libc) keep their
-    own licenses: <a href="LICENSES/README.md">LICENSES</a>.
+    The port is free software (GPL-3.0): <a href="https://github.com/HolyJoey/naughty-bear-nx">source on GitHub</a>. You need your own copy of the game; this site
+    contains none of it. It is built on ChanseyIsTheBest's renut_nx_ultimate_base, and translates the shaders with the tools
+    of its web installer. Everything this page uses and its licenses: <a href="LICENSE">license</a>,
+    <a href="THIRD_PARTY_NOTICES.md">the port's notices</a>, <a href="shaders/NOTICES.md">the shader tools' notices</a>.
+    Copyright © 2026 HolyJoey (the Naughty Bear port) and ChanseyIsTheBest (the base).
   </footer>
 </main>
 

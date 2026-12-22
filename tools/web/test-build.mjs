@@ -1,14 +1,16 @@
 // Runs the website's build outside a browser: the page's own modules, with Node's worker_threads for Web Workers.
 //   node tools/web/test-build.mjs <folder with the game> <work/site-dist> [workers]
-// Prints the NRO's sha256, to compare with the builder's.
+// Prints the results' sha256, to compare with the builder's, and leaves them in <work/site-dist>-result.
 import { createReadStream } from 'node:fs';
-import { open, readdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { Worker } from 'node:worker_threads';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-const [folder, dist, count = '4'] = process.argv.slice(2);
-const { findGame, loadTools, buildNro, sha256, KNOWN } = await import(join(dist, 'build.mjs'));
+const [folder, distArg, count = '4'] = process.argv.slice(2), dist = resolve(distArg);
+const load = (name) => import(pathToFileURL(join(dist, name)).href);
+const { findGame, loadTools, buildAll, sha256, KNOWN } = await load('build.mjs');
 
 async function listFiles(root, prefix = '') {
   const out = [];
@@ -41,16 +43,27 @@ const makeWorker = () => {
   w.on('error', (e) => o.onerror?.(e));
   return o;
 };
+const makeShaderWorker = async () => {
+  const w = new Worker(join(dist, 'shaders/test/glsl_worker_node.mjs'));
+  await new Promise((ok, no) => { w.once('message', ok); w.once('error', no); });
+  return { post: (m, t) => w.postMessage(m, t), onMessage: (f) => w.on('message', f), terminate: () => w.terminate() };
+};
+const shaderTools = { ...await load('shaders/lib/build.js'), ...await load('shaders/lib/pool.js'),
+  createTranslator: (await load('shaders/wasm/renut_hlsl.mjs')).default,
+  common: new Uint8Array(await readFile(join(dist, 'shaders/release/shader_common.h'))) };
 let last = '';
-const result = await buildNro(game, tools, {
-  workers: Number(count), makeWorker,
+const result = await buildAll(game, tools, {
+  workers: Number(count), makeWorker, makeShaderWorker, shaderTools,
   onStep: (step, done, total) => {
     const line = `${step} ${done}/${total}`;
-    if (step !== 'compile' || done % 25 === 0 || done === total) if (line !== last) console.log(`${line}, ${secs()}`);
+    if (!['compile', 'shaders', 'find shaders'].includes(step) || done % 50 === 0 || done === total) if (line !== last) console.log(`${line}, ${secs()}`);
     last = line;
   },
   log: () => {},
 });
-await writeFile('naughty-bear-web.nro', result.nro);
+await mkdir(`${dist}-result`, { recursive: true });
+await writeFile(`${dist}-result/naughty-bear.nro`, result.nro);
+await writeFile(`${dist}-result/deko3d_glsl.bin`, result.shaders);
+console.log(`deko3d_glsl.bin sha256 ${await sha256(result.shaders)}`);
 console.log(`naughty-bear.nro sha256 ${result.sha256}, ${result.nro.length} bytes, ${secs()}`);
 process.exit(0);
