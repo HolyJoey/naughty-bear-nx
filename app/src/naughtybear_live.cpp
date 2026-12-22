@@ -3,7 +3,8 @@
 //   - "Not connected to Xbox LIVE" (the HUD and the menus) and the leaderboard sign-in text become spaces where the game
 //     unpacks its packages, so every length and place in the game's text tables stays the same;
 //   - the prompt "You must be signed in to Xbox LIVE if you want your score to be saved to the leaderboards.", shown
-//     before each episode to a player signed in on the console only, is answered: it has one answer, OK (A).
+//     before each episode to a player signed in on the console only, is answered: it has one answer, OK (A);
+//   - choosing Multiplayer or Leaderboards, which are online only, says that they aren't available in this port.
 // The three game functions are the same as in the main project (the same default.xex).
 
 #include <rex/cvar.h>
@@ -17,6 +18,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <string>
 
 // naughty-bear-nx (2026-12-20, the user: the camera turns too fast): the right stick's speed in percent, read live.
 REXCVAR_DEFINE_INT32(nb_camera_speed, 100, "Input",
@@ -65,7 +67,7 @@ void HideLiveTexts(uint8_t* data, uint32_t size, uint32_t before) {
       from = found + t.length;
     }
   }
-  // 2026-12-21: the main menu's entry renamed in each of the game's languages (Japanese uses the English), only where
+  // 2026-12-21: texts replaced; first the main menu's entry, renamed in each of the game's languages (Japanese uses the English), only where
   // its text is the whole string (a 32-bit length before it, with the zero), spaces after it so the table's lengths
   // stay. Choosing it opens the port menu (OnTextKey).
   struct Rename {
@@ -79,9 +81,32 @@ void HideLiveTexts(uint8_t* data, uint32_t size, uint32_t before) {
       {u"Contenuto scaricabile", u"Opzioni del port"},
       {u"Descarga de contenido", u"Opciones del port"},
       {u"Descarga de contenido ", u"Opciones del port"},
+      // 2026-12-22 (the user): the game's multiplayer is online only, so choosing it says so instead of asking for a
+      // sign-in to Xbox LIVE
+      {u"You must be signed-in to Xbox LIVE to be Naughty with other players.",
+       u"Online multiplayer isn't available in this port."},
+      {u"Vous devez \u00eatre enregistr\u00e9 au Xbox LIVE pour \u00eatre m\u00e9chant avec d'autres joueurs.",
+       u"Le multijoueur en ligne n'est pas disponible dans ce portage."},
+      {u"Du musst bei Xbox LIVE angemeldet sein, um zu anderen Spielern gemein sein zu k\u00f6nnen.",
+       u"Der Online-Mehrspielermodus ist in diesem Port nicht verf\u00fcgbar."},
+      {u"Devi essere connesso a Xbox LIVE per essere pestifero con gli altri giocatori.",
+       u"Il multiplayer online non \u00e8 disponibile in questo port."},
+      {u"Tienes que iniciar sesi\u00f3n en Xbox LIVE para jugar como Naughty.",
+       u"El multijugador online no est\u00e1 disponible en este port."},
+      // and the leaderboards, online too
+      {u"You need to be signed into Xbox LIVE to access the leaderboards.",
+       u"Online leaderboards aren't available in this port."},
+      {u"Vous devez \u00eatre enregistr\u00e9 comme membre du Xbox LIVE pour acc\u00e9der aux classements.",
+       u"Les classements en ligne ne sont pas disponibles dans ce portage."},
+      {u"Du musst bei Xbox LIVE angemeldet sein, um auf die Bestenlisten zugreifen zu k\u00f6nnen.",
+       u"Die Online-Bestenlisten sind in diesem Port nicht verf\u00fcgbar."},
+      {u"Devi essere connesso a Xbox LIVE per poter accedere alle classifiche.",
+       u"Le classifiche online non sono disponibili in questo port."},
+      {u"Debes iniciar sesi\u00f3n en Xbox LIVE para acceder a los marcadores.",
+       u"Los marcadores online no est\u00e1n disponibles en este port."},
   };
   for (const Rename& r : kRenames) {
-    uint8_t pat[2 * 32];
+    uint8_t pat[2 * 96];
     size_t n = 0;
     for (const char16_t* c = r.from; *c; c++) {
       pat[n++] = uint8_t(*c >> 8);
@@ -94,16 +119,15 @@ void HideLiveTexts(uint8_t* data, uint32_t size, uint32_t before) {
         break;
       if (found - lo >= 4 && found[-4] == 0 && found[-3] == 0 && found[-2] == 0 && found[-1] == chars + 1 &&
           found + n + 2 <= hi && found[n] == 0 && found[n + 1] == 0) {
-        size_t i = 0;
-        for (const char16_t* c = r.to; *c; c++, i++) {
-          found[2 * i] = uint8_t(*c >> 8);
-          found[2 * i + 1] = uint8_t(*c);
+        // A menu entry starts at its left; a message is centred, so its spaces go half before it
+        const size_t length = std::char_traits<char16_t>::length(r.to);
+        const size_t before_it = chars > 32 ? (chars - length) / 2 : 0;
+        for (size_t i = 0; i < chars; i++) {
+          const char16_t c = i >= before_it && i - before_it < length ? r.to[i - before_it] : u' ';
+          found[2 * i] = uint8_t(c >> 8);
+          found[2 * i + 1] = uint8_t(c);
         }
-        for (; i < chars; i++) {
-          found[2 * i] = 0;
-          found[2 * i + 1] = ' ';
-        }
-        REXLOG_INFO("naughty bear: the main menu's \"Downloadable Content\" entry renamed ({} characters)", chars);
+        REXLOG_INFO("naughty bear: text {} replaced ({} characters)", int(&r - kRenames), chars);
       }
       from = found + n;
     }

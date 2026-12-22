@@ -5,6 +5,8 @@ ahead of time for the Switch's ARM CPU, and its graphics are drawn straight thro
 **deko3d**, by the Renut renderer. It is not an emulator. It runs at the game's own **30 fps**, at full 3D resolution
 (1280x720 handheld, 1920x1080 docked), and **frame generation** can show 60.
 
+**Single player only.** The game's multiplayer was online, over Xbox LIVE, and isn't available in this port.
+
 **No game content is included.** You need your own copy of the game: **Naughty Bear: Gold Edition** for the Xbox 360,
 the Games on Demand version.
 
@@ -60,7 +62,7 @@ Status Monitor count the generated frames too. It needs your own `Lossless.dll` 
 newer versions don't carry the shaders the Switch needs. Nothing from Lossless Scaling is included.
 
 The port never changes the console's clocks or performance mode. There's no Xbox LIVE: the port hides its messages
-and prompts.
+and prompts, and choosing Multiplayer says that it isn't available.
 
 ## Known problems
 
