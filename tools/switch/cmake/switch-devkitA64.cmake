@@ -61,6 +61,10 @@ set(CMAKE_CXX_COMPILER_RANLIB "${CMAKE_RANLIB}" CACHE FILEPATH "" FORCE)
 # corruption skate3recomp-nx observed in this very large static PIE on
 # secondary threads.
 set(_SWITCH_ARCH_FLAGS "-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -ftls-model=local-exec -fPIE -D__SWITCH__ -DNX -D_GNU_SOURCE -DSPDLOG_NO_TZ_OFFSET")
+# naughty-bear-nx (2026-12-22): the paths in the program (__FILE__) from the repository's folder on, not the whole path on
+# the computer that built it (its user's name with it); the installer's builds are the same file on every computer.
+get_filename_component(_SWITCH_REPO "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+string(APPEND _SWITCH_ARCH_FLAGS " \"-ffile-prefix-map=${_SWITCH_REPO}/=\" \"-ffile-prefix-map=${DEVKITPRO}/=\"")
 set(CMAKE_C_FLAGS_INIT "-ffunction-sections -fdata-sections ${_SWITCH_ARCH_FLAGS} -Wno-psabi")
 set(CMAKE_CXX_FLAGS_INIT "-ffunction-sections -fdata-sections ${_SWITCH_ARCH_FLAGS} -Wno-psabi")
 set(CMAKE_ASM_FLAGS_INIT "${_SWITCH_ARCH_FLAGS}")
