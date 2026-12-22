@@ -40,6 +40,14 @@ PPCFunc* ResolveIndirectFunction(uint32_t guest_address);
 #define REX_JOIN(x, y) x##y
 #define REX_XSTRINGIFY(x) #x
 #define REX_STRINGIFY(x) REX_XSTRINGIFY(x)
+// The guest's whole memory as an asm operand, `*(const uint8_t(*)[REX_ALL_GUEST])base`: GCC takes an array of no size there,
+// Clang (the installer's compiler for the game's files; naughty-bear-nx, 2026-12-22) wants one.
+#if defined(__clang__)
+#define REX_ALL_GUEST 1ull << 32
+#else
+#define REX_ALL_GUEST
+#endif
+
 // REX_FUNC is the bare signature; the declaring site supplies linkage, either
 // by writing extern "C" itself or by using REX_EXTERN.
 #ifndef REX_CTX_NAME
@@ -51,7 +59,7 @@ PPCFunc* ResolveIndirectFunction(uint32_t guest_address);
 // enters it through RexGuestCall (sdk/src/core/fixed_ctx_switch.cpp), which sets x27 and puts the old one back. In a host file REX_EXTERN's
 // name is an object that does that when it is called, so `__imp__sub_X(ctx, base)` in a hook stays as it is; its address (and it itself where a
 // function is asked for) is the function's. Nothing refers to the object: its symbol does not exist.
-#if defined(RENUT_FIXED_CTX) && defined(__SWITCH__) && defined(__aarch64__) && defined(__GNUC__) && !defined(__clang__)
+#if defined(RENUT_FIXED_CTX) && defined(__SWITCH__) && defined(__aarch64__) && defined(__GNUC__)
 extern "C" void RexGuestCall(PPCContext& ctx, uint8_t* base, PPCFunc* function);
 template <PPCFunc* F>
 struct RexGuestFunction {
@@ -72,7 +80,7 @@ struct RexGuestFunction {
 namespace rex::ppc {
 // Calls a guest function by its address from host code.
 [[gnu::always_inline]] inline void CallGuest(PPCFunc* function, PPCContext& ctx, uint8_t* base) {
-#if defined(RENUT_FIXED_CTX) && defined(__SWITCH__) && defined(__aarch64__) && defined(__GNUC__) && !defined(__clang__)
+#if defined(RENUT_FIXED_CTX) && defined(__SWITCH__) && defined(__aarch64__) && defined(__GNUC__)
   RexGuestCall(ctx, base, function);
 #else
   function(ctx, base);

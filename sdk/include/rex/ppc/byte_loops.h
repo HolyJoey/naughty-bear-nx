@@ -59,7 +59,7 @@ namespace rex::ppc {
 // memory, all of it, read: earlier stores are made before the call, nothing is taken as changed after it.
 // REX_TEXT_PLAIN_CALLS (CMake RENUT_QUIET_TEXT=OFF): ordinary calls, as elsewhere.
 #if defined(__SWITCH__) && defined(__aarch64__) && !defined(REX_TEXT_PLAIN_CALLS)
-#define REX_QUIET_READS_(base) "m"(*reinterpret_cast<const uint8_t(*)[]>(base))
+#define REX_QUIET_READS_(base) "m"(*reinterpret_cast<const uint8_t(*)[REX_ALL_GUEST]>(base))
 #define REX_QUIET_CHANGES_ "x3", "x4", "x16", "x17", "x30", "cc"
 [[gnu::always_inline]] inline uint32_t SkipEqualTextOn(const uint8_t* base, uint32_t a, uint32_t b) {
   register const uint8_t* x0 __asm__("x0") = ByteHost(base, a);

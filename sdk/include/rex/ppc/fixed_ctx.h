@@ -19,11 +19,12 @@
  * NEVER include this header from a precompiled one: GCC 16 restores the variable from there but not that its register is taken, and uses x27
  * for other values in the functions that need many registers (126 of Beautiful Katamari's, 2026-12-14; a wrong PPCContext somewhere deep in
  * the game). rex/ppc/fixed_ctx_on.h includes it, which the generated files' own headers do last. tools/fixed_ctx_check.py looks through a
- * linked program for it. A link with -flto needs -ffixed-x27 ("global register variable follows a function definition" without it).
+ * linked program for it. Clang (naughty-bear-nx, 2026-12-22: the installer builds the game's files with it) takes the declaration only with
+ * -ffixed-x27. A link with -flto needs -ffixed-x27 ("global register variable follows a function definition" without it).
  */
 #pragma once
 
-#if defined(RENUT_FIXED_CTX) && defined(__SWITCH__) && defined(__aarch64__) && defined(__GNUC__) && !defined(__clang__)
+#if defined(RENUT_FIXED_CTX) && defined(__SWITCH__) && defined(__aarch64__) && defined(__GNUC__)
 #define REX_FIXED_CTX 1
 struct PPCContext;
 register PPCContext* rex_ctx_reg asm("x27");

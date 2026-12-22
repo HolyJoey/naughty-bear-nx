@@ -28,7 +28,7 @@
 // Game-code idea 267 (rex/ppc/fixed_ctx.h, which says why): in a file of the game's code the guest registers are reached by their argument and
 // through x27, so nothing may promise the compiler that an argument is the only way to them (REX_FUNC, the hand natives and tiny functions
 // say so: `PPCContext& __restrict ctx`).
-#if defined(REX_GUEST_TU) && defined(RENUT_FIXED_CTX) && defined(__SWITCH__) && defined(__GNUC__) && !defined(__clang__)
+#if defined(REX_GUEST_TU) && defined(RENUT_FIXED_CTX) && defined(__SWITCH__) && defined(__GNUC__)
 #define __restrict
 #endif
 // Game-code idea 254 (tools/tiny_calls.py): the tiny functions the copies call, as text.
