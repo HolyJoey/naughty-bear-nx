@@ -63,6 +63,12 @@ The plan (2026-12-22):
 - **Clang:** the game's files need `-ffixed-x27` (`rex/ppc/fixed_ctx.h`). `renut_register.cpp` becomes a loop over
   `PPCFuncMappings`: its 71,038 calls take Clang over ten minutes. lld needs a PT_TLS segment, `.tdata` at 64 bytes
   and `.main.tls` as NOLOAD in the linker script.
+- **The recompiler** runs without the runtime, as WebAssembly (`tools/web/recompiler`, `tools/web/build-recompiler.sh`):
+  the same output as `sdk/`'s, in Node on every system and in the browser.
+- **The optimising step** (`tools/post_codegen.py`, half an hour and more) is not run by the website: it applies a patch
+  to the player's own recompiled code instead (`tools/builder/patch_make.cpp` makes it, `site/lib/patch.js` applies it,
+  about a second). The patch holds words of the port's own source code (`tools/builder/patch_words.py`) and places in the
+  player's files, nothing of the game: the maker refuses to write any other word or number.
 - **Order:** Linux scripts first (byte-identical to the release NRO), then Windows and macOS, then the web installer.
 
 ## Relinking FFmpeg or libmspack

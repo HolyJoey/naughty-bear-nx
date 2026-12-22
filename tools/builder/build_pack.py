@@ -2,14 +2,14 @@
 
     python3 build_pack.py <game> [--out <folder>] [--jobs <n>] [--clang <clang++>] [--keep]
 
-<game> is a folder with the game's files (default.xex in it).
+<game> is the disc image (.iso), the Games on Demand package, or a folder with the game's files (default.xex in it).
 The result is a "switch" folder for the root of the SD card. Nothing is sent anywhere: everything happens on this
 computer.
 
 What it does: unpacks the game, recompiles its code (Xbox 360 PowerPC) into C++ with the base's recompiler and its
 tools, compiles that for the Switch with Clang, links it with the port from the kit, gives it the game's own icon (from
-its dashboard art), and puts the program next to the game's files. Clang (LLVM) is downloaded once from the LLVM project
-into the kit: that exact version, so that everyone's build gives the same program.
+its dashboard art), and puts the program next to the game's files. Clang (from the LLVM project) and
+Node.js are downloaded once into the kit: those exact versions, so that everyone's build gives the same program.
 """
 
 import argparse
@@ -37,6 +37,22 @@ KNOWN = {
     "3ad6b6af31488336e70a7b2846185c5f49b0ff9e22196363a2bdf3049cdb73a9": "Naughty Bear Gold Edition (Games on Demand)",
 }
 LLVM_VERSION = "21.1.8"
+# LLVM's own downloads and Node.js's, with their published sha256
+LLVM = {
+    ("linux", "x86_64"): ("LLVM-21.1.8-Linux-X64.tar.xz", "b3b7f2801d15d50736acea3c73982994d025b01c2f035b91ae3b49d1b575732b"),
+    ("linux", "arm64"): ("LLVM-21.1.8-Linux-ARM64.tar.xz", "65ce0b329514e5643407db2d02a5bd34bf33d159055dafa82825c8385bd01993"),
+    ("macos", "arm64"): ("LLVM-21.1.8-macOS-ARM64.tar.xz", "b95bdd32a33a81ee4d40363aaeb26728a26783fcef26a4d80f65457433ea4669"),
+    ("windows", "x86_64"): ("clang+llvm-21.1.8-x86_64-pc-windows-msvc.tar.xz", "749d22f565fcd5718dbed06512572d0e5353b502c03fe1f7f17ee8b8aca21a47"),
+    ("windows", "arm64"): ("clang+llvm-21.1.8-aarch64-pc-windows-msvc.tar.xz", "f214b1226d8de005b5f691dd29d9dfea2b49e22d0de445429916173dbb626f7f"),
+}
+NODE_VERSION = "v24.24.0"
+NODE = {
+    ("linux", "x86_64"): ("linux-x64.tar.xz", "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17"),
+    ("linux", "arm64"): ("linux-arm64.tar.xz", "1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31"),
+    ("macos", "arm64"): ("darwin-arm64.tar.gz", "a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14"),
+    ("windows", "x86_64"): ("win-x64.zip", "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc"),
+    ("windows", "arm64"): ("win-arm64.zip", "e182bd1026a6811c5ef22d8380dcc0bbb78006f752ee911f830f9b418e0da22f"),
+}
 
 
 def say(text):
@@ -105,45 +121,63 @@ def download(url, archive, sha256=None):
             fail(f"could not download {url}: {e}")
         part.rename(archive)
     if sha256:
-        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        with open(archive, "rb") as f:
+            digest = hashlib.file_digest(f, "sha256").hexdigest()
         if digest != sha256:
             archive.unlink()
             fail(f"{archive.name} is not the expected file (sha256 {digest}); try again")
 
 
-def find_recompiler(kit):
-    system, arch = system_name()
-    tools = kit / "tools" / f"{system}-{arch}"
-    exe = tools / ("rexglue.exe" if system == "windows" else "rexglue")
-    if not exe.exists():
-        fail(f"the kit has no recompiler for {system} {arch} yet")
-    return tools, exe
+def unpack_download(archive, target):
+    """An archive's one folder as target"""
+    parent = target.with_name(target.name + ".new")
+    shutil.rmtree(parent, ignore_errors=True)
+    parent.mkdir(parents=True)
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(parent)
+    else:
+        with tarfile.open(archive) as tar:
+            tar.extractall(parent, filter="data")
+    top, = parent.iterdir()
+    top.rename(target)
+    parent.rmdir()
+    archive.unlink()
 
 
 def download_llvm(kit):
-    system, arch = system_name()
-    files = {
-        ("linux", "x86_64"): f"LLVM-{LLVM_VERSION}-Linux-X64.tar.xz",
-        ("linux", "arm64"): f"LLVM-{LLVM_VERSION}-Linux-ARM64.tar.xz",
-        ("macos", "arm64"): f"LLVM-{LLVM_VERSION}-macOS-ARM64.tar.xz",
-        ("windows", "x86_64"): f"clang+llvm-{LLVM_VERSION}-x86_64-pc-windows-msvc.tar.xz",
-    }
-    name = files.get((system, arch))
-    if not name:
-        fail(f"no LLVM download known for {system} {arch}; install Clang {LLVM_VERSION} and pass --clang")
-    url = f"https://github.com/llvm/llvm-project/releases/download/llvmorg-{LLVM_VERSION}/{name}"
-    archive = kit / name
-    say(f"Downloading Clang {LLVM_VERSION} from the LLVM project, once (about 2 GB)...")
-    download(url, archive)
+    system = system_name()
+    if system not in LLVM:
+        fail(f"LLVM has no Clang {LLVM_VERSION} for {system[0]} {system[1]}")
+    name, sha256 = LLVM[system]
+    archive, target = kit / name, kit / "llvm"
+    say(f"Downloading Clang {LLVM_VERSION} from the LLVM project, once (1 to 2 GB)...")
+    download(f"https://github.com/llvm/llvm-project/releases/download/llvmorg-{LLVM_VERSION}/{name.replace('+', '%2B')}", archive, sha256)
     say("Unpacking Clang...")
-    target = kit / "llvm"
-    with tarfile.open(archive) as tar:
-        top = tar.getmembers()[0].name.split("/")[0]
-        tar.extractall(kit, filter="data")
-    (kit / top).rename(target)
-    archive.unlink()
-    exe = ".exe" if system == "windows" else ""
+    unpack_download(archive, target)
+    exe = ".exe" if system[0] == "windows" else ""
     return str(target / "bin" / ("clang++" + exe)), str(target / "bin" / ("ld.lld" + exe))
+
+
+def find_node(kit):
+    """Node.js, which runs the parts in WebAssembly: from the kit, or downloaded once"""
+    system = system_name()
+    if system not in NODE:
+        fail(f"there is no Node.js for {system[0]} {system[1]} in the list")
+    node = kit / "node" / ("node.exe" if system[0] == "windows" else "bin/node")
+    if not node.exists():
+        name, sha256 = NODE[system]
+        name = f"node-{NODE_VERSION}-{name}"
+        say(f"Downloading Node.js {NODE_VERSION}, once (about 30 MB)...")
+        download(f"https://nodejs.org/dist/{NODE_VERSION}/{name}", kit / name, sha256)
+        unpack_download(kit / name, kit / "node")
+    return node
+
+
+def run_node(kit, node, script, *args, what):
+    result = subprocess.run([str(node), "--no-warnings", str(kit / "scripts" / script)] + [str(a) for a in args])
+    if result.returncode:
+        fail(what)
 
 
 def find_xex(folder):
@@ -153,20 +187,7 @@ def find_xex(folder):
     return None
 
 
-def run_recompiler(kit, args, cwd, image):
-    system, _ = system_name()
-    tools, exe = find_recompiler(kit)
-    env = dict(os.environ, REXGLUE_DUMP_IMAGE=str(image))
-    if system == "linux":
-        env["LD_LIBRARY_PATH"] = str(tools) + os.pathsep + env.get("LD_LIBRARY_PATH", "")
-    elif system == "macos":
-        env["DYLD_LIBRARY_PATH"] = str(tools)
-    result = subprocess.run([str(exe)] + args, cwd=cwd, env=env, capture_output=True, text=True)
-    if result.returncode != 0:
-        fail("the recompiler failed:\n" + (result.stdout + result.stderr)[-3000:])
-
-
-def recompile(kit, xex, build):
+def recompile(kit, node, xex, build):
     """The game's code as C++, in a folder of the kit's sources: always the whole way from a clean folder, because the
     tools' result depends on what they find there."""
     project, digest = build / "source", hashlib.sha256()
@@ -184,7 +205,8 @@ def recompile(kit, xex, build):
     (project / "app/assets").mkdir()
     shutil.copyfile(xex, project / "app/assets/default.xex")
     say("Recompiling the game's code...")
-    run_recompiler(kit, ["codegen", "--ignore-stamp", "renut_manifest.toml"], project / "app", project / "out/renut_image.bin")
+    run_node(kit, node, "recompile.mjs", kit / "recompiler/recompiler.mjs", kit / "scripts/lib", kit / "shaders", project,
+             what="the game's code could not be recompiled")
     say("Optimising it (about 15 to 30 minutes)...")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("RENUT_", "BANJO_", "SASRT_", "REX"))}
     env.update(PYTHONHASHSEED="0", PYTHONDONTWRITEBYTECODE="1")
@@ -226,7 +248,7 @@ def compile_all(kit, info, clang, project, build, jobs):
     newest = (build / "source-made-from.txt").stat().st_mtime
     # Paths in the program: from the project's or the kit's folder on, never this computer's own folders
     names = [f"-ffile-prefix-map={project.as_posix()}/=", f"-ffile-prefix-map={kit.as_posix()}/include/sdk/=sdk/",
-             f"-ffile-prefix-map={kit.as_posix()}/include/=", "-no-canonical-prefixes"]
+             f"-ffile-prefix-map={kit.as_posix()}/include/=", "-ffile-reproducible"]
     flags = {kind: [f.replace("{kit}", kit.as_posix()).replace("{game}", project.as_posix()) for f in fs] + names
              for kind, fs in info["flags"].items()}
     sources = sources_of(project)
@@ -237,7 +259,7 @@ def compile_all(kit, info, clang, project, build, jobs):
         if out.exists() and out.stat().st_mtime > newest:
             return out, None
         part = out.with_suffix(".part")
-        result = subprocess.run([clang] + flags[kind] + ["-c", str(source), "-o", str(part)], capture_output=True, text=True)
+        result = subprocess.run([clang] + flags[kind] + ["-c", source.as_posix(), "-o", part.as_posix()], capture_output=True, text=True)
         if result.returncode == 0:
             part.replace(out)
         return out, (result.stderr if result.returncode else None)
@@ -271,28 +293,26 @@ def link(kit, info, lld, objects, build):
     return elf
 
 
-def find_node():
-    node = shutil.which("node")
-    if node:
-        out = subprocess.run([node, "--version"], capture_output=True, text=True).stdout.strip()
-        if out.startswith("v") and int(out[1:].split(".")[0]) >= 20:
-            return node
-    fail("Node.js 20 or newer is needed for the shaders: https://nodejs.org")
-
-
-def make_shaders(kit, node, project, game, folder, jobs):
-    say("Translating the game's shaders (a few minutes)...")
-    shaders = kit / "shaders"
-    result = subprocess.run([node, "--no-warnings", str(shaders / "shaders.mjs"), str(shaders / "tools"), str(shaders / "lib"),
-                             str(project / "out/renut_image.bin"), str(game), str(folder / "deko3d_glsl.bin"),
-                             str(max(1, min(jobs, 8)))])
-    if result.returncode:
-        fail("the shaders could not be translated")
+def unpack(kit, node, source, build):
+    """The game's files in a folder, unpacked if they are in an image or package"""
+    if source.is_dir() and find_xex(source):
+        return source
+    target = build / "game"
+    if not (target.exists() and find_xex(target)):
+        say("Unpacking the game...")
+        shutil.rmtree(target, ignore_errors=True)
+        run_node(kit, node, "unpack.mjs", kit / "scripts/god.mjs", kit / "shaders", source, target,
+                 what="the game could not be unpacked")
+        if not find_xex(target):
+            fail(f"no default.xex in {source}")
+    return target
 
 
 def main():
+    if sys.version_info < (3, 11, 4):
+        fail(f"Python 3.12 or newer is needed (this is {platform.python_version()}): https://www.python.org/downloads/")
     parser = argparse.ArgumentParser(description="Builds Naughty Bear for the Switch from your own copy.")
-    parser.add_argument("game", type=pathlib.Path, help="the folder with the game's files (default.xex in it)")
+    parser.add_argument("game", type=pathlib.Path, help="disc image, Games on Demand package or game folder")
     parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path.cwd(), help="where the switch folder goes")
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1), help="files compiled at a time")
     parser.add_argument("--clang", help="another clang++ to use, for testing")
@@ -308,10 +328,9 @@ def main():
     build = args.out.resolve() / "naughty-bear-build"
     build.mkdir(parents=True, exist_ok=True)
 
-    game = source
-    xex = find_xex(game) if game.is_dir() else None
-    if not xex:
-        fail(f"no default.xex in {source}: pass the folder your copy was extracted to")
+    node = find_node(kit)
+    game = unpack(kit, node, source, build)
+    xex = find_xex(game)
     digest = hashlib.sha256(xex.read_bytes()).hexdigest()
     if digest in KNOWN:
         say(f"Found {KNOWN[digest]}.")
@@ -324,9 +343,8 @@ def main():
             fail(message + " To try anyway, add --any-copy.")
         say("Warning: " + message + " Trying anyway, as asked.")
 
-    node = find_node()
     clang, lld = find_clang(kit, args.clang)
-    project = recompile(kit, xex, build)
+    project = recompile(kit, node, xex, build)
     objects = compile_all(kit, info, clang, project, build, args.jobs)
     elf = link(kit, info, lld, objects, build)
 
@@ -341,7 +359,9 @@ def main():
         except (ValueError, IndexError, KeyError) as e:
             say(f"Could not make the icon from the game's art ({e}); the Homebrew Menu shows its standard one.")
     (folder / "naughty-bear.nro").write_bytes(nro.elf_to_nro(elf.read_bytes(), nacp, picture))
-    make_shaders(kit, node, project, game, folder, args.jobs)
+    say("Translating the game's shaders (a few minutes)...")
+    run_node(kit, node, "shaders.mjs", kit / "shaders", kit / "scripts/lib", project / "out/renut_image.bin", game,
+             folder / "deko3d_glsl.bin", max(1, min(args.jobs, 8)), what="the shaders could not be translated")
     if game.resolve() != (folder / "game").resolve():
         say("Copying the game's files...")
         # $SystemUpdate is an Xbox system update: the port has no use for it

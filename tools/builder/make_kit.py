@@ -1,5 +1,5 @@
 """Makes the builder kit: everything a player's computer needs to build the port from their own copy of the game, apart
-from Clang (downloaded by build_pack.py the first time). It goes in the release next to build_pack.py, and holds no game
+from Clang and Node.js (downloaded by build_pack.py the first time). It goes in the release next to build_pack.py, and holds no game
 content.
 
     python3 tools/builder/make_kit.py <the Switch build's folder> [kit folder]      (default work/kit)
@@ -11,8 +11,9 @@ What is in the kit:
   include/   the headers the game's code includes
   lib/       the port, compiled with devkitA64's GCC (no game code), and the libraries it is linked with
   switch.ld  the build's linker script, for LLVM's linker
-  tools/     the recompiler for this computer
-  shaders/   what finds and translates the game's shaders (JavaScript and WebAssembly, run by Node)
+  recompiler/  the recompiler, in WebAssembly
+  scripts/   what Node runs: unpacking, recompiling, the shaders
+  shaders/   the shader translator (JavaScript and WebAssembly)
   kit.json   the compiler flags and the link order
 """
 
@@ -210,21 +211,22 @@ def main():
     if not (shader_tools / "wasm/renut_hlsl.wasm").exists():
         stop("run tools/web/shader-tools.sh first")
     for name in ("lib", "py", "vendor", "LICENSE", "NOTICES.md", "test/glsl_worker_node.mjs", "release/shader_common.h",
-                 *(f"wasm/{f}.{e}" for f in ("dxc_web", "spirv_cross", "renut_hlsl") for e in ("mjs", "wasm"))):
-        source, target = shader_tools / name, KIT / "shaders/tools" / name
+                 *(f"wasm/{f}.{e}" for f in ("dxc_web", "spirv_cross", "renut_hlsl", "lzx") for e in ("mjs", "wasm"))):
+        source, target = shader_tools / name, KIT / "shaders" / name
         if source.is_dir():
             shutil.copytree(source, target)
         else:
             copy(source, target)
-    shutil.copytree(ROOT / "site/lib", KIT / "shaders/lib")
-    (KIT / "shaders/package.json").write_text('{ "type": "module" }\n')
-    copy(ROOT / "tools/builder/shaders.mjs", KIT / "shaders/shaders.mjs")
+    shutil.copytree(ROOT / "site/lib", KIT / "scripts/lib")
+    for name in ("shaders", "scripts"):
+        (KIT / name / "package.json").write_text('{ "type": "module" }\n')
 
-    # The recompiler
-    tools = KIT / "tools/linux-x86_64"
-    tools.mkdir(parents=True)
-    for name in ("rexglue", "librexruntime.so"):
-        copy(ROOT / "sdk/out/build/kit/out/Release" / name, tools / name)
+    # The recompiler (tools/web/build-recompiler.sh), and the scripts Node runs
+    for name in ("recompiler.mjs", "recompiler.wasm"):
+        copy(ROOT / "work/recompiler-web" / name, KIT / "recompiler" / name)
+    for name in ("recompile.mjs", "shaders.mjs", "unpack.mjs"):
+        copy(ROOT / "tools/builder" / name, KIT / "scripts" / name)
+    copy(ROOT / "site/god.mjs", KIT / "scripts/god.mjs")
 
     meta = (BUILD / "renut_nacp_meta.txt").read_text().split("\n")
     (KIT / "kit.json").write_text(json.dumps({
