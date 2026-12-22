@@ -43,7 +43,27 @@ are not tested for this game.
 `site/` (the web installer, for the repo's GitHub page), `tools/builder/` (the same builder as scripts) and
 `tools/web/` (Clang, lld and the recompiler for the browser) make the NRO from a player's own copy of the game. They
 come from the port's first base and are not yet updated for this one. Before the first release they get updated, and
-their NRO must be byte-identical to `tools/linux/build_switch.sh`'s.
+their NRO must be byte-identical to the release NRO, the web installer's too.
+
+The plan (2026-12-22):
+- **What the player's computer builds:** only what is made from the game: the recompiled code (the base's own
+  recompiler from `sdk/`, then `tools/post_codegen.py`) and the translated shaders. Everything else (the runtime, the
+  port, libnx, deko3d, FFmpeg, ...) comes compiled in the kit.
+- **Compiler:** the game's parts are compiled with Clang 21.1.8 and the NRO is linked with its lld: that exact version
+  everywhere, LLVM's own release in the scripts (not a system's Clang) and the same source built for the browser (a browser can't run devkitA64's GCC). The release NRO is made by the builder itself,
+  so it is the same file by construction.
+- **Shaders:** outside the NRO, in `deko3d_glsl.bin` next to it (`-DBANJO_RENUT_RELEASE_SHADERS=ON`), made from the
+  player's files by the base's own web installer, https://github.com/ChanseyIsTheBest/renut_nx_ultimate_installer
+  (GPL-3.0: XenosRecomp, DXC, SPIRV-Cross and uam in WebAssembly). A scan of the executable and the unpacked `.lu`
+  packages finds 508 shaders. 31 more are menu shaders the game compiles while it runs: the port needs its own
+  versions of those.
+- **`.lu` packages:** the header is at 0x20. The word at +0x14 gives a table's place (kind 0 stored or 2 LZX, unpacked
+  size, chunk size, chunk count, place of the packed sizes); the word at +0x20 gives the data's. LZX has a 1 MB window
+  and no padding byte after an odd stored block (libmspack expects one).
+- **Clang:** the game's files need `-ffixed-x27` (`rex/ppc/fixed_ctx.h`). `renut_register.cpp` becomes a loop over
+  `PPCFuncMappings`: its 71,038 calls take Clang over ten minutes. lld needs a PT_TLS segment, `.tdata` at 64 bytes
+  and `.main.tls` as NOLOAD in the linker script.
+- **Order:** Linux scripts first (byte-identical to the release NRO), then Windows and macOS, then the web installer.
 
 ## Relinking FFmpeg or libmspack
 

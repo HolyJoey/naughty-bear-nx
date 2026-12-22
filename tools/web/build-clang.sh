@@ -1,10 +1,19 @@
 #!/bin/sh -ex
-# Clang and lld compiled to WebAssembly (WASI), making ARM64 code: the compiler for the builder website.
+# Clang and lld 21.1.8 compiled to WebAssembly (WASI), making ARM64 code: the compiler for the builder website. The same
+# version as the scripts download from LLVM's releases, so both make the same code (tools/builder/).
 # After YoWASP's build.sh (ISC, github.com/YoWASP/clang), with the AArch64 target instead of WebAssembly.
-# Needs, in work/wasm/src: yowasp-clang (git clone github.com/YoWASP/clang, with its llvm-src at c37f6c36, LLVM 21.1.4)
-# and wasi-sdk-29.0-x86_64-linux. Result: nb-build/bin/llvm (clang, ld.lld and more in one), nb-build/usr/include.
-cd "$(dirname "$0")/../../work/wasm/src/yowasp-clang"
-W=$(cd ../wasi-sdk-29.0-x86_64-linux && pwd)
+# llvm-21.1.8-wasi.patch is YoWASP's own change to LLVM (Apache-2.0 WITH LLVM-exception, github.com/YoWASP/llvm-project,
+# c37f6c36): files, signals and processes, which WASI lacks; nothing of how code is made.
+# Everything goes into work/llvm-wasm. Result: nb-build/bin/llvm (clang, ld.lld and more in one), nb-build/usr/include.
+mkdir -p "$(dirname "$0")/../../work/llvm-wasm"
+PATCH=$(cd "$(dirname "$0")" && pwd)/llvm-21.1.8-wasi.patch
+cd "$(dirname "$0")/../../work/llvm-wasm"
+if ! [ -d llvm-src ]; then git clone --depth 1 --branch llvmorg-21.1.8 https://github.com/llvm/llvm-project.git llvm-src; fi
+if ! [ -f llvm-src/.wasi-patched ]; then git -C llvm-src apply "$PATCH"; touch llvm-src/.wasi-patched; fi
+if ! [ -d wasi-sdk-29.0-x86_64-linux ]; then
+  curl -L https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-29/wasi-sdk-29.0-x86_64-linux.tar.gz | tar xzf -
+fi
+W=$PWD/wasi-sdk-29.0-x86_64-linux
 T=wasm32-wasip1
 CF="--sysroot $W/share/wasi-sysroot -mcpu=lime1 -D_WASI_EMULATED_MMAN -flto=thin"
 LF="--sysroot $W/share/wasi-sysroot -lwasi-emulated-mman -Wl,--max-memory=4294967296 -Wl,-z,stack-size=8388608,--stack-first -flto=thin -Wl,--strip-all"
