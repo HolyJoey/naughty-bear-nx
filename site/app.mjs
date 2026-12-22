@@ -10,6 +10,10 @@ const ASSETS = new URL('./assets/', import.meta.url);
 
 let game = null, built = null;
 
+// Closing the tab throws the build away: the browser asks first while there is one that isn't saved yet
+let unsaved = false;
+window.addEventListener('beforeunload', (e) => { if (unsaved) e.preventDefault(); });
+
 function setStep(n) {
   ['#s1', '#s2', '#s3'].forEach((id, i) => {
     const el = $(id);
@@ -128,6 +132,7 @@ $('#start').onclick = async () => {
   show('#s2 .running');
   $('#s2 .problem').hidden = true;
   const started = Date.now();
+  unsaved = true;
   let wake = null;
   try { wake = await navigator.wakeLock?.request('screen'); } catch { /* not allowed: fine */ }
   const bar = $('#s2 .bar i');
@@ -178,6 +183,7 @@ $('#start').onclick = async () => {
     setStep(2);
   } catch (e) {
     console.error(e);
+    unsaved = false;
     problem('#s2', e instanceof BuildError ? e.message.split('\n')[0] : `The build stopped: ${e.message}`,
       e instanceof BuildError ? e.message : e.stack);
     show('#s2 [data-before]');
@@ -230,6 +236,7 @@ async function saveTo(root) {
         for await (const c of game.readFile(e)) { done += c.length; status.textContent = `Saving: ${Math.round((done / total) * 100)}%`; yield c; }
       })());
     }
+    unsaved = false;
     status.textContent = `Saved in ${root.name}/switch/naughty-bear.`;
   } catch (e) {
     status.textContent = `Saving stopped: ${e.message}`;
@@ -255,6 +262,7 @@ async function saveZip() {
     a.href = url;
     a.download = 'naughty-bear-switch.zip';
     a.click();
+    unsaved = false;
     status.textContent = 'The zip is in your downloads.';
   } catch (e) {
     status.textContent = `The zip stopped: ${e.message}`;
@@ -271,6 +279,7 @@ $('#save-port').onclick = async () => {
   a.href = URL.createObjectURL(zip.finish());
   a.download = 'naughty-bear-switch-port.zip';
   a.click();
+  unsaved = false;
 };
 
 // For tools/web/ui-test.mjs: the same saving into the browser's own storage, which no picker can reach headless
