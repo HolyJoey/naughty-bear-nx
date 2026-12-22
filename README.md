@@ -43,13 +43,16 @@ still shows the Xbox buttons.
 
 ## Port menu
 
-Hold **−** to open it. Settings save to `naughtybear.toml` next to the NRO.
-- **Game**: language, 30 fps or up to 60, the FPS counter, rumble, buttons by place or by letter, four cores.
+Hold **−** to open it, or pick **Port options** on the game's main menu. Settings save to `naughtybear.toml` next to
+the NRO.
+- **Game**: language, the 30 fps cap (on, or off for no cap), the FPS counter (its style and corner), rumble, camera
+  speed (how fast the right stick turns the camera).
 - **Graphics**: 3D resolution for handheld and docked, dynamic resolution, anti-aliasing (SMAA), upscaling, MSAA,
   frame generation.
 - **Controls**: the button mapping. **Achievements**: the game's.
 
-Defaults: 30 fps, full resolution, SMAA on, dynamic resolution off, frame generation off, FPS counter off.
+Defaults: 30 fps cap on, camera speed 100 %, full resolution, SMAA on, dynamic resolution off, frame generation off,
+FPS counter off.
 
 **Frame generation** doubles the frames shown, 30 to 60, with LSFG (Quality mode by default). The FPS counter and
 Status Monitor count the generated frames too. It needs your own `Lossless.dll` from **Lossless Scaling 3.2.2**;
@@ -67,7 +70,8 @@ and prompts.
 Open an issue under [Issues](https://github.com/HolyJoey/naughty-bear-nx/issues), or message me on Discord:
 `holyjoey.` (the dot at the end is part of the username). Say what happened right before.
 
-A log helps: `sd:/switch/naughty-bear/logs/`, and `deko3d.log` next to the NRO.
+A log helps. Logging is off by default: add the line `log_level = "info"` to `naughtybear.toml`, play until the
+problem happens, and send `sd:/switch/naughty-bear/logs/` and `deko3d.log` next to the NRO.
 
 ## Building
 
