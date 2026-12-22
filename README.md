@@ -14,9 +14,9 @@ the Games on Demand version.
 
 1. Make the folder `sdmc:/switch/naughty-bear/` on your SD card and put `naughty-bear.nro` in it.
 2. Put your copy's game files (`Default.xex`, `lu`, `streams` and the rest) in `sdmc:/switch/naughty-bear/game/`.
-3. **Recommended: a forwarder with a 39-bit address space** for `naughty-bear.nro` (Sphaira can make one). Start the game
-   from it, close it and start it again: the first start sets the forwarder up for all four CPU cores, and from the second
-   on the game uses them.
+3. **Recommended: a 39-bit, 4-core forwarder.** Make a forwarder of `naughty-bear.nro` with a 39-bit address space (in
+   Sphaira, say), start the game from it once and close it: the game sets the forwarder to 4 cores by itself. Start it
+   again, and from then on it runs on all 4 cores.
 4. Without a forwarder, start it from the homebrew menu opened through a game (hold **R** while starting any game): that
    works, with three cores. The album doesn't give the game enough memory.
 

@@ -79,6 +79,12 @@ footer a { color: inherit; }
 .felt .saving { display: grid; gap: 14px; margin-bottom: 14px; }
 .felt .saving > div { display: grid; gap: 5px; justify-items: start; }
 .felt .saving > div[hidden] { display: none; }
+.felt .howto { border-top: 2px dashed rgba(255,255,255,.75); padding: 12px 0 0; }
+.felt .howto p { max-width: none; }
+.felt .howto h3 { font: 400 22px/1.2 Chewy, cursive; color: #5a3a22; margin: 0 0 4px; }
+.felt .howto p { margin: 0 0 8px; }
+.felt .howto ol { margin: 0 0 16px; padding-left: 22px; }
+.felt .howto .note { margin: 0; }
 .felt #save-status { margin: 0; font-weight: 700; }
 .felt #save-status:empty { display: none; }
 </style>
@@ -154,15 +160,19 @@ footer a { color: inherit; }
             <span class="note">A small zip for when the game's files are already on your card: the new version of the port, without the game.</span></div>
           <p class="note" id="save-status" role="status"></p>
         </div>
-        <ol class="howto">
-          <li>On the card, everything is in <code>switch/naughty-bear/</code>.</li>
-          <li><b>Recommended: a forwarder</b>, an icon on the HOME Menu, with a <b>39-bit address space</b>. Sphaira can make
-            one from <code>naughty-bear.nro</code>. Start the game from it, close it and start it again: the first start sets
-            the forwarder up for <b>all four CPU cores</b>, and from the second on the game uses them.</li>
-          <li>Without a forwarder: hold <b>R</b> while you start any installed game, and pick Naughty Bear in the Homebrew Menu.
-            It works, with three cores. The Album doesn't give the game enough memory.</li>
-          <li>The first start takes a little longer: it prepares the shaders.</li>
-        </ol>
+        <div class="howto">
+          <h3>Recommended: a 39-bit, 4-core forwarder</h3>
+          <p>A forwarder is an icon on the HOME Menu that starts the game. With this one, the game runs at its best.</p>
+          <ol>
+            <li>In Sphaira, make a forwarder of <code>switch/naughty-bear/naughty-bear.nro</code> with a <b>39-bit</b> address space.</li>
+            <li>Start the game from it once and close it. The game now sets the forwarder to <b>4 cores</b> by itself.</li>
+            <li>Start it again: from now on it runs on all 4 cores.</li>
+          </ol>
+          <h3>Without a forwarder (3 cores)</h3>
+          <p>Hold <b>R</b> while you start any installed game, and pick Naughty Bear in the Homebrew Menu. Don't start it from the
+            Album: that doesn't give the game enough memory.</p>
+          <p class="note">The very first start takes a little longer: it prepares the shaders.</p>
+        </div>
       </div>
     </article>
   </section>
