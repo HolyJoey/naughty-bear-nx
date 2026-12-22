@@ -243,27 +243,28 @@ async function saveTo(root) {
   }
 }
 
+// The zips hold the naughty-bear folder, to be unzipped into the card's switch folder
 async function saveZip() {
   const status = $('#save-status');
   const zip = new ZipWriter();
   try {
-    for (const [name, bytes] of portFiles()) await zip.add(`switch/naughty-bear/${name}`, bytes);
+    for (const [name, bytes] of portFiles()) await zip.add(`naughty-bear/${name}`, bytes);
     const files = [...gameFiles()];
     const total = files.reduce((n, e) => n + (e.size || 0), 0);
     let done = 0;
     for (const e of files) {
-      if (e.directory) { await zip.add(`switch/naughty-bear/game/${e.path}/`, new Uint8Array(0)); continue; }
-      await zip.add(`switch/naughty-bear/game/${e.path}`, (async function* () {
+      if (e.directory) { await zip.add(`naughty-bear/game/${e.path}/`, new Uint8Array(0)); continue; }
+      await zip.add(`naughty-bear/game/${e.path}`, (async function* () {
         for await (const c of game.readFile(e)) { done += c.length; status.textContent = `Making the zip: ${Math.round((done / total) * 100)}%`; yield c; }
       })());
     }
     const url = URL.createObjectURL(zip.finish());
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'naughty-bear-switch.zip';
+    a.download = 'naughty-bear.zip';
     a.click();
     unsaved = false;
-    status.textContent = 'The zip is in your downloads.';
+    status.textContent = 'naughty-bear.zip is in your downloads.';
   } catch (e) {
     status.textContent = `The zip stopped: ${e.message}`;
   }
@@ -278,15 +279,15 @@ $('#save-folder').onclick = saveToFolder;
 $('#save-zip').onclick = saveZip;
 $('#save-port').onclick = async () => {
   const zip = new ZipWriter();
-  for (const [name, bytes] of portFiles()) await zip.add(`switch/naughty-bear/${name}`, bytes);
+  for (const [name, bytes] of portFiles()) await zip.add(`naughty-bear/${name}`, bytes);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(zip.finish());
-  a.download = 'naughty-bear-switch-update.zip';
+  a.download = 'naughty-bear-update.zip';
   a.click();
   unsaved = false;
 };
 
 // For tools/web/ui-test.mjs: the same saving into the browser's own storage, which no picker can reach headless
-if (new URLSearchParams(location.search).has('test')) window.__saveTo = saveTo;
+if (new URLSearchParams(location.search).has('test')) Object.assign(window, { __saveTo: saveTo, __built: (b) => { built = b; } });
 
 setStep(0);

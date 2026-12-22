@@ -74,6 +74,10 @@ console.log('step 3:', await evaluate(`document.querySelector('#save-status').te
 for (let i = 0; i < 120; i++) { if (readdirSync(downloads).some((f) => f.endsWith('.zip'))) break; await new Promise((r) => setTimeout(r, 1000)); }
 await new Promise((r) => setTimeout(r, 5000));
 console.log('downloaded:', readdirSync(downloads).join(', '));
+await evaluate(`document.querySelector('#save-port').click()`);
+for (let i = 0; i < 60; i++) { if (readdirSync(downloads).some((f) => f.endsWith('-update.zip'))) break; await new Promise((r) => setTimeout(r, 1000)); }
+await new Promise((r) => setTimeout(r, 3000));
+console.log('with the update:', readdirSync(downloads).join(', '));
 // Saving to a folder: the same code, into the browser's private storage (the SD card's picker can't be clicked headless)
 await send('Storage.overrideQuotaForOrigin', { origin: 'http://127.0.0.1:8124', quotaSize: 4e9 });
 console.log('saved to a folder:', await evaluate(`(async () => {
