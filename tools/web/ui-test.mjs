@@ -67,7 +67,7 @@ for (;;) {
 }
 console.log(`built in ${Math.round((Date.now() - t0) / 1000)} s, at most ${peak.toFixed(1)} GB of memory`);
 console.log('step 2:', await evaluate(`document.querySelector('#s2 .done').textContent.replace(/\\s+/g, ' ').trim()`));
-console.log('save buttons:', await evaluate(`['#save-folder','#save-zip','#save-port'].map(s => s + (document.querySelector(s).hidden ? ' hidden' : ' shown')).join(', ')`));
+console.log('save buttons:', await evaluate(`['#save-folder','#save-zip','#save-port'].map(s => s + (document.querySelector(s).closest('[hidden]') ? ' hidden' : ' shown')).join(', ')`));
 await evaluate(`document.querySelector('#save-zip').click()`);
 await waitFor(`/downloads|stopped/.test(document.querySelector('#save-status').textContent)`, 'the zip', 1200);
 console.log('step 3:', await evaluate(`document.querySelector('#save-status').textContent`));

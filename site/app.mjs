@@ -269,7 +269,11 @@ async function saveZip() {
   }
 }
 
-$('#save-folder').hidden = !window.showDirectoryPicker;
+// A browser that can't write to a folder: the zip is the way
+if (!window.showDirectoryPicker) {
+  $('#folder-way').hidden = true;
+  $('#save-zip').classList.remove('small');
+}
 $('#save-folder').onclick = saveToFolder;
 $('#save-zip').onclick = saveZip;
 $('#save-port').onclick = async () => {
@@ -277,7 +281,7 @@ $('#save-port').onclick = async () => {
   for (const [name, bytes] of portFiles()) await zip.add(`switch/naughty-bear/${name}`, bytes);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(zip.finish());
-  a.download = 'naughty-bear-switch-port.zip';
+  a.download = 'naughty-bear-switch-update.zip';
   a.click();
   unsaved = false;
 };
