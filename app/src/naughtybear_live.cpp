@@ -65,24 +65,48 @@ void HideLiveTexts(uint8_t* data, uint32_t size, uint32_t before) {
       from = found + t.length;
     }
   }
-  // 2026-12-21: the main menu's entry renamed (its text the whole string: a 32-bit length before it, 21 with the zero), spaces after it
-  // so the table's lengths stay. Choosing it opens the port menu (OnTextKey).
-  static constexpr LiveText kDlcText = MakeLiveText("Downloadable Content");
-  static constexpr char kPortOptions[] = "Port options";
-  for (uint8_t* from = lo;;) {
-    uint8_t* found = std::search(from, hi, kDlcText.bytes.data(), kDlcText.bytes.data() + kDlcText.length);
-    if (found == hi)
-      break;
-    if (found - lo >= 4 && found[-4] == 0 && found[-3] == 0 && found[-2] == 0 &&
-        found[-1] == kDlcText.length / 2 + 1 && found + kDlcText.length + 2 <= hi && found[kDlcText.length] == 0 &&
-        found[kDlcText.length + 1] == 0) {
-      for (size_t i = 0; i < kDlcText.length / 2; i++) {
-        found[2 * i] = 0;
-        found[2 * i + 1] = i < sizeof kPortOptions - 1 ? static_cast<uint8_t>(kPortOptions[i]) : ' ';
-      }
-      REXLOG_INFO("naughty bear: the main menu's \"Downloadable Content\" is \"Port options\"");
+  // 2026-12-21: the main menu's entry renamed in each of the game's languages (Japanese uses the English), only where
+  // its text is the whole string (a 32-bit length before it, with the zero), spaces after it so the table's lengths
+  // stay. Choosing it opens the port menu (OnTextKey).
+  struct Rename {
+    const char16_t* from;
+    const char16_t* to;  // no longer than `from`
+  };
+  static constexpr Rename kRenames[] = {
+      {u"Downloadable Content", u"Port options"},
+      {u"Contenu T\u00e9l\u00e9chargeable", u"Options du portage"},
+      {u"Inhalte zum Herunterladen", u"Port-Optionen"},
+      {u"Contenuto scaricabile", u"Opzioni del port"},
+      {u"Descarga de contenido", u"Opciones del port"},
+      {u"Descarga de contenido ", u"Opciones del port"},
+  };
+  for (const Rename& r : kRenames) {
+    uint8_t pat[2 * 32];
+    size_t n = 0;
+    for (const char16_t* c = r.from; *c; c++) {
+      pat[n++] = uint8_t(*c >> 8);
+      pat[n++] = uint8_t(*c);
     }
-    from = found + kDlcText.length;
+    const size_t chars = n / 2;
+    for (uint8_t* from = lo;;) {
+      uint8_t* found = std::search(from, hi, pat, pat + n);
+      if (found == hi)
+        break;
+      if (found - lo >= 4 && found[-4] == 0 && found[-3] == 0 && found[-2] == 0 && found[-1] == chars + 1 &&
+          found + n + 2 <= hi && found[n] == 0 && found[n + 1] == 0) {
+        size_t i = 0;
+        for (const char16_t* c = r.to; *c; c++, i++) {
+          found[2 * i] = uint8_t(*c >> 8);
+          found[2 * i + 1] = uint8_t(*c);
+        }
+        for (; i < chars; i++) {
+          found[2 * i] = 0;
+          found[2 * i + 1] = ' ';
+        }
+        REXLOG_INFO("naughty bear: the main menu's \"Downloadable Content\" entry renamed ({} characters)", chars);
+      }
+      from = found + n;
+    }
   }
 }
 
