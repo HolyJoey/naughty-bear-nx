@@ -57,6 +57,15 @@ The plan (2026-12-22):
   (GPL-3.0: XenosRecomp, DXC, SPIRV-Cross and uam in WebAssembly). A scan of the executable and the unpacked `.lu`
   packages finds 508 shaders. 31 more are menu shaders the game compiles while it runs: the port needs its own
   versions of those.
+- **The shader cache:** the builders also compile the shaders for the Switch's GPU (`site/lib/shader_cache.js`, uam in
+  WebAssembly) into `deko3d_shaders.bin`, next to the NRO. Without it the console compiles each shader when it is first
+  drawn, and the largest one takes it over four minutes: a new install looks frozen (2026-12-23).
+  `tools/builder/shader_variants.txt` lists the forms to compile, by hashes and numbers. To add what a new run asked for,
+  give its `pipeline_list.bin` (next to the NRO after a run) with all the earlier ones, each one twice:
+  `python3 tools/deko3d_variant_cache.py --list A --raw-inputs A --list B --raw-inputs B --generic --glsl <the GLSL>
+  --export-variants tools/builder/shader_variants.txt`. Without `--raw-inputs` the forms that depend on the vertex layout
+  are missing, that largest shader's too. uam has to be built from `app/thirdparty/uam` (`tools/web/shader-tools.sh`):
+  the base installer's own build lacks patches 16 to 19 and makes other code.
 - **`.lu` packages:** the header is at 0x20. The word at +0x14 gives a table's place (kind 0 stored or 2 LZX, unpacked
   size, chunk size, chunk count, place of the packed sizes); the word at +0x20 gives the data's. LZX has a 1 MB window
   and no padding byte after an odd stored block (libmspack expects one).

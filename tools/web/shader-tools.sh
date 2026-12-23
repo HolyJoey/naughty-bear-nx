@@ -14,4 +14,7 @@ git clone -q "$SOURCE" "$OUT"
 git -C "$OUT" checkout -q "$COMMIT"
 python3 "$OUT/tools/sync_from_base.py" --base "$ROOT"
 EMCC_CFLAGS="-ffile-prefix-map=$ROOT/=" EMSDK=${EMSDK:-$ROOT/work/emsdk-dl/emsdk} BANJO_NX="$ROOT" bash "$OUT/wasm/src/translator/build_wasm_translator.sh" 2>&1 | tail -2
+# uam, the Switch's shader compiler, from this repository's own sources: the console's shaders byte for byte
+EMCC_CFLAGS="-ffile-prefix-map=$ROOT/=" EMSDK=${EMSDK:-$ROOT/work/emsdk-dl/emsdk} BANJO_NX="$ROOT" CMAKE_BIN=${CMAKE_BIN:-/usr/bin} bash "$OUT/wasm/src/uam/build_wasm_uam.sh" 2>&1 | tail -2
+rm -rf "$OUT/wasm/src/uam/build"
 rm -rf "$OUT/.git"

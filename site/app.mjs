@@ -112,12 +112,17 @@ function task(name, state, note = '') {
 
 // The shader translator: its modules here, and one worker of it (it says when its tools are loaded)
 async function loadShaderTools() {
-  const [build, pool, translator, common] = await Promise.all([import('./shaders/lib/build.js'), import('./shaders/lib/pool.js'),
-    import('./shaders/wasm/renut_hlsl.mjs'), fetch(new URL('./shaders/release/shader_common.h', import.meta.url)).then((x) => x.arrayBuffer())]);
-  return { ...build, ...pool, createTranslator: translator.default, common: new Uint8Array(common) };
+  const file = async (name) => {
+    const r = await fetch(new URL(`./shaders/release/${name}`, import.meta.url));
+    if (!r.ok) throw new BuildError(`Could not download ${name} (${r.status}).`);
+    return r;
+  };
+  const [build, pool, forms, translator, common, variants] = await Promise.all([import('./shaders/lib/build.js'), import('./shaders/lib/pool.js'),
+    import('./shaders/lib/variants.js'), import('./shaders/wasm/renut_hlsl.mjs'),
+    file('shader_common.h').then((x) => x.arrayBuffer()), file('variants.txt').then((x) => x.text())]);
+  return { ...build, ...pool, ...forms, createTranslator: translator.default, common: new Uint8Array(common), variants };
 }
-function makeShaderWorker() {
-  const w = new Worker(new URL('./shaders/glsl_worker.js', import.meta.url), { type: 'module' });
+function shaderToolWorker(w) {
   return new Promise((resolve, reject) => {
     w.onerror = (e) => reject(new BuildError(`The shader translator could not start: ${e.message}`));
     w.onmessage = () => {
@@ -126,6 +131,9 @@ function makeShaderWorker() {
     };
   });
 }
+
+const makeShaderWorker = () => shaderToolWorker(new Worker(new URL('./shaders/glsl_worker.js', import.meta.url), { type: 'module' }));
+const makeUamWorker = () => shaderToolWorker(new Worker(new URL('./shaders/uam_worker.js', import.meta.url), { type: 'module' }));
 
 $('#start').onclick = async () => {
   show('#s2 [data-before]', false);
@@ -137,7 +145,7 @@ $('#start').onclick = async () => {
   try { wake = await navigator.wakeLock?.request('screen'); } catch { /* not allowed: fine */ }
   const bar = $('#s2 .bar i');
   const setBar = (f) => { bar.style.width = `${Math.round(f * 100)}%`; $('#s2 .bar').setAttribute('aria-valuenow', Math.round(f * 100)); };
-  // Rough shares of the time: download 5%, recompile 7%, compile 78%, link 1%, shaders 9%
+  // Rough shares of the time: download 5%, recompile 7%, compile 70%, link 1%, shaders 7%, compiling them 10%
   let compileStart = 0;
   try {
     task('tools', 'now');
@@ -149,7 +157,7 @@ $('#start').onclick = async () => {
     task('tools', 'ok', 'done');
     const workers = workerCount();
     built = await buildAll(game, tools, {
-      workers, makeShaderWorker, shaderTools: await loadShaderTools(),
+      workers, makeShaderWorker, makeUamWorker, shaderTools: await loadShaderTools(),
       makeWorker: () => new Worker(new URL('./worker.mjs', import.meta.url), { type: 'module' }),
       onStep: (step, done, total) => {
         if (step === 'recompile') {
@@ -159,20 +167,23 @@ $('#start').onclick = async () => {
           if (!compileStart) compileStart = Date.now();
           task('compile', done === total && total > 1 ? 'ok' : 'now', total > 1 ? `${done} of ${total}` : 'starting');
           if (total > 1) {
-            setBar(0.12 + 0.78 * (done / total));
+            setBar(0.12 + 0.7 * (done / total));
             if (done > 4) {
               const left = ((Date.now() - compileStart) / done) * (total - done);
-              $('#eta').textContent = `About ${minutes(left + 180000)} left. Keep this tab open.`;
+              $('#eta').textContent = `About ${minutes(left + 360000)} left. Keep this tab open.`;
             }
           }
         } else if (step === 'link') {
           task('link', done ? 'ok' : 'now', done ? 'done' : '');
-          setBar(done ? 0.91 : 0.9);
+          setBar(done ? 0.83 : 0.82);
           $('#eta').textContent = 'A few minutes left. Keep this tab open.';
         } else if (step === 'find shaders' || step === 'shaders') {
           const finding = step === 'find shaders';
           task('shaders', !finding && done === total ? 'ok' : 'now', finding ? 'looking for them' : `${done} of ${total}`);
-          setBar(finding ? 0.91 + 0.01 * (done / total) : 0.92 + 0.08 * (done / total));
+          setBar(finding ? 0.83 + 0.01 * (done / total) : 0.84 + 0.06 * (done / total));
+        } else if (step === 'shader cache') {
+          task('cache', done === total ? 'ok' : 'now', `${done} of ${total}`);
+          setBar(0.9 + 0.1 * (done / total));
         }
       },
     });
@@ -193,8 +204,8 @@ $('#start').onclick = async () => {
 };
 
 // ---------------------------------------------------------------- 3. saving
-// The files for the SD card, in switch/naughty-bear/: the port's (the program and the shaders) and the game's in game/
-const portFiles = () => [['naughty-bear.nro', built.nro], ['deko3d_glsl.bin', built.shaders]];
+// The files for the SD card, in switch/naughty-bear/: the port's (the program, the shaders and those compiled) and the game's in game/
+const portFiles = () => [['naughty-bear.nro', built.nro], ['deko3d_glsl.bin', built.shaders], ['deko3d_shaders.bin', built.cache]];
 function* gameFiles() {
   for (const e of game.entries) {
     if (e.path.split('/')[0] === '$SystemUpdate') continue; // an Xbox system update: the port has no use for it

@@ -1,16 +1,18 @@
 // The game's shaders for the port, as deko3d_glsl.bin next to the NRO:
-//   node shaders.mjs <kit's shader tools> <our lib folder> <image of default.xex> <game folder> <result> [threads]
+//   node shaders.mjs <kit's shader tools> <our lib folder> <image of default.xex> <game folder> <result> <cache> [threads]
 // 1. finds them in the game's program and in its .lu packages, 2. translates them as the port's own build does,
-// 3. adds the menus' shaders, which the game only makes while it runs (menu_shaders.js). Everything stays on this computer.
+// 3. adds the menus' shaders, which the game only makes while it runs (menu_shaders.js). 4. compiles them
+// for the Switch into deko3d_shaders.bin, next to it. Everything stays on this computer.
 import fs from 'node:fs';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { pathToFileURL } from 'node:url';
 
-const [tools, lib, image, game, result, threads = '4'] = process.argv.slice(2);
+const [tools, lib, image, game, result, cacheFile, threads = '4'] = process.argv.slice(2);
 const load = (folder, file) => import(pathToFileURL(path.join(path.resolve(folder), file)).href);
-const [{ unpackLu }, { ShaderSet }, { menuShaders }] = await Promise.all(['lu.js', 'shaders.js', 'menu_shaders.js'].map((f) => load(lib, f)));
-const [{ makeGlsl, packageShaders }, { glslMaker, workerPool }] = await Promise.all(['lib/build.js', 'lib/pool.js'].map((f) => load(tools, f)));
+const [{ unpackLu }, { ShaderSet }, { menuShaders }, { makeShaderCache }] = await Promise.all(['lu.js', 'shaders.js', 'menu_shaders.js', 'shader_cache.js'].map((f) => load(lib, f)));
+const modules = await Promise.all(['lib/build.js', 'lib/pool.js', 'lib/variants.js'].map((f) => load(tools, f)));
+const { makeGlsl, packageShaders, glslMaker, workerPool } = Object.assign({}, ...modules);
 
 const set = new ShaderSet();
 await set.add(new Uint8Array(fs.readFileSync(image)));
@@ -21,11 +23,12 @@ for (const name of fs.readdirSync(folder).filter((n) => n.toLowerCase().endsWith
 }
 console.log(`${set.size} shaders in the game`);
 
-const workers = await Promise.all(Array.from({ length: Number(threads) }, async () => {
-  const w = new Worker(path.join(path.resolve(tools), 'test/glsl_worker_node.mjs'));
+const startWorkers = (file) => Promise.all(Array.from({ length: Number(threads) }, async () => {
+  const w = new Worker(path.join(path.resolve(tools), 'test', file));
   await new Promise((resolve, reject) => { w.once('message', resolve); w.once('error', reject); });
   return { post: (m, t) => w.postMessage(m, t), onMessage: (f) => w.on('message', f), w };
 }));
+const workers = await startWorkers('glsl_worker_node.mjs');
 const translator = await (await load(tools, 'wasm/renut_hlsl.mjs')).default({ print: () => {}, printErr: () => {} });
 const glsl = glslMaker(workerPool(workers)), seen = [], errors = [];
 let done = 0;
@@ -44,4 +47,11 @@ if (errors.length) {
 shaders.sort((a, b) => (a.name < b.name ? -1 : 1));
 fs.writeFileSync(result, packageShaders(shaders));
 console.log(`${shaders.length} shaders translated`);
+await Promise.all(workers.map(({ w }) => w.terminate()));
+const variants = fs.readFileSync(path.join(tools, 'release/variants.txt'), 'utf8');
+const { cache, compiled } = await makeShaderCache(shaders, Object.assign({ variants }, ...modules), await startWorkers('uam_worker_node.mjs'),
+  (n, total) => { if (n % 50 === 0) process.stdout.write(`\r  ${n}/${total}`); });
+process.stdout.write('\r');
+fs.writeFileSync(cacheFile, cache);
+console.log(`${compiled} forms of them compiled for the Switch`);
 process.exit(0);

@@ -86,6 +86,6 @@ console.log('saved to a folder:', await evaluate(`(async () => {
   const walk = async (d) => { let n = 0, size = 0; for await (const [, h] of d.entries()) { if (h.kind === 'file') { n++; size += (await h.getFile()).size; } else { const r = await walk(h); n += r.n; size += r.size; } } return { n, size }; };
   const home = await (await root.getDirectoryHandle('switch')).getDirectoryHandle('naughty-bear');
   const sha = async (name) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await (await (await home.getFileHandle(name)).getFile()).arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return JSON.stringify({ status: document.querySelector('#save-status').textContent, ...(await walk(home)), nro: await sha('naughty-bear.nro'), shaders: await sha('deko3d_glsl.bin') });
+  return JSON.stringify({ status: document.querySelector('#save-status').textContent, ...(await walk(home)), nro: await sha('naughty-bear.nro'), shaders: await sha('deko3d_glsl.bin'), cache: await sha('deko3d_shaders.bin') });
 })()`));
 stop(0);

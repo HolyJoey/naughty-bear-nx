@@ -359,9 +359,9 @@ def main():
         except (ValueError, IndexError, KeyError) as e:
             say(f"Could not make the icon from the game's art ({e}); the Homebrew Menu shows its standard one.")
     (folder / "naughty-bear.nro").write_bytes(nro.elf_to_nro(elf.read_bytes(), nacp, picture))
-    say("Translating the game's shaders (a few minutes)...")
+    say("Translating the game's shaders and compiling them for the Switch (a few minutes)...")
     run_node(kit, node, "shaders.mjs", kit / "shaders", kit / "scripts/lib", project / "out/renut_image.bin", game,
-             folder / "deko3d_glsl.bin", max(1, min(args.jobs, 8)), what="the shaders could not be translated")
+             folder / "deko3d_glsl.bin", folder / "deko3d_shaders.bin", max(1, min(args.jobs, 8)), what="the shaders could not be made")
     if game.resolve() != (folder / "game").resolve():
         say("Copying the game's files...")
         # $SystemUpdate is an Xbox system update: the port has no use for it

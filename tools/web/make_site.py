@@ -87,7 +87,8 @@ def main():
     shutil.copytree(ROOT / "site/fonts", OUT / "fonts")
     shutil.copytree(ROOT / "site/lib", OUT / "lib")
     shutil.copytree(KIT / "shaders", OUT / "shaders")
-    shutil.copy2(WORK / "shader-tools/glsl_worker.js", OUT / "shaders/glsl_worker.js")
+    for name in ("glsl_worker.js", "uam_worker.js"):
+        shutil.copy2(WORK / "shader-tools" / name, OUT / "shaders" / name)
     shutil.copytree(KIT / "recompiler", OUT / "recompiler")
     for f in (ROOT / "site").iterdir():
         if f.is_file() and f.suffix in (".html", ".mjs", ".js", ".css", ".svg"):

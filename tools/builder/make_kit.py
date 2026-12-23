@@ -210,13 +210,14 @@ def main():
     shader_tools = ROOT / "work/shader-tools"
     if not (shader_tools / "wasm/renut_hlsl.wasm").exists():
         stop("run tools/web/shader-tools.sh first")
-    for name in ("lib", "py", "vendor", "LICENSE", "NOTICES.md", "test/glsl_worker_node.mjs", "release/shader_common.h",
-                 *(f"wasm/{f}.{e}" for f in ("dxc_web", "spirv_cross", "renut_hlsl", "lzx") for e in ("mjs", "wasm"))):
+    for name in ("lib", "py", "vendor", "LICENSE", "NOTICES.md", "test/glsl_worker_node.mjs", "test/uam_worker_node.mjs", "release/shader_common.h",
+                 *(f"wasm/{f}.{e}" for f in ("dxc_web", "spirv_cross", "renut_hlsl", "lzx", "uam", "zstd") for e in ("mjs", "wasm"))):
         source, target = shader_tools / name, KIT / "shaders" / name
         if source.is_dir():
             shutil.copytree(source, target)
         else:
             copy(source, target)
+    copy(ROOT / "tools/builder/shader_variants.txt", KIT / "shaders/release/variants.txt")
     shutil.copytree(ROOT / "site/lib", KIT / "scripts/lib")
     for name in ("shaders", "scripts"):
         (KIT / name / "package.json").write_text('{ "type": "module" }\n')

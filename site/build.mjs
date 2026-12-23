@@ -4,13 +4,14 @@
 //   const game = await findGame(files)              // files: [{ path, size, read(offset, length) }] from a folder
 //   const tools = await loadTools(getAsset, onProgress)
 //   const result = await buildAll(game, tools, { workers, makeWorker, makeShaderWorker, onStep })
-//     -> { nro, sha256, shaders: deko3d_glsl.bin }
+//     -> { nro, sha256, shaders: deko3d_glsl.bin, cache: deko3d_shaders.bin }
 
 import { openGoD } from './god.mjs';
 import { iconFromNxeart } from './icon.mjs';
 import { makeNacp, elfToNro } from './nro.mjs';
 import { unpackLu } from './lib/lu.js';
 import { menuShaders } from './lib/menu_shaders.js';
+import { makeShaderCache } from './lib/shader_cache.js';
 import { ShaderSet } from './lib/shaders.js';
 
 // The copies the port is made for: sha256 of default.xex
@@ -215,7 +216,7 @@ void renut_RegisterFunctions(rex::runtime::IModuleRegistrar* registrar) {
 }
 
 /** The game's shaders for the port: found in its files, translated, with the port's own for the menus */
-async function makeShaders(game, image, { makeShaderWorker, shaderTools, workers, onStep }) {
+async function makeShaders(game, image, { makeShaderWorker, makeUamWorker, shaderTools, workers, onStep }) {
   const set = new ShaderSet();
   await set.add(image);
   const packages = game.entries.filter((e) => !e.directory && /(^|\/)lu\/[^/]+\.lu$/i.test(e.path));
@@ -226,30 +227,39 @@ async function makeShaders(game, image, { makeShaderWorker, shaderTools, workers
     if (i % 8 === 0) await new Promise((r) => setTimeout(r));  // let the page draw
   }
   const { makeGlsl, packageShaders, glslMaker, workerPool, createTranslator, common } = shaderTools;
+  let shaders;
   const made = await Promise.all(Array.from({ length: workers }, () => makeShaderWorker()));
   try {
     const glsl = glslMaker(workerPool(made)), seen = [], errors = [];
     const translator = await createTranslator({ print: () => {}, printErr: () => {} });
     let done = 0;
-    const { shaders } = await makeGlsl(set.all().map((s) => s.bytes), translator,
+    ({ shaders } = await makeGlsl(set.all().map((s) => s.bytes), translator,
       (name, hlsl) => { if (!seen.some((s) => s.name[0] === name[0])) seen.push({ name, hlsl }); return glsl(name, hlsl); },
-      common, null, () => onStep('shaders', ++done, set.size), (e) => errors.push(e));
+      common, null, () => onStep('shaders', ++done, set.size), (e) => errors.push(e)));
     for (const { name, hlsl, numbers } of menuShaders(seen)) {
       try { shaders.push({ name, glsl: await glsl(name, hlsl), numbers }); } catch (e) { errors.push(`${name}: ${e.message}`); }
     }
     if (errors.length) throw new BuildError(`${errors.length} shaders could not be translated:\n${errors.slice(0, 5).join('\n')}`);
     shaders.sort((a, b) => (a.name < b.name ? -1 : 1));
-    return packageShaders(shaders);
   } finally {
     made.forEach((w) => w.terminate?.());
+  }
+  const compilers = await Promise.all(Array.from({ length: workers }, () => makeUamWorker()));
+  try {
+    const { cache } = await makeShaderCache(shaders, shaderTools, compilers, (done, total) => onStep('shader cache', done, total));
+    return { shaders: packageShaders(shaders), cache };
+  } catch (e) {
+    throw new BuildError(e.message);
+  } finally {
+    compilers.forEach((w) => w.terminate?.());
   }
 }
 
 /**
  * Everything the game needs next to its own files. makeWorker() gives a new worker running worker.mjs, makeShaderWorker()
- * (a promise of) one of the shader translator's; shaderTools: its modules (app.mjs loads them). onStep(name, done, total).
+ * (a promise of) one of the shader translator's, makeUamWorker() one of the Switch's shader compiler's; shaderTools: its modules (app.mjs loads them). onStep(name, done, total).
  */
-export async function buildAll(game, tools, { workers = 2, makeWorker, makeShaderWorker, shaderTools, onStep = () => {}, log = () => {} }) {
+export async function buildAll(game, tools, { workers = 2, makeWorker, makeShaderWorker, makeUamWorker, shaderTools, onStep = () => {}, log = () => {} }) {
   const { info } = tools;
   // Each worker: the kit's headers, the port's sources that take part, and Clang's own headers in /usr/include
   const base = [['/build/objects/.keep', new Uint8Array(0)]];
@@ -270,9 +280,9 @@ export async function buildAll(game, tools, { workers = 2, makeWorker, makeShade
   } finally {
     pool.close();
   }
-  const shaders = await makeShaders(game, image, { makeShaderWorker, shaderTools, workers: Math.min(workers, 8), onStep });
+  const { shaders, cache } = await makeShaders(game, image, { makeShaderWorker, makeUamWorker, shaderTools, workers: Math.min(workers, 8), onStep });
   let icon = new Uint8Array(0);
   try { if (game.nxeart) icon = iconFromNxeart(game.nxeart) || icon; } catch (e) { log(`No icon: ${e.message}`); }
   const nro = elfToNro(elf, makeNacp(info.name, info.author, info.port_version), icon);
-  return { nro, sha256: await sha256(nro), shaders, icon };
+  return { nro, sha256: await sha256(nro), shaders, cache, icon };
 }
