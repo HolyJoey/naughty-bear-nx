@@ -12,6 +12,9 @@ disable_msaa = false
 msaa_level = 1  # naughty-bear-nx: the base's default; SMAA smooths the 3D picture instead
 banjo_shader_misses = ""
 log_level = "off"
+# The renderer's report every 10 s takes 60 to 100 ms on the game's own thread, a visible hitch, also with the log off. None for
+# play. To measure: log_level = "warn", renut_report_pacing_only = true and 10 here (the frame times alone, nearly free).
+prototype_report_seconds = 0
 log_file_writer = false
 switch_software_keyboard = true
 banjo_show_profiler = false
@@ -226,6 +229,9 @@ banjo_system_core_compiles = false
 banjo_system_core_uam = false  # port 254: compiles on core 2 (the user, 2026-11-22)
 banjo_system_core_xma = false
 banjo_system_core_mixer_priority = 45
+# The game's two heavy threads (its logic and its drawing) go before its small ones. Names as the system keeps them: 15 letters.
+switch_thread_priorities = "Main XThread=0x3A,Graphics's Rend=0x3A"
+switch_thread_cores = "Main XThread=0x7@0,Graphics's Rend=0x7@2"
 banjo_forwarder_program_id = "auto"  # naughty-bear-nx (2026-12-19): any forwarder of this NRO (Sphaira's too) gets 4 cores and 39-bit
 banjo_renut_host_packets = false
 banjo_renut_literals_resident = true

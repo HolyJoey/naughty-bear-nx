@@ -59,9 +59,9 @@ if(WIN32)
     )
     target_compile_definitions(rexcore PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
 elseif(REXGLUE_PLATFORM_SWITCH)
-    # Port 400 (sleeping-dogs-nx's kernel waits on Horizon; OFF): threading_posix_horizon_waits.cpp instead of
-    # threading_posix.cpp (its header says what changes). The base's own waits by default.
-    option(REX_THREADING_HORIZON_WAITS "Switch: sleeping-dogs-nx's kernel waits (address waits, lock order)" OFF)
+    # Port 400 (sleeping-dogs-nx's kernel waits on Horizon; ON for Naughty Bear since 2026-12-23): threading_posix_horizon_waits.cpp instead of
+    # threading_posix.cpp (its header says what changes).
+    option(REX_THREADING_HORIZON_WAITS "Switch: sleeping-dogs-nx's kernel waits (address waits, lock order)" ON)
     if(REX_THREADING_HORIZON_WAITS)
         set(REX_THREADING_POSIX_SOURCE threading_posix_horizon_waits.cpp)
         message(STATUS "rexcore: REX_THREADING_HORIZON_WAITS ON (threading_posix_horizon_waits.cpp)")

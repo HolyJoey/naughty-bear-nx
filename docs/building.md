@@ -33,10 +33,19 @@ are not tested for this game.
 - **The shader cache** (fewer compiles on the first start): `python3 tools/deko3d_variant_cache.py --list
   app/out/pc/pipeline_list.bin`, then with `--generic --merge`. Its file goes next to the NRO as
   `deko3d_shaders.bin`. It is made from the game's shaders, so it is never committed.
-- **PGO** (a faster NRO from a recording of real play):
-  `BUILD_DIR=$PWD/app/out/switch-pgo-gen CMAKE_EXTRA="-DBANJO_PGO=generate -DBANJO_SWITCH_LTO=ON" tools/linux/build_switch.sh`
-  makes the recording build ("Naughty Bear (PGO recording)"). Play it for 20 to 30 minutes, close it from HOME, merge
-  the recording with `python3 tools/pgo_merge.py`, and build again with `-DBANJO_PGO=use`.
+- **PGO** (faster game code from recordings of real play): the installer's kit has it in `tools/builder/game_code.profdata`, how
+  often each function ran (names and counts, none of the game's code). To make a new one, with the kit in `work/kit` and
+  a build folder of `build_pack.py --keep`:
+  1. `python3 tools/pgo/build.py generate <build folder> out/pgo-gen` makes a recording NRO. Clang's counters, not GCC's:
+     the installer compiles with Clang.
+  2. Play it, on the Switch or in an emulator (only what runs counts, not how fast). It writes
+     `sdmc:/naughty-bear-pgo/<N>.profraw` every minute.
+  3. `python3 tools/pgo/build.py merge tools/builder/game_code.profdata <the recordings>`, then a new kit.
+
+  The present one is ten emulator sessions in all seven episodes (2026-12-23). On the Switch at stock clocks, with the
+  kernel waits and thread priorities of the same day: 45 ms a frame against 54 in scenes of 1,500 draws.
+- **Measuring on the console:** `prototype_report_seconds` is 0 for play. The full report every 10 s stops the game for 60 to
+  100 ms, so frame times are measured with `log_level = "warn"`, `renut_report_pacing_only = true` and 10 there.
 
 ## The installer
 

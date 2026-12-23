@@ -14,6 +14,7 @@ What is in the kit:
   recompiler/  the recompiler, in WebAssembly
   scripts/   what Node runs: unpacking, recompiling, the shaders
   shaders/   the shader translator (JavaScript and WebAssembly)
+  game_code.profdata  how often each part of the game's code runs, for Clang (tools/pgo)
   kit.json   the compiler flags and the link order
 """
 
@@ -34,6 +35,7 @@ DKA = DKP / "devkitA64"
 SYS = DKA / "aarch64-none-elf"
 CXX = next((SYS / "include/c++").iterdir())
 VERSION = "21.1.8"
+PROFILE = "tools/builder/game_code.profdata"
 
 # Folders of this computer and where they go in the kit. The first that fits wins.
 PLACES = [
@@ -43,6 +45,7 @@ PLACES = [
     (ROOT / "app", "{game}/app"),
     (ROOT / "sdk", "{kit}/include/sdk"),
     (DKP, "{kit}/include/devkitpro"),
+    (ROOT / PROFILE, "{kit}/game_code.profdata"),
     (ROOT / "tools", "{kit}/include/tools"),
 ]
 # What Clang doesn't know or need, of GCC's flags
@@ -92,6 +95,8 @@ def in_kit(flags):
     for i, a in enumerate(flags):
         if i and flags[i - 1] in ("-isystem", "-include"):
             out.append(kit_path(a))
+        elif a.startswith("-fprofile-use="):
+            out.append("-fprofile-use=" + kit_path(a.split("=", 1)[1]))
         else:
             out.append("-I" + kit_path(a[2:]) if a.startswith("-I") else a)
     return out
@@ -120,6 +125,8 @@ def main():
         command = next(x for x in lines if sample in x and " -c " in x)
         flags, first = flags_of(command)
         kinds[name] = base + flags + (["-include", str(ROOT / "app/generated/renut_pch.h")] if first else [])
+        # What the game runs most (tools/pgo): Clang makes that faster. pgso: what the recordings didn't reach isn't made small
+        kinds[name] += [f"-fprofile-use={ROOT / PROFILE}", "-mllvm", "-pgso=false"]
 
     # The headers they include, asked from Clang
     hot = sorted((ROOT / "app/src/cpu").glob("banjo_hot_guest.cpp")) + sorted((ROOT / "app/src/cpu").glob("banjo_hot_shard_*.cpp"))
@@ -137,6 +144,8 @@ def main():
         target = kit_path(header)
         if target.startswith("{kit}/"):
             copy(header, KIT / target[6:])
+
+    copy(ROOT / PROFILE, KIT / "game_code.profdata")
 
     # What the recompiler and tools/post_codegen.py read
     listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "app", "tools", "sdk/include"], capture_output=True, text=True, check=True)

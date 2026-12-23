@@ -264,7 +264,7 @@ export async function buildAll(game, tools, { workers = 2, makeWorker, makeShade
   // Each worker: the kit's headers, the port's sources that take part, and Clang's own headers in /usr/include
   const base = [['/build/objects/.keep', new Uint8Array(0)]];
   for (const [p, b] of tools.files) {
-    if (p.startsWith('kit/include/')) base.push([`/${p}`, b]);
+    if (p.startsWith('kit/include/') || p === 'kit/game_code.profdata') base.push([`/${p}`, b]);
     else if (p.startsWith('kit/source/app/src/')) base.push([`/project/${p.slice('kit/source/'.length)}`, b]);
     else if (p.startsWith('clang-include/')) base.push([`/usr/include/${p.slice('clang-include/'.length)}`, b]);
   }
