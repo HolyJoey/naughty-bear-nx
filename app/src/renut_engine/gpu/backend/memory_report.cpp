@@ -31,6 +31,7 @@ extern "C" size_t RexGmChunkCount(void);
 
 #include "renut_engine/gpu/backend/backend.h"
 #include "renut_engine/gpu/guest/command_buffers.h"
+#include "renut_engine/gpu/guest/guest_records.h"
 #include "renut_engine/gpu/render/draw.h"
 #include "renut_engine/gpu/log.h"
 #include "renut_engine/gpu/render/pipeline.h"
@@ -222,6 +223,14 @@ void MaybeReportMemory() {
     RGPU_INFO("Memory: guest: {:.0f} MB committed in {} chunks; decommits asked for {:.0f} MB and freed {:.0f} MB (a "
               "chunk goes only when a decommit covers all of it)", Mb(committed), chunks, Mb(asked), Mb(freed));
 #endif
+  }
+  // naughtybear: how close the game is to the end of its 512 MB, and the renderer's own part of them
+  if (auto *memory = REX_KERNEL_MEMORY()) {
+    const auto *physical = memory->GetPhysicalHeap();
+    const auto records = records::HeapUsage();
+    RGPU_INFO("Memory: the game's physical memory: {:.1f} MB free of {:.0f} MB; the record heap in it {:.1f} MB used, at most {:.1f}, of {:.0f} MB",
+              physical->unreserved_page_count() * 4096.0 / 1048576.0, physical->total_page_count() * 4096.0 / 1048576.0,
+              records.used / 1048576.0, records.peak / 1048576.0, records.capacity / 1048576.0);
   }
   RGPU_INFO("Memory: GPU: {} render targets {:.0f} MB (x{:.3g} scale), {} textures {:.0f} MB (of "
             "which {} resolve targets {:.0f} MB), memexport {:.0f} MB",

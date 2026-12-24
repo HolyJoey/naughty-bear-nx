@@ -66,7 +66,7 @@ async function pick(files) {
     const digest = await sha256(game.xex);
     const size = game.entries.reduce((n, e) => n + (e.size || 0), 0);
     show('#s1 .looking', false);
-    $('#found-kind').textContent = `${game.kind === 'god' ? 'Games on Demand package' : 'Game folder'}, ${mb(size)}`;
+    $('#found-kind').textContent = `${{ god: 'Games on Demand package', iso: 'Disc image' }[game.kind] ?? 'Game folder'}, ${mb(size)}`;
     if (KNOWN[digest]) {
       $('#found-name').textContent = 'Naughty Bear: Gold Edition';
       $('#found-check').textContent = 'the version the port is made for';

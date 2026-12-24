@@ -236,6 +236,14 @@ void *AllocRaw(size_t size) {
   return p;
 }
 
+Usage HeapUsage() {
+  std::lock_guard lock(g_heap_mutex);
+  if (!g_heap)
+    return {};
+  const O1HeapDiagnostics d = o1heapGetDiagnostics(g_heap);
+  return {d.capacity, d.allocated, d.peak_allocated};
+}
+
 void FreeRaw(void *host) {
   if (!host)
     return;

@@ -33,7 +33,7 @@ async function readAll(entry, read) {
 
 /**
  * The game in the files of a chosen folder: a Games on Demand package (a header file and its .data folder), or
- * files already unpacked (Default.xex at the top). Returns { kind, entries, readFile, xex, nxeart }.
+ * files already unpacked (Default.xex at the top), or a disc image (.iso). Returns { kind, entries, readFile, xex, nxeart }.
  */
 export async function findGame(files) {
   const lower = (p) => p.toLowerCase();
@@ -73,7 +73,21 @@ export async function findGame(files) {
       nxeart: nx ? await nx.file.read(0, nx.size) : null,
     };
   }
-  throw new BuildError('No game found in this folder: no Games on Demand package and no default.xex.');
+  // A disc image
+  for (const f of files.filter((g) => /\.iso$/i.test(g.path))) {
+    const { listXiso } = await import('./shaders/lib/xiso.js');
+    const listed = await listXiso(f.read, f.size);
+    if (!listed) continue; // another kind of image
+    const entries = listed.map((e) => ({ path: e.path, size: e.size, directory: false, offset: e.offset }));
+    const readFile = async function* (entry) {
+      for (let at = 0; at < entry.size; at += 8 << 20) yield await f.read(entry.offset + at, Math.min(8 << 20, entry.size - at));
+    };
+    const find = (name) => entries.find((e) => lower(e.path) === name);
+    const xex = find('default.xex'), nx = find('nxeart');
+    if (!xex) throw new BuildError(`${f.path.split('/').at(-1)} has no default.xex.`);
+    return { kind: 'iso', entries, readFile, xex: await readAll(xex, readFile), nxeart: nx ? await readAll(nx, readFile) : null };
+  }
+  throw new BuildError('No game found in this folder: no Games on Demand package, no disc image and no default.xex.');
 }
 
 /** Unpacks a ustar archive: [[path, bytes]] */

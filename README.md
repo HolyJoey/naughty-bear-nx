@@ -2,8 +2,9 @@
 
 Naughty Bear: Gold Edition (Xbox 360) running natively on the Nintendo Switch. The game's own code is recompiled
 ahead of time for the Switch's ARM CPU, and its graphics are drawn straight through the Switch's own GPU API,
-**deko3d**, by the Renut renderer. It is not an emulator. It runs at the game's own **30 fps**, at full 3D resolution
-(1280x720 handheld, 1920x1080 docked), and **frame generation** can show 60.
+**deko3d**, by the Renut renderer. It is not an emulator. It aims for the game's own **30 fps** at full 3D resolution
+(1280x720 handheld, 1920x1080 docked), and **frame generation** can double the frames shown. See
+[Speed](#speed) for what to expect.
 
 **Single player only.** The game's multiplayer was online, over Xbox LIVE, and isn't available in this port.
 
@@ -36,6 +37,12 @@ tested: if your `Default.xex` has the same sha256, it works.
 |---|---|---|
 | Naughty Bear: Gold Edition, Games on Demand | 464F07D8 | `3ad6b6af31488336e70a7b2846185c5f49b0ff9e22196363a2bdf3049cdb73a9` |
 
+## Speed
+
+Measured handheld at 1280x720 and the console's standard clocks, in the first episode: about **22 fps** on average, around
+30 in quiet places and 13 to 20 in busy fights. The later episodes are heavier. The processor is what limits it, so a lower
+resolution helps little. The port never changes the clocks itself.
+
 ## Controls
 
 Buttons work by their place on the controller, as on an Xbox pad: the Switch's **B** is the Xbox's **A**. The game
@@ -66,7 +73,10 @@ and prompts, and choosing Multiplayer says that it isn't available.
 
 ## Known problems
 
-- Only the first episode has been played on the Switch so far.
+- Below 30 fps in busy places at the standard clocks (see [Speed](#speed)).
+- A short stop where the game loads the next area, such as at a gate.
+- Only the first episode has been played on the Switch so far. All ten start and play in an emulator, but nobody has
+  finished the game yet.
 
 ## Problems?
 

@@ -551,6 +551,7 @@ set(RENUT_SOURCES
     src/game_menu.cpp  # blur-nx (2026-11-18): the game menu (A+B+X+Y+L+R on the Switch, F8 on the PC)
     src/loading_indicator.cpp  # naughty-bear-nx (2026-12-19): the "Loading" spinner
     src/naughtybear_live.cpp  # naughty-bear-nx (2026-12-19): the Xbox LIVE messages hidden, its prompt answered
+    src/naughtybear_physics.cpp  # naughty-bear-nx (2026-12-24): a body that is not there does not touch another
     src/gamer_picture.cpp  # pokersmash-nx (2026-11-25): the gamer picture from a Switch user's icon (keys off here)
     src/shader_prep_screen.cpp  # S4ep2-XBLA-nx: the "Preparing shaders" screen (s4ep2_prepare_shaders_list)
     src/blur_small_alloc.cpp  # blur-nx (2026-11-17, #220; port 151): small C++ allocations per thread (Switch; 32 MB)

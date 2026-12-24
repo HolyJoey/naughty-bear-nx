@@ -39,6 +39,9 @@ bool Init();
 
 void *AllocRaw(size_t size);
 void FreeRaw(void *host);
+// The heap's bytes in all, in use now and at most so far (the memory report).
+struct Usage { size_t capacity = 0, used = 0, peak = 0; };
+Usage HeapUsage();
 void Register(u32 guest_va, RecordKind kind);
 void Unregister(u32 guest_va);
 bool Lookup(u32 guest_va, RecordKind *out_kind);

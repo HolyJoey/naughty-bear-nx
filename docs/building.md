@@ -75,6 +75,8 @@ The plan (2026-12-22):
   --export-variants tools/builder/shader_variants.txt`. Without `--raw-inputs` the forms that depend on the vertex layout
   are missing, that largest shader's too. uam has to be built from `app/thirdparty/uam` (`tools/web/shader-tools.sh`):
   the base installer's own build lacks patches 16 to 19 and makes other code.
+  Then `python3 tools/builder/fill_variants.py <the GLSL>`: it adds the other light settings and the other screen mode of
+  each form (handheld and docked ask for different ones, and an emulator run is usually docked).
 - **`.lu` packages:** the header is at 0x20. The word at +0x14 gives a table's place (kind 0 stored or 2 LZX, unpacked
   size, chunk size, chunk count, place of the packed sizes); the word at +0x20 gives the data's. LZX has a 1 MB window
   and no padding byte after an odd stored block (libmspack expects one).

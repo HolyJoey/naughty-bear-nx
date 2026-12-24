@@ -259,3 +259,7 @@ s4ep2_prepare_shaders_list = "deko3d_prepare.txt"
 input_menu_combo_also = "MINUS"
 renut_lsfg_performance = false  # naughty-bear-nx (2026-12-20, the user): frame generation in Quality mode by default (it stays Off by default)
 renut_lsfg_folder = ""  # naughty-bear-nx (2026-12-20, the user): frame generation's cache only from this game's folder (lsfg/Cache)
+
+# The renderer's records live in the game's own 512 MB. This game needs 0.2 MB of them (2026-12-24), and with the usual 64 MB set
+# aside its free memory went down to 0 in episode 7: textures of the menu after the level couldn't be made.
+renut_record_heap_mb = 8
