@@ -89,7 +89,7 @@ problem happens, and send `sd:/switch/naughty-bear/logs/` and `deko3d.log` next 
 ## Building
 
 See [docs/building.md](docs/building.md). What's special to this game is in
-[docs/naughtybear-notes.md](docs/naughtybear-notes.md).
+[docs/naughtybear-notes.md](docs/naughtybear-notes.md). The levels checked so far: [docs/tested-levels.md](docs/tested-levels.md).
 
 ## Credits
 
