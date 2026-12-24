@@ -11,17 +11,26 @@ ahead of time for the Switch's ARM CPU, and its graphics are drawn straight thro
 **No game content is included.** You need your own copy of the game: **Naughty Bear: Gold Edition** for the Xbox 360,
 the Games on Demand version.
 
-> **Work in progress.** There is no release yet.
-
 ## Install
 
-1. Make the folder `sdmc:/switch/naughty-bear/` on your SD card and put `naughty-bear.nro` in it.
-2. Put your copy's game files (`Default.xex`, `lu`, `streams` and the rest) in `sdmc:/switch/naughty-bear/game/`.
-3. **Recommended: a 39-bit, 4-core forwarder.** Make a forwarder of `naughty-bear.nro` with a 39-bit address space (in
+You build the game yourself from your own copy, in your browser. Nothing is uploaded.
+
+1. Open **[the installer](https://holyjoey.github.io/naughty-bear-nx/)** on a computer and pick your copy: the Games on
+   Demand folder (`464F07D8`), or a folder with the game's files or its disc image (`.iso`) in it. The page checks that it
+   is the right version.
+2. Press **Start building** and keep the tab open. It takes about 15 to 45 minutes, once.
+3. Save it to your SD card. Everything ends up in `sdmc:/switch/naughty-bear/`.
+4. **Recommended: a 39-bit, 4-core forwarder.** Make a forwarder of `naughty-bear.nro` with a 39-bit address space (in
    Sphaira, say), start the game from it once and close it: the game sets the forwarder to 4 cores by itself. Start it
    again, and from then on it runs on all 4 cores.
-4. Without a forwarder, start it from the homebrew menu opened through a game (hold **R** while starting any game): that
+5. Without a forwarder, start it from the homebrew menu opened through a game (hold **R** while starting any game): that
    works, with three cores. The album doesn't give the game enough memory.
+
+**A new version of the port:** build it again and pick **Update only** at the end, a small zip without the game's files.
+Your save and your settings stay.
+
+**Rather not in the browser?** The [release](https://github.com/HolyJoey/naughty-bear-nx/releases) has the same builder
+as a script for Windows, Linux, Steam Deck and Apple Silicon Macs. It makes exactly the same file. Its `README.txt` says how.
 
 The first start shows "Stitching things up" while it prepares the shaders; later starts skip it.
 

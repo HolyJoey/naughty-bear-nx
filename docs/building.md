@@ -42,7 +42,7 @@ are not tested for this game.
      `sdmc:/naughty-bear-pgo/<N>.profraw` every minute.
   3. `python3 tools/pgo/build.py merge tools/builder/game_code.profdata <the recordings>`, then a new kit.
 
-  The present one is ten emulator sessions in all seven episodes (2026-12-23). On the Switch at stock clocks, with the
+  The present one is ten emulator sessions in the first seven episodes (2026-12-23). On the Switch at stock clocks, with the
   kernel waits and thread priorities of the same day: 45 ms a frame against 54 in scenes of 1,500 draws.
 - **Measuring on the console:** `prototype_report_seconds` is 0 for play. The full report every 10 s stops the game for 60 to
   100 ms, so frame times are measured with `log_level = "warn"`, `renut_report_pacing_only = true` and 10 there.
@@ -50,9 +50,8 @@ are not tested for this game.
 ## The installer
 
 `site/` (the web installer, for the repo's GitHub page), `tools/builder/` (the same builder as scripts) and
-`tools/web/` (Clang, lld and the recompiler for the browser) make the NRO from a player's own copy of the game. They
-come from the port's first base and are not yet updated for this one. Before the first release they get updated, and
-their NRO must be byte-identical to the release NRO, the web installer's too.
+`tools/web/` (Clang, lld and the recompiler for the browser) make the NRO from a player's own copy of the game. The
+scripts and the website must make byte-identical files.
 
 The plan (2026-12-22):
 - **What the player's computer builds:** only what is made from the game: the recompiled code (the base's own
