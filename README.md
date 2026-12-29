@@ -32,8 +32,6 @@ Your save and your settings stay.
 **Rather not in the browser?** The [release](https://github.com/HolyJoey/naughty-bear-nx/releases) has the same builder
 as a script for Windows, Linux, Steam Deck and Apple Silicon Macs. It makes exactly the same file. Its `README.txt` says how.
 
-The first start shows "Stitching things up" while it prepares the shaders; later starts skip it.
-
 Made a new forwarder and the Switch says the game can't start? Delete the old forwarder's
 `atmosphere/contents/<its id>/` folder and start it again.
 
