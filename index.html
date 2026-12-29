@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Naughty Bear for the Switch: builder</title>
+<meta name="description" content="Make the Switch version of Naughty Bear from your own Xbox 360 copy, in your browser. Nothing is uploaded.">
+<style>
+/* The builder site, in the look of the game's menus: stitched felt patches on a sky of paper, drawn without its art.
+   The build runs in this page (app.mjs, build.mjs): nothing is uploaded. */
+/* The fonts come with the page (latin part only), so opening it contacts no one else. Licenses in fonts/. */
+@font-face { font-family: Chewy; font-weight: 400; font-display: swap; src: url(fonts/chewy.woff2) format("woff2"); }
+@font-face { font-family: Nunito; font-weight: 200 1000; font-display: swap; src: url(fonts/nunito.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url(fonts/plexmono-400.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; font-display: swap; src: url(fonts/plexmono-500.woff2) format("woff2"); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100vh; transition: background .3s; }
+.wrap { max-width: 780px; margin: 0 auto; padding: 36px 18px 70px; position: relative; }
+header { margin-bottom: 26px; }
+h1 { margin: 0; line-height: .95; }
+.lede { margin: 12px 0 0; max-width: 58ch; }
+.facts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; font-size: 13.5px; }
+.steps { display: grid; gap: 22px; }
+.step { position: relative; }
+.step h2 { margin: 0 0 8px; }
+.step p { margin: 0 0 12px; max-width: 60ch; }
+.step.locked { opacity: .55; pointer-events: none; user-select: none; }
+.drop { display: grid; place-items: center; text-align: center; padding: 26px 16px; cursor: pointer; }
+.drop small { display: block; margin-top: 6px; opacity: .8; }
+.found { display: flex; gap: 12px; align-items: center; }
+.found .tick { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; font-weight: 800; }
+.btn { font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+.tasks { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 7px; }
+.tasks li { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; }
+.tasks .state { width: 16px; height: 16px; border-radius: 50%; }
+.bar { height: 14px; position: relative; overflow: hidden; margin: 4px 0 8px; }
+.bar i { position: absolute; inset: 0 auto 0 0; width: 46%; }
+.note { font-size: 13.5px; }
+.howto { margin: 0; padding-left: 1.2em; }
+.howto li { margin-bottom: 4px; }
+footer { margin-top: 40px; font-size: 13px; line-height: 1.6; }
+footer a { color: inherit; }
+
+.felt { --sky: #bfe3f6; --paper: #e8f5fc; --ink: #2d5b7a; --red: #e05a5a; --yellow: #f6d35b; --green: #9bd36b; --blue: #8fd0ef;
+  background: radial-gradient(circle at 20% 10%, #fff 0, transparent 40%), repeating-linear-gradient(115deg, rgba(255,255,255,.25) 0 14px, transparent 14px 40px), var(--sky);
+  color: var(--ink); font: 16px/1.55 Nunito, system-ui, sans-serif; }
+.felt h1 { font: 400 clamp(46px, 9vw, 78px) Chewy, cursive; color: #5a3a22; letter-spacing: .01em; text-shadow: 0 3px 0 #fff; }
+.felt h1 span { display: block; font-size: .46em; color: #e3a92b; text-shadow: 0 2px 0 #7a5212; letter-spacing: .06em; }
+.felt .facts span { background: #fff; border-radius: 99px; padding: 2px 10px; }
+.felt .patch { border-radius: 26px; padding: 20px 22px 22px; position: relative; box-shadow: 0 6px 0 rgba(0,0,0,.08); }
+.felt .patch::before { content: ""; position: absolute; inset: 7px; border: 2.5px dashed rgba(255,255,255,.85); border-radius: 20px; pointer-events: none; }
+.felt .step:nth-child(1) .patch { background: var(--blue); }
+.felt .step:nth-child(2) .patch { background: #f39a8f; }
+.felt .step:nth-child(3) .patch { background: #c3e59a; }
+.felt .step h2 { font: 400 32px Chewy, cursive; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.18); }
+.felt .step .no { position: absolute; top: -14px; left: -10px; width: 46px; height: 46px; display: grid; place-items: center;
+  background: var(--yellow); color: #7a5212; font: 400 26px Chewy, cursive; clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
+.felt .drop { background: rgba(255,255,255,.7); border-radius: 18px; border: 3px dashed #fff; font-weight: 800; }
+.felt .found .tick { background: var(--green); color: #fff; }
+.felt .btn { background: var(--yellow); color: #5a3a22; border: 0; padding: 10px 22px; border-radius: 99px; font: 400 22px Chewy, cursive; box-shadow: 0 4px 0 #c79a26; }
+.felt .bar { background: rgba(255,255,255,.6); border-radius: 99px; }
+.felt .bar i { background: repeating-linear-gradient(90deg, #fff 0 10px, transparent 10px 16px) center/100% 2px no-repeat, var(--red); border-radius: 99px; }
+.felt .tasks .state { background: rgba(255,255,255,.7); }
+.felt .tasks .ok { background: var(--green); }
+.felt .tasks .now { background: var(--yellow); box-shadow: 0 0 0 4px rgba(246,211,91,.4); }
+.felt footer { color: #3f6f8f; }
+.felt .stars { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.felt .stars i { position: absolute; width: 38px; height: 38px; background: var(--yellow);
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); opacity: .9; }
+
+.felt code { font-family: "IBM Plex Mono", monospace; font-size: .9em; }
+.felt .drop.over { background: #fff; }
+.felt .problem { background: #fff3f1; color: #8a2b20; border-radius: 16px; padding: 10px 14px; margin: 10px 0 0; }
+.felt .problem pre { white-space: pre-wrap; font: 12px/1.4 "IBM Plex Mono", monospace; max-height: 260px; overflow: auto; }
+.felt .btn.small { font-size: 18px; padding: 6px 16px; }
+.felt .sha { font: 12px "IBM Plex Mono", monospace; word-break: break-all; }
+.felt .bar i { width: 0; transition: width .4s; }
+.felt .saving { display: grid; gap: 14px; margin-bottom: 14px; }
+.felt .saving > div { display: grid; gap: 5px; justify-items: start; }
+.felt .saving > div[hidden] { display: none; }
+.felt .howto { border-top: 2px dashed rgba(255,255,255,.75); padding: 12px 0 0; }
+.felt .howto p { max-width: none; }
+.felt .howto h3 { font: 400 22px/1.2 Chewy, cursive; color: #5a3a22; margin: 0 0 4px; }
+.felt .howto p { margin: 0 0 8px; }
+.felt .howto ol { margin: 0 0 16px; padding-left: 22px; }
+.felt .howto .note { margin: 0; }
+.felt .extra { border-top: 2px dashed rgba(255,255,255,.75); margin-top: 18px; padding-top: 14px; }
+.felt .extra h3 { font: 400 22px/1.2 Chewy, cursive; color: #5a3a22; margin: 0 0 4px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.felt .extra h3 span { font: 800 12.5px Nunito, system-ui, sans-serif; background: #fff; color: var(--ink); border-radius: 99px; padding: 2px 10px; }
+.felt .extra p { margin: 0 0 10px; }
+.felt .extra .row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.felt .extra .found + p { margin: 10px 0 0; }
+.felt .extra .link { font: inherit; font-weight: 700; background: none; border: 0; padding: 0; color: var(--ink); text-decoration: underline; cursor: pointer; }
+.felt #save-status { margin: 0; font-weight: 700; }
+.felt #save-status:empty { display: none; }
+</style>
+</head>
+<body class="felt">
+<div class="stars" aria-hidden="true">
+  <i style="left:4%;top:120px;transform:rotate(-12deg)"></i>
+  <i style="right:6%;top:200px;width:54px;height:54px;transform:rotate(14deg)"></i>
+  <i style="left:7%;top:62%;width:28px;height:28px"></i>
+  <i style="right:9%;top:78%;transform:rotate(-20deg)"></i>
+</div>
+
+<main class="wrap">
+  <header>
+    <h1>Naughty Bear <span>for the Nintendo Switch</span></h1>
+    <p class="lede">Make the Switch version of Naughty Bear from your own copy of the Xbox 360 game, right here in your
+      browser. Your copy never leaves your computer: nothing is uploaded.</p>
+    <div class="facts"><span><b>Needs</b> your Naughty Bear: Gold Edition (Games on Demand)</span><span><b>Takes</b> about 15 to 45 minutes, once</span><span><b>Gives</b> the folder for your SD card</span><span><b>Plays</b> single player only, no online multiplayer</span></div>
+  </header>
+
+  <section class="steps">
+    <article class="step active" id="s1">
+      <div class="patch">
+        <span class="no">1</span>
+        <h2>Your copy of the game</h2>
+        <p>Pick the folder of your Games on Demand download (the <code>464F07D8</code> folder, as your Xbox 360 keeps it),
+          or a folder with the game's files and <code>default.xex</code> in it, or with its disc image (<code>.iso</code>). It must be <b>Naughty Bear: Gold
+          Edition</b>, the version the port is made for: the page checks that for you.</p>
+        <div class="drop" role="button" tabindex="0">Drop the folder here, or click to pick it<small>It stays on this computer</small></div>
+        <input id="pick" type="file" webkitdirectory hidden>
+        <p class="note looking" hidden>Looking at your copy...</p>
+        <div class="found" hidden><span class="tick" aria-hidden="true">✓</span><div><b id="found-name"></b><br><span class="note"><span id="found-kind"></span> · <span id="found-check"></span></span></div></div>
+        <div class="problem" hidden><span class="text"></span><details hidden><summary>Details</summary><pre></pre></details></div>
+        <div class="extra" id="lsfg">
+          <h3>Frame generation <span>Optional</span></h3>
+          <p>Pushes 30 fps to 60. It needs your own <code>Lossless.dll</code> from <b>Lossless Scaling</b> (3.2.2 or 3.3.0). You can
+            skip this and add it later.</p>
+          <div class="row"><button class="btn small" id="lsfg-button">Pick Lossless.dll</button><span class="note">It stays on this computer</span></div>
+          <input id="lsfg-pick" type="file" accept=".dll" hidden>
+          <div class="found" hidden><span class="tick" aria-hidden="true">✓</span><div><b>Lossless.dll</b><br><span class="note">A version that works · goes on your SD card with the game · <button class="link" id="lsfg-remove">Remove</button></span></div></div>
+          <p class="note after" hidden>Turn it on in the game: hold <b>−</b>, then Graphics, Frame generation.</p>
+          <div class="wrong problem" role="status" hidden>This isn't a Lossless.dll that frame generation can use. You can still build the game without it.</div>
+        </div>
+      </div>
+    </article>
+
+    <article class="step locked" id="s2">
+      <div class="patch">
+        <span class="no">2</span>
+        <h2>Build it for the Switch</h2>
+        <p data-before>Your browser turns the game's Xbox 360 code into code for the Switch and puts it together with the
+          port. It downloads its tools first (about 120 MB), then takes a while: the faster the computer, the shorter. Keep
+          this tab open and the computer awake; you can do other things meanwhile.</p>
+        <p data-before><button class="btn" id="start">Start building</button></p>
+        <div class="running" hidden>
+          <ul class="tasks" id="tasks">
+            <li data-task="tools"><span class="state"></span>Downloading the tools<span class="note"></span></li>
+            <li data-task="recompile"><span class="state"></span>Recompiling the game's code<span class="note"></span></li>
+            <li data-task="compile"><span class="state"></span>Compiling for the Switch<span class="note"></span></li>
+            <li data-task="link"><span class="state"></span>Linking<span class="note"></span></li>
+            <li data-task="shaders"><span class="state"></span>Translating the game's shaders<span class="note"></span></li>
+            <li data-task="cache"><span class="state"></span>Compiling the shaders for the Switch<span class="note"></span></li>
+          </ul>
+          <div class="bar" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+          <p class="note" id="eta">Keep this tab open.</p>
+        </div>
+        <div class="done found" hidden><span class="tick" aria-hidden="true">✓</span><div><b id="built-time"></b><br>
+          <span class="note">naughty-bear.nro, sha256 <span class="sha" id="built-sha"></span></span></div></div>
+        <div class="problem" hidden><span class="text"></span><details hidden><summary>Details</summary><pre></pre></details></div>
+      </div>
+    </article>
+
+    <article class="step locked" id="s3">
+      <div class="patch">
+        <span class="no">3</span>
+        <h2>Put it on your SD card</h2>
+        <p>Pick the one that fits:</p>
+        <div class="saving">
+          <div id="folder-way"><button class="btn" id="save-folder">Save to the SD card</button>
+            <span class="note">The easiest: with the card in this computer, pick the card itself and everything goes in the right place.</span></div>
+          <div><button class="btn small" id="save-zip">Download a zip</button>
+            <span class="note">Everything in one file, about 900 MB. Unzip it and put the <code>naughty-bear</code> folder in the <code>switch</code> folder on your card.</span></div>
+          <div><button class="btn small" id="save-port">Update only</button>
+            <span class="note">A small zip with a new version of the port, without the game, for when the game is already on your card. Put it in the same place and replace the old files.</span></div>
+          <p class="note" id="save-status" role="status"></p>
+        </div>
+        <div class="howto">
+          <h3>Recommended: a 39-bit, 4-core forwarder</h3>
+          <p>A forwarder is an icon on the HOME Menu that starts the game. With this one, the game runs at its best.</p>
+          <ol>
+            <li>In Sphaira, make a forwarder of <code>switch/naughty-bear/naughty-bear.nro</code> with a <b>39-bit</b> address space.</li>
+            <li>Start the game from it once and close it. The game now sets the forwarder to <b>4 cores</b> by itself.</li>
+            <li>Start it again: from now on it runs on all 4 cores.</li>
+          </ol>
+          <h3>Without a forwarder (3 cores)</h3>
+          <p>Hold <b>R</b> while you start any installed game, and pick Naughty Bear in the Homebrew Menu. Don't start it from the
+            Album: that doesn't give the game enough memory.</p>
+          <p class="note">The very first start takes a little longer: it prepares the shaders.</p>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <footer>
+    A fan port, not made or endorsed by the game's makers. Naughty Bear © 505 Games, made by Artificial Mind &amp; Movement.
+    The port is free software (GPL-3.0): <a href="https://github.com/HolyJoey/naughty-bear-nx">source on GitHub</a>. You need your own copy of the game; this site
+    contains none of it. It is built on ChanseyIsTheBest's renut_nx_ultimate_base, and translates the shaders with the tools
+    of its web installer. Everything this page uses and its licenses: <a href="LICENSE">license</a>,
+    <a href="THIRD_PARTY_NOTICES.md">the port's notices</a>, <a href="shaders/NOTICES.md">the shader tools' notices</a>.
+    Copyright © 2026 HolyJoey (the Naughty Bear port) and ChanseyIsTheBest (the base).
+  </footer>
+</main>
+
+<script type="module" src="app.mjs"></script>
+</body>
+</html>
