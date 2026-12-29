@@ -63,7 +63,7 @@ class GameMenuDialog : public rex::ui::ImGuiDialog {
 
   // The F8 bind (the UI thread): opens the menu, or closes it when open.
   void Toggle();
-  bool WantsFrame() const override { return state_ != State::kClosed; }
+  bool WantsFrame() const override;  // naughty-bear-nx: also closed, when asked to open (NbRequestGameMenu)
 
   // One choice of a setting: its text, its value as the key takes it (SetFlagByName) and as the file writes it.
   struct Choice {

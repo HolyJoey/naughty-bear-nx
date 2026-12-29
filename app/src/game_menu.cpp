@@ -1970,6 +1970,11 @@ GameMenuDialog::Setting* GameMenuDialog::Chosen() {
 static std::atomic<bool> g_open_request{false};
 extern "C" void NbRequestGameMenu() { g_open_request.store(true, std::memory_order_relaxed); }
 
+// The drawer leaves OnDraw out while no dialog wants a frame, and a request (or the test's time) is looked at there.
+bool GameMenuDialog::WantsFrame() const {
+  return state_ != State::kClosed || g_open_request.load(std::memory_order_relaxed) || REXCVAR_GET(game_menu_test_s) > 0;
+}
+
 void GameMenuDialog::OnDraw(ImGuiIO& io) {
   if (g_open_request.exchange(false, std::memory_order_relaxed) && state_ == State::kClosed)
     Open();
