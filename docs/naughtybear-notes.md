@@ -141,6 +141,13 @@ of the scripts this port uses. The SDK configures with the linux-amd64 preset an
 - `input_menu_combo_also = "MINUS"` held 0.5 s opens the menu; a shorter press reaches the game when it is let go (for
   0.12 s): the tutorials' "Do you want to know more?" prompts want the 360's Back, which the menu kept before.
 
+## The crash in 10-4, seen once
+
+The game's physics asked whether two bodies may touch, and the pointer to one of them led to memory the game never had. The
+cause isn't known; many later runs of 10-4 went well. Not it, as far as tests show: two threads changing the physics list,
+a full list, too little memory. The port checks both bodies first: if one isn't there, the two don't touch, the game goes on, and
+the log gets both in lines with `[physics]` (`app/src/naughtybear_physics.cpp`). A log with such a line is worth sending in.
+
 ## Console fixes of 2026-12-20
 
 - The crash in the first level after the gate (twice): the device's segment buffer at +0x3500, which the game's

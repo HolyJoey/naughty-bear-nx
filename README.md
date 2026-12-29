@@ -89,8 +89,6 @@ and prompts, and choosing Multiplayer says that it isn't available.
 
 - Below 30 fps in busy places at the standard clocks (see [Speed](#speed)).
 - A short stop where the game loads the next area, such as at a gate.
-- Only the first episode has been played on the Switch so far. All ten start and play in an emulator, but nobody has
-  finished the game yet.
 
 ## Problems?
 
@@ -103,7 +101,7 @@ problem happens, and send `sd:/switch/naughty-bear/logs/` and `deko3d.log` next 
 ## Building
 
 See [docs/building.md](docs/building.md). What's special to this game is in
-[docs/naughtybear-notes.md](docs/naughtybear-notes.md). The levels checked so far: [docs/tested-levels.md](docs/tested-levels.md).
+[docs/naughtybear-notes.md](docs/naughtybear-notes.md).
 
 ## Credits
 
