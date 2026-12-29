@@ -30,9 +30,6 @@ You build the game yourself from your own copy, in your browser. Nothing is uplo
 **A new version of the port:** build it again and pick **Update only** at the end, a small zip without the game's files.
 Your save and your settings stay.
 
-**Rather not in the browser?** The [release](https://github.com/HolyJoey/naughty-bear-nx/releases) has the same builder
-as a script for Windows, Linux, Steam Deck and Apple Silicon Macs. It makes exactly the same file. Its `README.txt` says how.
-
 Made a new forwarder and the Switch says the game can't start? Delete the old forwarder's
 `atmosphere/contents/<its id>/` folder and start it again.
 

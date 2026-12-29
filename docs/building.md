@@ -53,7 +53,7 @@ are not tested for this game.
 `tools/web/` (Clang, lld and the recompiler for the browser) make the NRO from a player's own copy of the game. The
 scripts and the website must make byte-identical files.
 
-The plan (2026-12-22):
+How it works:
 - **What the player's computer builds:** only what is made from the game: the recompiled code (the base's own
   recompiler from `sdk/`, then `tools/post_codegen.py`) and the translated shaders. Everything else (the runtime, the
   port, libnx, deko3d, FFmpeg, ...) comes compiled in the kit.
@@ -94,7 +94,9 @@ The plan (2026-12-22):
   to the player's own recompiled code instead (`tools/builder/patch_make.cpp` makes it, `site/lib/patch.js` applies it,
   about a second). The patch holds words of the port's own source code (`tools/builder/patch_words.py`) and places in the
   player's files, nothing of the game: the maker refuses to write any other word or number.
-- **Order:** Linux scripts first (byte-identical to the release NRO), then Windows and macOS, then the web installer.
+- **The kit needs what the tools read,** `sdk/src` too: without it some optimising steps do nothing, silently. After a change
+  compare the `app/generated` of a `build_pack.py --keep` folder with your own.
+- **Publishing the website:** `work/site-dist` (`tools/web/make_site.py`) as the only commit of the branch `gh-pages`.
 
 ## Relinking FFmpeg or libmspack
 

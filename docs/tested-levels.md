@@ -1,6 +1,7 @@
 # Levels checked
 
-What has been checked in each level, and what hasn't. Last updated 2026-12-24, for version `354c2b42`.
+What has been checked in each level, and what hasn't. The table is from 2026-12-24, for version `354c2b42`; the runs of version
+1.0 are [below](#version-10).
 
 - **This was in an emulator (Ryujinx), not on a Switch.** It shows that a level loads, draws and doesn't stop. It says
   nothing about the speed on the console.
@@ -67,6 +68,12 @@ Chapter 0 is the episode itself, 1 to 4 are its challenges, as in the menu.
 
 "-" means not run that way. Episodes 1 to 7 ran on the builds just before `354c2b42`. That version adds more shaders, more
 memory for the game and the physics check below.
+
+## Version 1.0
+
+2026-12-29, after the move to the newest base: 1-0 to 10-0 and 10-4, one run each in TV mode, 7 minutes a run. No crash, no error, no
+missing shader. 5-0 and 8-0 ran with the render thread, now the default, the others without it. 5-0 and 9-0 ran once more
+with later builds. On a Switch: two sessions in the first episode, no errors.
 
 ## Longer runs
 
