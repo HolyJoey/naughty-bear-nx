@@ -234,9 +234,9 @@ constexpr uint16_t kButtonA = 0x1000;  // XINPUT_GAMEPAD_A
 
 extern "C" bool NbMainMenuShowing() { return g_main_menu.load(std::memory_order_relaxed); }
 
-extern "C" REX_FUNC(__imp__sub_82B63988);
-extern "C" REX_FUNC(__imp__sub_829DF6C0);
-extern "C" REX_FUNC(__imp__sub_8259BD38);
+REX_EXTERN(__imp__sub_82B63988);
+REX_EXTERN(__imp__sub_829DF6C0);
+REX_EXTERN(__imp__sub_8259BD38);
 
 // Unpacks one piece of a game package (r4 bytes) to where the pointer at r6 points, and moves that pointer on.
 // Afterwards the piece's Xbox LIVE texts are hidden.

@@ -14,7 +14,7 @@
 
 extern "C" bool RexGmIsCommitted(uint64_t window_address);  // sdk/src/core/guest_memory_switch.h
 
-extern "C" REX_FUNC(__imp__sub_82A8A118);
+REX_EXTERN(__imp__sub_82A8A118);
 
 namespace {
 
