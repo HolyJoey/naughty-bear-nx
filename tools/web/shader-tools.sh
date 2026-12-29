@@ -6,7 +6,7 @@
 # (default work/emsdk-dl/emsdk; https://github.com/emscripten-core/emsdk).
 set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-COMMIT=9e07c8d
+COMMIT=3f1aa30
 OUT=$ROOT/work/shader-tools
 SOURCE=${INSTALLER:-https://github.com/ChanseyIsTheBest/renut_nx_ultimate_installer}
 rm -rf "$OUT"

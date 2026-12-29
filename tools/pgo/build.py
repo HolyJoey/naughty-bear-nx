@@ -45,7 +45,7 @@ def merge(result, recordings):
     text = subprocess.run(["llvm-profdata-21", "merge", "--text", "-o", "-", *recordings], check=True, capture_output=True, text=True).stdout
     head, _, rest = text.partition("\n:ir\n")
     records = [r for r in rest.split("\n\n") if r.strip()]
-    kept = [r for r in records if ";" not in r.lstrip("\n").split("\n", 1)[0]]
+    kept = [r for r in records if "/" not in r.lstrip("\n").split("\n", 1)[0]]
     part = pathlib.Path(result).with_suffix(".txt")
     part.write_text(head + "\n:ir\n" + "\n\n".join(kept) + "\n\n")
     subprocess.run(["llvm-profdata-21", "merge", "-o", result, str(part)], check=True)

@@ -126,7 +126,8 @@ def main():
         flags, first = flags_of(command)
         kinds[name] = base + flags + (["-include", str(ROOT / "app/generated/renut_pch.h")] if first else [])
         # What the game runs most (tools/pgo): Clang makes that faster. pgso: what the recordings didn't reach isn't made small
-        kinds[name] += [f"-fprofile-use={ROOT / PROFILE}", "-mllvm", "-pgso=false"]
+        # static-func: the hot copies are functions of their own file; its name without a folder, the same on every computer.
+        kinds[name] += ["-mllvm", "-static-func-full-module-prefix=false", f"-fprofile-use={ROOT / PROFILE}", "-mllvm", "-pgso=false"]
 
     # The headers they include, asked from Clang
     hot = sorted((ROOT / "app/src/cpu").glob("banjo_hot_guest.cpp")) + sorted((ROOT / "app/src/cpu").glob("banjo_hot_shard_*.cpp"))
@@ -198,6 +199,9 @@ def main():
         else:
             order.append(a)
         i += 1
+    # The tables the program finds by their section's name (the settings, the copies in place, the reads the crash handler lets
+    # pass): GNU's linker keeps them, LLVM's drops them unless told
+    order[:0] = ["-z", "nostart-stop-gc"]
     subprocess.run(["llvm-ar-21", "qcD", str(lib / "libport.a")] + objects, check=True)
 
     # The linker script, with what LLVM's linker needs

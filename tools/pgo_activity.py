@@ -76,8 +76,28 @@ def generated_names(gen):
     return names
 
 
+def activity_clang(path):
+    """naughty-bear-nx (2026-12-29): the same from Clang's recording (tools/builder/game_code.profdata): the sum of a
+    function's block counts. LLVM_PROFDATA: the llvm-profdata of its version (default llvm-profdata-21)."""
+    import subprocess
+    text = subprocess.run([os.environ.get('LLVM_PROFDATA', 'llvm-profdata-21'), 'show', '--all-functions', '--counts', path],
+                          check=True, capture_output=True, text=True).stdout
+    act, matched, other, sub = {}, 0, 0, None
+    for line in text.split('\n'):
+        name = re.match(r'  (\S+):$', line)
+        if name:
+            m = re.fullmatch(r'(?:.*;)?(?:__imp__)?(sub_[0-9A-F]{8})', name.group(1))
+            sub = m and m.group(1)
+            matched, other = matched + bool(sub), other + (not sub)
+        elif sub and 'Block counts: [' in line:
+            act[sub] = act.get(sub, 0) + sum(int(c) for c in re.findall(r'\d+', line.split('[', 1)[1]))
+    return act, matched, other
+
+
 def activity(pgo_dir, gen):
     """({'sub_X': arc activity}, matched records, other records) of the .gcda files in pgo_dir."""
+    if os.path.isfile(pgo_dir):
+        return activity_clang(pgo_dir)
     names = generated_names(gen)
     act, matched, other = {}, 0, 0
     for path in glob.glob(os.path.join(pgo_dir, '*.gcda')):

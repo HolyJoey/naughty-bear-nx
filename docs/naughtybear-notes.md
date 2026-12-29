@@ -162,3 +162,34 @@ of the scripts this port uses. The SDK configures with the linux-amd64 preset an
 - The game waits between two frames while the port menu is open (`renut_menu_pauses_game`, hooks/draw.cpp).
 - The tiles: "Naughty Bear" 0.2.0, and "Naughty Bear (PGO recording)" for the instrumented build. The card's folder is
   `switch/naughty-bear` with `naughty-bear.nro`.
+
+## The base's ports 988 to 2099 (2026-12-29)
+
+LAST = 4618885 (port 987), NEWEST = 4ed568f (port 2099): every commit between, merged in one step; the base's docs, its library of natives
+and Katamari's own files are not in this repository.
+- Layout: what the base named in ports 1099 to 1106 has this game's places (XDK 2.0.9328). Read in the game's code: the vertical blank's
+  callback and count at 0x4170 / 0x4174 (its handler, sub_82F335xx), EndTiling's clear depth and stencil at 0x3450 / 0x3454. The tiling
+  block has 8 bytes between the flags and the clear colour that Katamari's has not (d3d_native.h's assertion says so).
+- The scissor of `renut_clear_scissor` is asked in draw.h's ReadClearViewport now, and only read when the scissor test is on.
+- The port menu has the base's pages, drawn in felt: Game (frame rate, FPS counter, camera), Graphics (resolution and upscaling,
+  anti-aliasing, frame generation), Controls (buttons, sticks, rumble), System, Achievements. One player's buttons. Not rows here:
+  brightness, sideways Joy-Con, the right stick as a throttle, LSFG's 25 x2 and 20 x2 and its sizes. MAKO's sharpness and TAA's rows show
+  only while those are chosen. SMAA stays the default anti-aliasing (the base's is CMAA2 for Katamari).
+- Unchanged: thread priorities, no APM or clkrst, one frame of `Off` or 30.
+- uam changed: the new one is built in `out/deko3d_tools_new` (`RENUT_DEKO3D_TOOLS` names the folder for the tools), as another project
+  uses the old folder.
+- The PC build on Linux needed the generated header's plain address form (pch_h.inja): the other one is ARM's instructions.
+- Two things that were silent, both from tables the program finds by their section's name: GCC 15.2 gives an `extern "C"` variable in an
+  unnamed namespace a C++ name (cvar.cpp: the settings table was dropped, every key of the toml ignored), so the names are said to the
+  assembler; and LLVM's linker drops such tables unless told (`-z nostart-stop-gc`, make_kit.py): the settings, the copies in place and
+  the reads the crash handler lets pass. `nm <elf> | grep __start_rex` must show addresses for all of them, no `w` or `U`.
+- Clang refuses `(*)[]` in an asm operand (tools/batch9): `(*)[REX_ALL_GUEST]`.
+- The machine copies, for the first time (the lists were empty since the start of this port): app/src/cpu/hot/localized_bulk.txt (156
+  functions), app/config/hot_functions.txt and hot_edges.txt, made from the recording of real play
+  (tools/builder/game_code.profdata; tools/pgo_activity.py reads Clang's too): 100 functions do 80 % of the game's work. Checked on the PC:
+  219 million calls compared, 156 of 156 reached, one difference, in r4 of sub_82AB8A58: there the generated original has a 48 byte memcpy
+  that leaves r4 as it was, the copy leaves it as the console does; nobody reads it. The run with garbage in the dead registers is clean.
+  tools/copy_writeback_check.py names sub_82C863B0 r7: a false alarm (the member stores it to the context through `t_r7`).
+- A recording keeps the functions of their own file now (`-static-func-full-module-prefix=false`): without that the copies had no counts.
+- An emulator test of the installer's kind of NRO needs the installer's deko3d_glsl.bin (tools/builder/shaders.mjs), not the everyday one:
+  with that one no shader is known and the screen stays black.
