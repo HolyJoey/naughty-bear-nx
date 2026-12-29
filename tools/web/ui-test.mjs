@@ -1,11 +1,12 @@
 // Clicks through the real page in headless Chromium: picks the game folder, builds, downloads the zip.
-//   node tools/web/ui-test.mjs <game folder> <work/site-dist> <download folder>
+//   node tools/web/ui-test.mjs <game folder> <work/site-dist> <download folder> [<your own Lossless.dll>]
+// With a Lossless.dll it is picked too, after a wrong file, and must be in everything that is saved.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-const [game, dist, downloads] = process.argv.slice(2);
+const [game, dist, downloads, lossless] = process.argv.slice(2);
 const here = new URL('.', import.meta.url).pathname;
 const server = spawn('node', [join(here, 'serve.mjs'), dist, '8124'], { stdio: 'ignore' });
 const profile = mkdtempSync(join(tmpdir(), 'chromium-'));
@@ -52,6 +53,23 @@ await send('DOM.setFileInputFiles', { nodeId: input.nodeId, files: [game] });
 console.log('picked:', await evaluate(`document.querySelector('#pick').files.length + ' files, first ' + document.querySelector('#pick').files[0]?.webkitRelativePath`));
 await waitFor(`!document.querySelector('#s1 .found').hidden || !document.querySelector('#s1 .problem').hidden`, 'the check', 120);
 console.log('step 1:', await evaluate(`document.querySelector('#s1 .found').hidden ? 'PROBLEM ' + document.querySelector('#s1 .problem').textContent : document.querySelector('#s1 .found').textContent.trim()`));
+const lsfgState = () => evaluate(`['.row','.found','.after','.wrong'].map(s => s + (document.querySelector('#lsfg ' + s).hidden ? '-' : '+')).join(' ')`);
+if (lossless) {
+  const field = await send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '#lsfg-pick' });
+  const pickLossless = async (file, want, what) => {
+    await send('DOM.setFileInputFiles', { nodeId: field.nodeId, files: [file] });
+    await new Promise((r) => setTimeout(r, 1500));
+    const got = await lsfgState();
+    console.log(`frame generation, ${what}: ${got}`);
+    if (got !== want) { console.log('WRONG, not', want); stop(1); }
+  };
+  const taken = '.row- .found+ .after+ .wrong-';
+  await pickLossless(join(dist, 'index.html'), '.row+ .found- .after- .wrong+', 'a wrong file');
+  await pickLossless(lossless, taken, 'the right one');
+  await evaluate(`document.querySelector('#lsfg-remove').click()`);
+  console.log('frame generation, removed:', await lsfgState());
+  await pickLossless(lossless, taken, 'again');
+}
 await evaluate(`document.querySelector('#start').click()`);
 const t0 = Date.now();
 let last = '';
@@ -86,6 +104,7 @@ console.log('saved to a folder:', await evaluate(`(async () => {
   const walk = async (d) => { let n = 0, size = 0; for await (const [, h] of d.entries()) { if (h.kind === 'file') { n++; size += (await h.getFile()).size; } else { const r = await walk(h); n += r.n; size += r.size; } } return { n, size }; };
   const home = await (await root.getDirectoryHandle('switch')).getDirectoryHandle('naughty-bear');
   const sha = async (name) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await (await (await home.getFileHandle(name)).getFile()).arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return JSON.stringify({ status: document.querySelector('#save-status').textContent, ...(await walk(home)), nro: await sha('naughty-bear.nro'), shaders: await sha('deko3d_glsl.bin'), cache: await sha('deko3d_shaders.bin') });
+  return JSON.stringify({ status: document.querySelector('#save-status').textContent, ...(await walk(home)), nro: await sha('naughty-bear.nro'), shaders: await sha('deko3d_glsl.bin'), cache: await sha('deko3d_shaders.bin'),
+    lossless: await home.getDirectoryHandle('lsfg').then(async (d) => (await (await d.getFileHandle('Lossless.dll')).getFile()).size, () => 'none') });
 })()`));
 stop(0);

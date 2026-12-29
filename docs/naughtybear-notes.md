@@ -155,8 +155,8 @@ of the scripts this port uses. The SDK configures with the linux-amd64 preset an
   (`RenutHoldPresentation`, present.cpp), and A goes down from the first read.
 - Frame generation: no longer off with the frame cap at 30 (the game's rate, what x2 wants); Off / On (2x) in the menu,
   Quality mode by default (`renut_lsfg_performance = false`), the cache only from the game's `lsfg/Cache`
-  (`renut_lsfg_folder = ""`). It needs a Lossless.dll that still carries the SPIR-V shaders (Lossless Scaling 3.2.2;
-  3.3.0 has only DXBC, which lsfg-deko3d cannot read). Its state is in deko3d.log ("lsfg: ... real fps, ... shown").
+  (`renut_lsfg_folder = ""`). It needs a Lossless.dll: up to Lossless Scaling 3.2.2 it has SPIR-V shaders, 3.3.0 has
+  only DXBC, which the base converts since its port 1120 (lsfg_dxbc.cpp). The website asks for it (site/lsfg.mjs, the same test). Its state is in deko3d.log ("lsfg: ... real fps, ... shown").
 - The FPS counter (Game style) and Status Monitor (SaltyNX) count the generated frames too
   (`RexSwitchPerfGeneratedFrame`, switch_perf.cpp; the profiler's "game N fps" stays the game's own).
 - The game waits between two frames while the port menu is open (`renut_menu_pauses_game`, hooks/draw.cpp).

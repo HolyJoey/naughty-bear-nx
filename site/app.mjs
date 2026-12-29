@@ -1,6 +1,7 @@
 // The builder page: pick the game, build, save. Everything runs here; nothing is uploaded.
 import { findGame, loadTools, buildAll, sha256, KNOWN, BuildError } from './build.mjs';
 import { ZipWriter } from './zip.mjs';
+import { isLossless, MAX_BYTES } from './lsfg.mjs';
 
 const $ = (s) => document.querySelector(s);
 const show = (sel, on = true) => document.querySelectorAll(sel).forEach((el) => { el.hidden = !on; });
@@ -96,6 +97,24 @@ drop.ondrop = async (e) => {
   drop.classList.remove('over');
   pick(await entriesFromDrop([...e.dataTransfer.items]));
 };
+
+// Frame generation, for who wants it: the player's own Lossless.dll, put on the card with the game
+let lossless = null;
+function showLossless(wrong = false) {
+  show('#lsfg .row', !lossless);
+  show('#lsfg .found, #lsfg .after', !!lossless);
+  show('#lsfg .wrong', wrong);
+}
+$('#lsfg-button').onclick = () => $('#lsfg-pick').click();
+$('#lsfg-pick').onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const bytes = file.size <= MAX_BYTES ? new Uint8Array(await file.arrayBuffer()) : new Uint8Array(0);
+  e.target.value = ''; // so the same file can be picked again
+  lossless = isLossless(bytes) ? bytes : null;
+  showLossless(!lossless);
+};
+$('#lsfg-remove').onclick = () => { lossless = null; showLossless(); };
 
 // ---------------------------------------------------------------- 2. the build
 function workerCount() {
@@ -204,8 +223,10 @@ $('#start').onclick = async () => {
 };
 
 // ---------------------------------------------------------------- 3. saving
-// The files for the SD card, in switch/naughty-bear/: the port's (the program, the shaders and those compiled) and the game's in game/
-const portFiles = () => [['naughty-bear.nro', built.nro], ['deko3d_glsl.bin', built.shaders], ['deko3d_shaders.bin', built.cache]];
+// The files for the SD card, in switch/naughty-bear/: the port's (the program, the shaders and those compiled), the player's
+// Lossless.dll if there is one, and the game's in game/
+const portFiles = () => [['naughty-bear.nro', built.nro], ['deko3d_glsl.bin', built.shaders], ['deko3d_shaders.bin', built.cache],
+  ...(lossless ? [['lsfg/Lossless.dll', lossless]] : [])];
 function* gameFiles() {
   for (const e of game.entries) {
     if (e.path.split('/')[0] === '$SystemUpdate') continue; // an Xbox system update: the port has no use for it
@@ -235,7 +256,10 @@ async function saveTo(root) {
       await w.close();
     };
     const home = await dir(root, 'switch/naughty-bear');
-    for (const [name, bytes] of portFiles()) await write(home, name, bytes);
+    for (const [name, bytes] of portFiles()) {
+      const parts = name.split('/');
+      await write(await dir(home, parts.slice(0, -1).join('/')), parts.at(-1), bytes);
+    }
     const files = [...gameFiles()];
     const total = files.reduce((n, e) => n + (e.size || 0), 0);
     let done = 0;

@@ -85,6 +85,13 @@ footer a { color: inherit; }
 .felt .howto p { margin: 0 0 8px; }
 .felt .howto ol { margin: 0 0 16px; padding-left: 22px; }
 .felt .howto .note { margin: 0; }
+.felt .extra { border-top: 2px dashed rgba(255,255,255,.75); margin-top: 18px; padding-top: 14px; }
+.felt .extra h3 { font: 400 22px/1.2 Chewy, cursive; color: #5a3a22; margin: 0 0 4px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.felt .extra h3 span { font: 800 12.5px Nunito, system-ui, sans-serif; background: #fff; color: var(--ink); border-radius: 99px; padding: 2px 10px; }
+.felt .extra p { margin: 0 0 10px; }
+.felt .extra .row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.felt .extra .found + p { margin: 10px 0 0; }
+.felt .extra .link { font: inherit; font-weight: 700; background: none; border: 0; padding: 0; color: var(--ink); text-decoration: underline; cursor: pointer; }
 .felt #save-status { margin: 0; font-weight: 700; }
 .felt #save-status:empty { display: none; }
 </style>
@@ -118,6 +125,16 @@ footer a { color: inherit; }
         <p class="note looking" hidden>Looking at your copy...</p>
         <div class="found" hidden><span class="tick" aria-hidden="true">✓</span><div><b id="found-name"></b><br><span class="note"><span id="found-kind"></span> · <span id="found-check"></span></span></div></div>
         <div class="problem" hidden><span class="text"></span><details hidden><summary>Details</summary><pre></pre></details></div>
+        <div class="extra" id="lsfg">
+          <h3>Frame generation <span>Optional</span></h3>
+          <p>Pushes 30 fps to 60. It needs your own <code>Lossless.dll</code> from <b>Lossless Scaling</b> (3.2.2 or 3.3.0). You can
+            skip this and add it later.</p>
+          <div class="row"><button class="btn small" id="lsfg-button">Pick Lossless.dll</button><span class="note">It stays on this computer</span></div>
+          <input id="lsfg-pick" type="file" accept=".dll" hidden>
+          <div class="found" hidden><span class="tick" aria-hidden="true">✓</span><div><b>Lossless.dll</b><br><span class="note">A version that works · goes on your SD card with the game · <button class="link" id="lsfg-remove">Remove</button></span></div></div>
+          <p class="note after" hidden>Turn it on in the game: hold <b>−</b>, then Graphics, Frame generation.</p>
+          <div class="wrong problem" role="status" hidden>This isn't a Lossless.dll that frame generation can use. You can still build the game without it.</div>
+        </div>
       </div>
     </article>
 

@@ -18,6 +18,7 @@ You build the game yourself from your own copy, in your browser. Nothing is uplo
 1. Open **[the installer](https://holyjoey.github.io/naughty-bear-nx/)** on a computer and pick your copy: the Games on
    Demand folder (`464F07D8`), or a folder with the game's files or its disc image (`.iso`) in it. The page checks that it
    is the right version.
+   For frame generation you can pick your own `Lossless.dll` here too (optional).
 2. Press **Start building** and keep the tab open. It takes about 15 to 45 minutes, once.
 3. Save it to your SD card. Everything ends up in `sdmc:/switch/naughty-bear/`.
 4. **Recommended: a 39-bit, 4-core forwarder.** Make a forwarder of `naughty-bear.nro` with a 39-bit address space (in
@@ -80,8 +81,9 @@ Defaults: 30 fps cap on, camera speed 100 %, full resolution, SMAA on, dynamic r
 render thread on, FPS counter off.
 
 **Frame generation** doubles the frames shown, 30 to 60, with LSFG (Quality mode by default). The FPS counter and
-Status Monitor count the generated frames too. It needs your own `Lossless.dll` from **Lossless Scaling 3.2.2**;
-newer versions don't carry the shaders the Switch needs. Nothing from Lossless Scaling is included.
+Status Monitor count the generated frames too. It needs your own `Lossless.dll` from **Lossless Scaling** (3.2.2 or 3.3.0).
+Pick it in the installer (optional, step 1), or put it in `sdmc:/switch/naughty-bear/lsfg/` yourself. Nothing from Lossless
+Scaling is included.
 
 The port never changes the console's clocks or performance mode. There's no Xbox LIVE: the port hides its messages
 and prompts, and choosing Multiplayer says that it isn't available.
