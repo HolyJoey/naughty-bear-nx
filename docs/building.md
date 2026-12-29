@@ -42,8 +42,8 @@ are not tested for this game.
      `sdmc:/naughty-bear-pgo/<N>.profraw` every minute.
   3. `python3 tools/pgo/build.py merge tools/builder/game_code.profdata <the recordings>`, then a new kit.
 
-  The present one is ten emulator sessions in the first seven episodes (2026-12-23). On the Switch at stock clocks, with the
-  kernel waits and thread priorities of the same day: 45 ms a frame against 54 in scenes of 1,500 draws.
+  The present one is six emulator sessions, in episodes 1, 2, 4, 5, 7 and 10 (2026-12-29). The one before it, on the Switch at
+  stock clocks and with the kernel waits and thread priorities of its day: 45 ms a frame against 54 in scenes of 1,500 draws.
 - **Measuring on the console:** `prototype_report_seconds` is 0 for play. The full report every 10 s stops the game for 60 to
   100 ms, so frame times are measured with `log_level = "warn"`, `renut_report_pacing_only = true` and 10 there.
 

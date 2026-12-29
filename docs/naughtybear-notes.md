@@ -193,3 +193,5 @@ and Katamari's own files are not in this repository.
 - A recording keeps the functions of their own file now (`-static-func-full-module-prefix=false`): without that the copies had no counts.
 - An emulator test of the installer's kind of NRO needs the installer's deko3d_glsl.bin (tools/builder/shaders.mjs), not the everyday one:
   with that one no shader is known and the screen stays black.
+- The hooks of the port itself call the original through `REX_EXTERN(__imp__sub_X)`, never `extern "C" REX_FUNC(...)`: the game's code takes the
+  registers' place from x27 now, and the hook's compiler may use x27. `tools/fixed_ctx_check.py <elf> --objdump <objdump>` must say 0 and 0.
