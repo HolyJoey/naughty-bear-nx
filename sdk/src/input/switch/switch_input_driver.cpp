@@ -1599,7 +1599,9 @@ template <bool kSingle, typename Sample>
   // Port 1471: the shortcuts and the combo below are two buttons or more each, so with fewer down there is nothing to begin; a press
   // that is going on (menu_shortcuts, trigger_seen) is still followed to its end.
   const bool several = rex::input::switchpad::SeveralHeld(menus);
-  if (several || (slot.menu_shortcuts | slot.trigger_seen) != 0) DispatchMenuShortcuts(slot, menus);
+  // naughty-bear-nx (2026-12-29): or one button is the menu's by its hold (input_menu_combo_also = "MINUS"; combo_also.h's mode 3, as the
+  // poll before this one left it): with the two-button test alone, holding - no longer opened the menu.
+  if (several || (slot.menu_shortcuts | slot.trigger_seen) != 0 || slot.combo_also.mode == 3) DispatchMenuShortcuts(slot, menus);
   if (several && !no_combos) p.held = WithoutMenuCombo(p.held);
   if (slot.sets_on || g_game_menu_combo_also.load(std::memory_order_relaxed) != 0 || REXCVAR_GET(input_minus_hold_ms) > 0 ||
       REXCVAR_GET(input_menu_combo_hide_shoulder)) [[unlikely]]
