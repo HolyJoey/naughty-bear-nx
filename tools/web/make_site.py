@@ -17,6 +17,7 @@ import gzip
 import io
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -44,7 +45,7 @@ def add_tree(tar, folder, prefix):
         if not path.is_file():
             continue
         rel = path.relative_to(folder)
-        if rel.parts[0] in SKIP or path.suffix in (".zip", ".xz", ".part") or rel.parts[:2] == ("source", "tools"):
+        if rel.parts[0] in SKIP or path.suffix in (".zip", ".xz", ".part") or rel.parts[:2] == ("source", "tools") or rel.parts[:3] == ("source", "sdk", "src"):
             continue
         info = tarfile.TarInfo(f"{prefix}{rel.as_posix()}")
         info.size = path.stat().st_size
@@ -69,6 +70,14 @@ def make_patch(optimised, folder):
     shutil.copytree(optimised, clean)
     (clean / "renut_register.cpp").write_bytes((project / "app/generated/renut_register.cpp").read_bytes())  # the page makes its own
     subprocess.run([sys.executable, ROOT / "tools/builder/patch_words.py", folder / "words.txt"], check=True)
+    # Made by the tools in the copies: a copy's checksum of the code it was made from (a number, nothing of the code), and its own variables
+    made = set()
+    for copy in (clean / "hot").glob("*.h"):
+        text = copy.read_text(encoding="utf-8")
+        made.update(re.findall(r"^inline constexpr uint64_t kCodeHash = (0x[0-9A-F]{1,16}ull);$", text, re.M))
+        made.update(re.findall(r"\brex_gw_s\d+_\d+_\d+\b", text))
+    with (folder / "words.txt").open("a") as words:
+        words.write("".join(w + "\n" for w in sorted(made | {"nRexKeptCall"})))  # the last: a name of ours behind a \\n in a string
     maker = folder / "patch_make"
     subprocess.run(["g++", "-O2", "-std=c++20", "-o", maker, ROOT / "tools/builder/patch_make.cpp"], check=True)
     image = project / "out/renut_image.bin"

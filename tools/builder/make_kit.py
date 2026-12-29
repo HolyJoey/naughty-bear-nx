@@ -154,6 +154,12 @@ def main():
         if name.startswith("app/thirdparty/") or name.startswith(("tools/tests/", "tools/web/", "tools/builder/")):
             continue
         copy(ROOT / name, KIT / "source" / name)
+    # The steps look in the sdk's own source too: for what it reads of the game's registers, and for what it already does (without it they
+    # leave work undone, silently, and the code is not the code that was tested)
+    listed = subprocess.run(["git", "-C", str(ROOT), "ls-files", "sdk/src"], capture_output=True, text=True, check=True)
+    for name in listed.stdout.splitlines():
+        if name.endswith((".c", ".cpp", ".h", ".inc")):
+            copy(ROOT / name, KIT / "source" / name)
 
     # The link: every object that isn't the game's in one archive, linked whole, in the build's order
     link = next(p for p in lines[-1].split(" && ") if " -o renut " in p)
