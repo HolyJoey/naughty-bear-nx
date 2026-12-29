@@ -48,9 +48,16 @@ tested: if your `Default.xex` has the same sha256, it works.
 
 ## Speed
 
-Measured handheld at 1280x720 and the console's standard clocks, in the first episode: about **22 fps** on average, around
-30 in quiet places and 13 to 20 in busy fights. The later episodes are heavier. The processor is what limits it, so a lower
-resolution helps little. The port never changes the clocks itself.
+At the console's standard clocks it mostly runs at **25 to 30 fps**, with some dips in busy places (first episode). The later
+episodes are heavier. The processor is what limits it most.
+
+To make it smoother:
+- **Dynamic resolution** (Port options, Graphics; off by default): lowers the 3D resolution for a moment when the graphics chip
+  is busy. Worth turning on.
+- **A small to medium overclock**, if you already use a tool for that (sys-clk, say). The processor's clock helps most. The port
+  never changes the clocks itself.
+- **Frame generation** (Port options, Graphics; off by default): shows up to twice as many frames. It needs a file of your own,
+  see [Port menu](#port-menu).
 
 ## Controls
 
@@ -64,14 +71,15 @@ still shows the Xbox buttons.
 
 Hold **−** to open it, or pick **Port options** on the game's main menu. Settings save to `naughtybear.toml` next to
 the NRO.
-- **Game**: language, the 30 fps cap (on, or off for no cap), the FPS counter (its style and corner), rumble, camera
-  speed (how fast the right stick turns the camera).
-- **Graphics**: 3D resolution for handheld and docked, dynamic resolution, anti-aliasing (SMAA), upscaling, MSAA,
-  frame generation.
-- **Controls**: the button mapping. **Achievements**: the game's.
+- **Game**: the 30 fps cap (on, or off for no cap), the FPS counter (its style and corner), camera speed (how fast the right
+  stick turns the camera).
+- **Graphics**: 3D resolution for handheld and docked, dynamic resolution, upscaling, anti-aliasing, MSAA, frame generation.
+- **Controls**: the button mapping, the sticks, rumble.
+- **System**: language, 4-core mode, the render thread (on is usually a little faster), the buttons that open this menu.
+- **Achievements**: the game's.
 
 Defaults: 30 fps cap on, camera speed 100 %, full resolution, SMAA on, dynamic resolution off, frame generation off,
-FPS counter off.
+render thread on, FPS counter off.
 
 **Frame generation** doubles the frames shown, 30 to 60, with LSFG (Quality mode by default). The FPS counter and
 Status Monitor count the generated frames too. It needs your own `Lossless.dll` from **Lossless Scaling 3.2.2**;
