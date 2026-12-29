@@ -195,3 +195,7 @@ and Katamari's own files are not in this repository.
   with that one no shader is known and the screen stays black.
 - The hooks of the port itself call the original through `REX_EXTERN(__imp__sub_X)`, never `extern "C" REX_FUNC(...)`: the game's code takes the
   registers' place from x27 now, and the hook's compiler may use x27. `tools/fixed_ctx_check.py <elf> --objdump <objdump>` must say 0 and 0.
+- The render thread is on by default here (`renut_direct = false`): on the Switch 1 to 2 fps more than without it, and without it already
+  slightly more than the version before the sync (the user's test, 2026-12-29). A row on the menu's System page changes it.
+- Holding - opens the port menu (`input_menu_combo_also = "MINUS"`). The base's port 1471 looks at the menu's buttons only with two or more
+  down, so the hold was lost with the sync; PressedButtons asks for mode 3 as well. After a sync, press it in the emulator.

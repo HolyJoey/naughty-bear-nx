@@ -260,6 +260,8 @@ s4ep2_prepare_shaders_list = "deko3d_prepare.txt"
 # naughty-bear-nx (2026-12-19): - alone opens the game menu too (Naughty Bear has no use for the 360's Back), as the
 # first port's menu; A+B+X+Y+L+R still does.
 input_menu_combo_also = "MINUS"
+# A render thread of its own (the base's port 1800 has none by default): on the user's Switch 1 to 2 fps faster with it (2026-12-29).
+renut_direct = false
 renut_lsfg_performance = false  # naughty-bear-nx (2026-12-20, the user): frame generation in Quality mode by default (it stays Off by default)
 renut_lsfg_folder = ""  # naughty-bear-nx (2026-12-20, the user): frame generation's cache only from this game's folder (lsfg/Cache)
 
