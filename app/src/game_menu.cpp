@@ -1014,6 +1014,10 @@ void LsfgPrepare(bool asked) {
   // blur-nx (2026-11-18, the user: "make 4 core mode an option ... on by default and a warning that it is highly
   // reccomended to be left on").
   add(T_FOURCORE, "four_core_mode", true, on_off(), 0, Tr(H_FOURCORE));
+  // naughty-bear-nx (2026-12-29): the base's port 1800 as a choice (the key says the opposite: renut_direct, no render thread)
+  PutRow(s, "Render thread", "renut_direct", {C(Tr(C_OFF), "true", "true"), C(Tr(C_ON), "false", "false")}, 0,
+         "Off: the game's own thread does the drawing work, a frame less between the pad and the picture. On: a thread of its own does it. "
+         "Which is faster can differ from place to place.", true);
   add(T_XBOXLAYOUT, "input_xbox_layout", false, on_off(), 0, Tr(H_XBOXLAYOUT));
   // naughty-bear-nx (2026-12-20): no rows for the sideways Joy-Con and the right stick as a racing game's throttle.
   // blur-nx (2026-11-18, the user: "add an option to the config please exposed to the user to change the button config

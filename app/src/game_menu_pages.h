@@ -62,6 +62,7 @@ inline constexpr KeyPage kKeyPages[] = {
     {"input_joycon_*", kPageRumble},
     {"language", kPageSystem},
     {"four_core_mode", kPageSystem},
+    {"renut_direct", kPageSystem},  // naughty-bear-nx
     {"input_menu_combo", kPageSystem},
     {"menu_*", kPageSystem},
 };
