@@ -56,8 +56,8 @@ To make it smoother:
   is busy. Worth turning on.
 - **A small to medium overclock**, if you already use a tool for that (sys-clk, say). The processor's clock helps most. The port
   never changes the clocks itself.
-- **Frame generation** (Port options, Graphics; off by default): shows up to twice as many frames. It needs a file of your own,
-  see [Port menu](#port-menu).
+
+Frame generation is available to push 30 fps to 60 (see [Port menu](#port-menu)).
 
 ## Controls
 
