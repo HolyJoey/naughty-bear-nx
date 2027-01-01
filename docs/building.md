@@ -96,6 +96,8 @@ How it works:
   player's files, nothing of the game: the maker refuses to write any other word or number.
 - **The kit needs what the tools read,** `sdk/src` too: without it some optimising steps do nothing, silently. After a change
   compare the `app/generated` of a `build_pack.py --keep` folder with your own.
+- **Try a new install too:** only what the website saves, with no `naughtybear.toml` and no save from before. 1.0.0 didn't start
+  that way, because every test folder had an older settings file (2027-01-01).
 - **Publishing the website:** `work/site-dist` (`tools/web/make_site.py`) as the only commit of the branch `gh-pages`.
 
 ## Relinking FFmpeg or libmspack

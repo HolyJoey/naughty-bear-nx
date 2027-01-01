@@ -1958,10 +1958,10 @@ if(REXGLUE_PLATFORM_SWITCH)
     # naughty-bear-nx (2026-12-20, the user: "why still say ult and which is the normal ... and which pgo"): 0.2.0, and
     # the PGO recording build named apart on the Homebrew Menu's tile.
     set(RENUT_NRO_NAME "${RENUT_GAME_NAME}")
-    set(RENUT_NRO_VERSION "1.0.0")
+    set(RENUT_NRO_VERSION "1.0.1")
     if(BANJO_PGO STREQUAL "generate")
         set(RENUT_NRO_NAME "${RENUT_GAME_NAME} (PGO recording)")
-        set(RENUT_NRO_VERSION "1.0.0-pgo-recording")
+        set(RENUT_NRO_VERSION "1.0.1-pgo-recording")
     endif()
     rexglue_switch_add_nro(renut
         NAME "${RENUT_NRO_NAME}"  # port 193: set once, above

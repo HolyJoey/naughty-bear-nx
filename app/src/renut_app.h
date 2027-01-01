@@ -367,8 +367,9 @@ public:
         renut::bolt::Stop();
     }
 
-    // A game_root folder next to the executable is used when no path was given.
-    // On the Switch that is sdmc:/switch/katamari-nx/game_root (the extracted disc).
+    // A game_root or game folder next to the executable is used when no path was given.
+    // naughty-bear-nx (2027-01-01): the installer, its "game" folder; before, only game_root was looked for, and a new
+    // install stopped at "game_data_root was not provided" (the line in an older naughtybear.toml hid it).
     void OnConfigurePaths(rex::PathConfig& paths) override {
 #if defined(KATAMARI_BUILTIN_CONFIG)
         // The player's settings file. Not renut.toml: the test builds' full one, left on an SD card, would override
@@ -378,9 +379,12 @@ public:
         if (paths.game_data_root.empty()) {
             const auto folder = rex::filesystem::GetExecutableFolder();
             std::error_code ec;
-            const auto extracted = folder / "game_root";
-            if (!folder.empty() && std::filesystem::is_directory(extracted, ec)) {
-                paths.game_data_root = extracted;
+            for (const char* name : {"game_root", "game"}) {
+                const auto extracted = folder / name;
+                if (!folder.empty() && std::filesystem::is_directory(extracted, ec)) {
+                    paths.game_data_root = extracted;
+                    break;
+                }
             }
         }
         // pgr4-nx (2026-12-04): the title update's data (UPDATE:\Pgr4TitleUpdate.bin, which PGR4 opens) in an "update"
